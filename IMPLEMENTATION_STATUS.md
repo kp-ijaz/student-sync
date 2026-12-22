@@ -2,6 +2,25 @@
 
 Last updated: 2026-11-04. "Verified" means exercised by an automated test that was run and passed, or checked in a real browser. Anything not listed as verified has only been built/compiled.
 
+## Play & learn (2026-12-22)
+
+Built: student hub `/play` with brain questions (37 starter teasers and maths questions by class band, plus the
+centre's own incl. video quizzes), Sudoku, word search, guess the word and chess against a server engine (three levels
+each, one puzzle per game, level and day); stars, streaks, 11 badges, weekly leaderboard, prizes with requests; admin
+rules (on/off, study first, minutes a day); `/play/manage` for teachers and the admin. Migration `AddPlayAndLearn`
+(seven new tables, additive).
+
+Verified locally (PostgreSQL 16): unit 338/338 (`PlayRulesTests` 23, `ChessTests` 79), `PlayTests` 7/7,
+`tests/e2e/puppeteer/play-learn.mjs` 59 checks at 1440 and 375. Full integration run: 165/169; the four failures are
+outside Play (see below). Not committed, not deployed.
+
+Known, not caused by this work: `DeletedPeopleTests` (1) and `MarketingTests` (2) compare the UTC date with the
+centre's date (Asia/Dubai) and fail between 20:00 and 24:00 UTC; `LearningProfileTests.Demo_seeder…` counts rows while
+other tests add them (passed when rerun).
+
+Limits: no starter video quizzes (videos are the centre's choice); guess the word accepts any letters (no
+dictionary); chess promotion is always a queen; play time is counted while a game screen is open.
+
 ## HR & accounts (2026-12-22)
 
 Built: fifth sign-in role `HrAccounts` (permissions `finance.manage`, `hr.manage`), team accounts (admin only), HR home,

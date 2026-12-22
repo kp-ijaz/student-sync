@@ -36,3 +36,5 @@ node puppeteer/daily-class-planner.mjs
 
 Covers admin, teacher and student home at 375/768/1440px, student selection,
 one-to-one-only planner controls, and the required preview before saving.
+
+`play-learn.mjs`: Play & learn. A throw-away student plays every game through the screens (locked until study, question, Sudoku, word search, guess, chess, prize), then the admin and a teacher use `/play/manage`. Run: `node play-learn.mjs`.

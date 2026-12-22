@@ -297,6 +297,64 @@ internal static class ModelConfiguration
             e.HasIndex(x => x.UserId).IsUnique();
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
+        // ---------- Play & learn: puzzles, games, play time, prizes ----------
+        b.Entity<StudentSync.Domain.Play.Puzzle>(e =>
+        {
+            e.HasIndex(x => new { x.Kind, x.IsPublished });
+            // The starter set is added once per institute, however often it is asked for.
+            e.HasIndex(x => new { x.TenantId, x.BuiltInKey }).IsUnique().HasFilter("\"BuiltInKey\" IS NOT NULL");
+            e.Property(x => x.Title).HasMaxLength(150);
+            e.Property(x => x.VideoUrl).HasMaxLength(500);
+            e.Property(x => x.Hint).HasMaxLength(500);
+            e.Property(x => x.BuiltInKey).HasMaxLength(60);
+            e.ToTable(t => t.HasCheckConstraint("CK_Puzzles_Stars", "\"Stars\" BETWEEN 1 AND 3"));
+        });
+        Max<StudentSync.Domain.Play.Puzzle>(b, x => x.Body, x => x.QuestionsJson);
+        b.Entity<StudentSync.Domain.Play.PuzzleAttempt>(e =>
+        {
+            // One row per student and puzzle: solving twice cannot earn twice.
+            e.HasIndex(x => new { x.StudentId, x.PuzzleId }).IsUnique();
+            e.HasIndex(x => new { x.StudentId, x.SolvedOn });
+            e.HasOne<StudentSync.Domain.Play.Puzzle>().WithMany().HasForeignKey(x => x.PuzzleId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Student>().WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable(t => t.HasCheckConstraint("CK_PuzzleAttempts_Stars", "\"StarsEarned\" BETWEEN 0 AND 3"));
+        });
+        b.Entity<StudentSync.Domain.Play.GameRound>(e =>
+        {
+            // One round per student, game, level and day: the day's stars are earned once.
+            e.HasIndex(x => new { x.StudentId, x.Game, x.Level, x.Day }).IsUnique();
+            e.HasOne<Student>().WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable(t => t.HasCheckConstraint("CK_GameRounds_Level", "\"Level\" BETWEEN 1 AND 3 AND \"StarsEarned\" BETWEEN 0 AND 5"));
+        });
+        Max<StudentSync.Domain.Play.GameRound>(b, x => x.StateJson);
+        b.Entity<StudentSync.Domain.Play.PlayDay>(e =>
+        {
+            e.HasIndex(x => new { x.StudentId, x.Day }).IsUnique();
+            e.HasOne<Student>().WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<StudentSync.Domain.Play.PlaySettings>(e =>
+        {
+            e.HasIndex(x => x.TenantId).IsUnique();
+            e.ToTable(t => t.HasCheckConstraint("CK_PlaySettings_Minutes", "\"DailyMinutes\" BETWEEN 0 AND 240"));
+        });
+        b.Entity<StudentSync.Domain.Play.Prize>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.Description).HasMaxLength(300);
+            e.ToTable(t => t.HasCheckConstraint("CK_Prizes_Stars", "\"Stars\" > 0"));
+        });
+        b.Entity<StudentSync.Domain.Play.PrizeClaim>(e =>
+        {
+            e.HasIndex(x => new { x.StudentId, x.Status });
+            e.HasIndex(x => x.Status);
+            e.Property(x => x.PrizeName).HasMaxLength(100);
+            e.Property(x => x.Note).HasMaxLength(300);
+            // A prize that was asked for stays on record: it is switched off, not deleted.
+            e.HasOne<StudentSync.Domain.Play.Prize>().WithMany().HasForeignKey(x => x.PrizeId).OnDelete(R);
+            e.HasOne<Student>().WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable(t => t.HasCheckConstraint("CK_PrizeClaims_Stars", "\"Stars\" > 0"));
+        });
+
         // ---------- HR & accounts: leave, commission rules, commissions ----------
         b.Entity<StudentSync.Domain.Hr.LeaveRequest>(e =>
         {

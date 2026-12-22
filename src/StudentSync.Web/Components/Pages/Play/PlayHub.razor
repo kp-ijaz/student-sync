@@ -1,0 +1,101 @@
+@page "/play"
+@attribute [Authorize(Roles = "Student")]
+@inherits AppPage
+
+@* Play & learn (owner request 2026-12-22): the student's own stars, streak and badges; brain questions (always open,
+   they count as study); the four games (the centre's daily limit applies); this week's leaderboard (first names and
+   stars only) and prizes. Every number here is the student's own. *@
+<AppTitle Value="Play & learn" />
+<PageHeader Title="Play & learn" Subtitle="Solve puzzles, play thinking games and collect stars.">
+    <Actions>@if (_d is { Prizes: > 0 }) { <a class="btn btn-secondary" href="/play/prizes"><Icon Name="gift" /> Prizes</a> }</Actions>
+</PageHeader>
+
+<DataView Loading="_d is null && _error is null" Error="_error" OnRetry="LoadAsync">
+    @if (_d is { } d)
+    {
+        <MetricStrip AriaLabel="Your stars" Items="@([
+            new("Stars", d.Stars.ToString(), d.StarsToSpend == d.Stars ? "all yours to spend" : $"{d.StarsToSpend} left to spend", "star", d.Prizes > 0 ? "/play/prizes" : null),
+            new("Today", d.StarsToday.ToString(), "stars earned today", "sparkle"),
+            new("Streak", d.Streak == 1 ? "1 day" : $"{d.Streak} days", $"best so far: {d.BestStreak}", "flame"),
+            new("Badges", $"{d.Badges.Count(b => b.Earned)} of {d.Badges.Count}", "earned", "trophy"),
+        ])" />
+
+        <h2 class="play-h">Brain questions <span class="caption">always open · solving one counts as study</span></h2>
+        <div class="play-tiles">
+            <a class="play-tile" href="/play/brain?kind=Teaser"><span class="play-icon"><Icon Name="puzzle" /></span><strong>Brain teasers</strong>
+                <span class="small">Riddles and logic puzzles, like crossing a river with one small boat.</span><span class="play-foot"><span class="badge blue">@Left(d.TeasersLeft)</span></span></a>
+            <a class="play-tile" href="/play/brain?kind=Maths"><span class="play-icon"><Icon Name="target" /></span><strong>Maths questions</strong>
+                <span class="small">Short questions for your class, with the working shown after.</span><span class="play-foot"><span class="badge blue">@Left(d.MathsLeft)</span></span></a>
+            <a class="play-tile" href="/play/brain?kind=VideoQuiz"><span class="play-icon"><Icon Name="play-circle" /></span><strong>Video quizzes</strong>
+                <span class="small">Watch a short video, then answer questions about it.</span><span class="play-foot"><span class="badge blue">@Left(d.VideosLeft)</span></span></a>
+        </div>
+
+        <h2 class="play-h">Games <span class="caption">@GameNote(d.Gate)</span></h2>
+        @if (d.Gate.Reason is { } why) { <p class="fee-warn" role="status"><Icon Name="lock" /> @why</p> }
+        <div class="play-tiles">
+            @foreach (var (game, href, icon, text) in Games)
+            {
+                <a class="play-tile" href="@href"><span class="play-icon"><Icon Name="@icon" /></span><strong>@PlayLabels.Game(game)</strong>
+                    <span class="small">@text</span>
+                    <span class="play-foot">
+                        @for (var level = 1; level <= 3; level++)
+                        {
+                            var round = d.Today.FirstOrDefault(t => t.Game == game && t.Level == level);
+                            <span class="badge @(round is { StarsEarned: > 0 } ? "green" : "slate")">@PlayLabels.Level(level)@(round is { StarsEarned: > 0 } ? $" · {round.StarsEarned}★" : "")</span>
+                        }
+                    </span></a>
+            }
+        </div>
+        <p class="caption" style="margin-top:8px">Each game has one new puzzle a day at every level. A level's stars are earned once a day.</p>
+
+        <div class="grid grid-2" style="margin-top:24px">
+            <section class="card" aria-labelledby="bd-h">
+                <div class="card-head"><h2 id="bd-h">Badges</h2><span class="count-pill">@d.Badges.Count(b => b.Earned)</span></div>
+                <ul class="play-badges">
+                    @foreach (var b in d.Badges)
+                    {
+                        <li class="@(b.Earned ? "earned" : "")"><span class="play-icon"><Icon Name="@(b.Earned ? "trophy" : "lock")" /></span>
+                            <span><strong>@b.Name</strong><span class="caption">@(b.Earned ? "Earned" : b.How)</span></span></li>
+                    }
+                </ul>
+            </section>
+            @if (d.LeaderboardOn)
+            {
+                <section class="card" aria-labelledby="ld-h">
+                    <div class="card-head"><div><h2 id="ld-h">This week</h2><div class="caption">Stars earned since Monday. Only first names are shown.</div></div></div>
+                    @if (d.Leaders.Count == 0) { <InlineEmpty Icon="trophy" Text="Nobody has earned a star this week yet. Be the first." /> }
+                    else
+                    {
+                        <ol class="leaders">
+                            @foreach (var l in d.Leaders)
+                            {
+                                <li class="@(l.Me ? "leader-me" : "")"><span class="rank">@l.Rank</span><span class="grow">@l.FirstName@(l.Me ? " (you)" : "")</span><span class="stars"><Icon Name="star" /> @l.Stars</span></li>
+                            }
+                        </ol>
+                    }
+                </section>
+            }
+        </div>
+    }
+</DataView>
+
+@code {
+    private static readonly (GameKind Game, string Href, string Icon, string Text)[] Games =
+    [
+        (GameKind.Sudoku, "/play/sudoku", "grid", "Fill the grid so every row, column and box has 1 to 9."),
+        (GameKind.WordSearch, "/play/word-search", "search", "Find the hidden school words in the letter grid."),
+        (GameKind.WordGuess, "/play/word-guess", "languages", "Guess the hidden word in six tries."),
+        (GameKind.Chess, "/play/chess", "shield", "Play white against the computer."),
+    ];
+
+    private PlayHubDto? _d;
+    private ApiException? _error;
+
+    protected override async Task LoadAsync() => (_d, _error) = await Fetch(() => Api.GetAsync<PlayHubDto>("play/hub"));
+
+    private static string Left(int n) => n == 0 ? "None waiting" : n == 1 ? "1 to solve" : $"{n} to solve";
+
+    private static string GameNote(PlayGateDto g) => !g.Enabled ? "switched off"
+        : g.DailyMinutes == 0 ? "no time limit today"
+        : $"{Math.Max(0, g.DailyMinutes - g.UsedSeconds / 60)} of {g.DailyMinutes} minutes left today";
+}

@@ -58,7 +58,9 @@ public enum NotificationType
     // Marketing (2026-11-24)
     LeadFollowUp, LeadFromWebsite,
     // HR & accounts (2026-12-22). New values go at the end: the number is what is stored.
-    LeaveRequested, LeaveAnswered
+    LeaveRequested, LeaveAnswered,
+    // Play & learn (2026-12-22): a prize the student asked for was given or refused.
+    PrizeAnswered
 }
 
 /// <summary>An in-app notification. (UserId, DedupeKey) is unique, so retried events never notify twice.</summary>

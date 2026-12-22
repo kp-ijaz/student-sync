@@ -1,0 +1,11 @@
+@* Shown in place of a game when games cannot be played now (switched off, study first, or today's minutes used). *@
+<div class="card" role="status">
+    <StateView Title="Games are locked for now" Message="@Reason" Icon="lock" Compact="true">
+        <a class="btn btn-primary" href="/play/brain">Solve a brain question</a>
+        <a class="btn btn-secondary" href="/play">Back to Play &amp; learn</a>
+    </StateView>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Reason { get; set; } = "";
+}

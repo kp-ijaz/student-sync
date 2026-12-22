@@ -1,0 +1,97 @@
+@page "/play/sudoku"
+@attribute [Authorize(Roles = "Student")]
+@inherits GamePage
+
+@* Sudoku: the day's puzzle for the level. Choose a square, then a number (or type it). The finished grid is checked on
+   the server. Squares that clash with another in the same row, column or box are marked as a help. *@
+<AppTitle Value="Sudoku" />
+<GameHead Title="Sudoku" Subtitle="Every row, column and 3 × 3 box must hold the numbers 1 to 9 once." Levels="Levels" Level="Level" LevelChanged="SetLevel" Stars="_d?.StarsEarned ?? 0" />
+
+@if (LockReason is { } why) { <PlayLock Reason="@why" /> }
+else if (_d is null) { <div class="card"><LoadingView /></div> }
+else
+{
+    <div class="card play-board">
+        @if (_d.Finished) { <p class="badge green play-status" role="status">Solved today · @_d.StarsEarned star@(_d.StarsEarned == 1 ? "" : "s"). A new puzzle comes tomorrow.</p> }
+        <div class="sudoku" role="grid" aria-label="Sudoku grid" tabindex="-1" @onkeydown="Key">
+            @for (var i = 0; i < 81; i++)
+            {
+                var cell = i;
+                var given = _d.Givens[cell] != '0';
+                var value = _cells[cell];
+                <button type="button" role="gridcell" class="@Css(cell, given)" disabled="@_d.Finished"
+                        aria-label="@($"Row {cell / 9 + 1}, column {cell % 9 + 1}, {(value == 0 ? "empty" : value.ToString())}{(given ? ", given" : "")}")"
+                        aria-selected="@Aria.Bool(_selected == cell)" @onclick="() => _selected = cell">@(value == 0 ? "" : value.ToString())</button>
+            }
+        </div>
+        @if (!_d.Finished)
+        {
+            <div class="numpad" role="group" aria-label="Numbers">
+                @for (var n = 1; n <= 9; n++)
+                {
+                    var digit = n;
+                    <button type="button" class="btn btn-secondary" @onclick="() => Put(digit)" disabled="@(!CanEdit)" aria-label="@($"Put {digit}")">@digit</button>
+                }
+                <button type="button" class="btn btn-ghost" @onclick="() => Put(0)" disabled="@(!CanEdit)" aria-label="Clear the square"><Icon Name="x" /></button>
+            </div>
+            <p class="caption play-status">@(_cells.Count(c => c == 0)) squares left@(Clashes > 0 ? $" · {Clashes} clash{(Clashes == 1 ? "" : "es")} marked in red" : "")</p>
+            <button class="btn btn-primary" @onclick="Check" disabled="@(Busy || _cells.Any(c => c == 0))">Check my grid</button>
+        }
+    </div>
+}
+
+@code {
+    private SudokuDto? _d;
+    private int[] _cells = new int[81];
+    private int _selected = -1;
+
+    private bool CanEdit => _selected >= 0 && _d is { Finished: false } && _d.Givens[_selected] == '0';
+    private int Clashes => Enumerable.Range(0, 81).Count(Clash);
+
+    protected override async Task LoadGameAsync()
+    {
+        _d = await Game(() => Api.GetAsync<SudokuDto>($"play/sudoku?level={Level}"));
+        _cells = (_d?.Solution ?? _d?.Givens)?.Select(c => c - '0').ToArray() ?? new int[81];
+        _selected = -1;
+    }
+
+    private string Css(int cell, bool given)
+    {
+        var peer = _selected >= 0 && _selected != cell && (cell / 9 == _selected / 9 || cell % 9 == _selected % 9 || (cell / 27 == _selected / 27 && cell % 9 / 3 == _selected % 9 / 3));
+        return $"{(given ? "given" : "")} {(cell == _selected ? "sel" : peer ? "peer" : "")} {(Clash(cell) ? "bad" : "")} {(cell % 9 is 2 or 5 ? "br" : "")} {(cell / 9 is 2 or 5 ? "bb" : "")}";
+    }
+
+    private bool Clash(int cell)
+    {
+        var v = _cells[cell];
+        if (v == 0) return false;
+        for (var other = 0; other < 81; other++)
+            if (other != cell && _cells[other] == v && (other / 9 == cell / 9 || other % 9 == cell % 9 || (other / 27 == cell / 27 && other % 9 / 3 == cell % 9 / 3))) return true;
+        return false;
+    }
+
+    private void Put(int digit) { if (CanEdit) _cells[_selected] = digit; }
+
+    private void Key(KeyboardEventArgs e)
+    {
+        if (e.Key.Length == 1 && e.Key[0] is >= '1' and <= '9') Put(e.Key[0] - '0');
+        else if (e.Key is "Backspace" or "Delete" or "0") Put(0);
+        else if (_selected >= 0)
+            _selected = e.Key switch
+            {
+                "ArrowLeft" when _selected % 9 > 0 => _selected - 1,
+                "ArrowRight" when _selected % 9 < 8 => _selected + 1,
+                "ArrowUp" when _selected >= 9 => _selected - 9,
+                "ArrowDown" when _selected < 72 => _selected + 9,
+                _ => _selected,
+            };
+    }
+
+    private async Task Check()
+    {
+        var r = await Game(() => Api.PostAsync<GameResultDto>("play/sudoku", new SudokuSubmit(Level, string.Concat(_cells))));
+        if (r is null) return;
+        Toasts.Show(r.Won ? $"{r.Message} +{r.StarsEarned} star{(r.StarsEarned == 1 ? "" : "s")}" : r.Message, r.Won ? ToastKind.Success : ToastKind.Error);
+        if (r.Won) _d = _d! with { Finished = true, StarsEarned = r.StarsEarned };
+    }
+}

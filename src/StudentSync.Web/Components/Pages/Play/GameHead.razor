@@ -1,0 +1,15 @@
+@* The top of every game screen: title, how to play, the level switch and today's stars for this level. *@
+<PageHeader Title="@Title" Subtitle="@Subtitle"><Actions><a class="btn btn-secondary" href="/play"><Icon Name="chevron-left" /> Play &amp; learn</a></Actions></PageHeader>
+<div class="row-between play-head">
+    <Segmented TValue="int" Options="Levels" Value="Level" ValueChanged="LevelChanged" Label="Level" Class="play-levels" />
+    <span class="stars" aria-label="@($"{Stars} stars earned today at this level")"><Icon Name="star" /> @Stars today</span>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<Segmented<int>.Option> Levels { get; set; } = [];
+    [Parameter] public int Level { get; set; }
+    [Parameter] public EventCallback<int> LevelChanged { get; set; }
+    [Parameter] public int Stars { get; set; }
+}

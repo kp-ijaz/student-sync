@@ -91,6 +91,14 @@ First verify compatibility with the existing repository and the master specifica
   and a payment is one expense (category Commission) so Finance counts it once. Admins use the same pages under the
   "HR & accounts" menu group, and both can add, change and delete every entry there (expenses, staff pay, ad spend,
   commissions, leave); nobody changes or deletes their own answered leave. Money endpoints check `finance.manage`, not `users.manage`. Covered by `HrAccountsTests`.
+- **Play & learn (owner request 2026-12-22):** students get brain questions (teasers, maths, video quizzes) and four
+  games (Sudoku, word search, guess the word, chess against the server) at `/play`, earning stars, streaks and badges,
+  a weekly leaderboard (first names and stars only) and admin-set prizes. The server decides every result: an answer,
+  solution or hidden word is never sent before it is solved or shown, and stars are earned once (per question; per game,
+  level and day). Games obey the admin's rules (on/off, study first, minutes a day); brain questions are always open
+  and count as study. Asking for a prize holds the stars; refused → they return. Teachers and the admin manage at
+  `/play/manage` (`play.manage`): a teacher changes only their own questions; rules, prizes and requests are the
+  admin's. Only students play (`play.use`). Covered by `PlayTests`, `PlayRulesTests`, `ChessTests`.
 - **Marketing team portal (owner decision 2026-11-24):** marketing users are created by the admin only (Marketing ▸ Team,
   one-time password) and hold exactly one permission, `marketing.manage`: leads (enquiries), their calls and follow-ups,
   and campaigns. They must never see students, teachers, classes, fees, salaries, finance or settings — enforced

@@ -1,0 +1,51 @@
+@page "/play/brain"
+@attribute [Authorize(Roles = "Student")]
+@inherits AppPage
+
+@* Brain questions: teasers, maths questions and video quizzes for the student's class. Always open. *@
+<AppTitle Value="Brain questions" />
+<PageHeader Title="Brain questions" Subtitle="Take your time. Harder ones earn more stars, and a hint costs one star.">
+    <Actions><a class="btn btn-secondary" href="/play"><Icon Name="chevron-left" /> Play &amp; learn</a></Actions>
+</PageHeader>
+
+<div class="card">
+    <PillTabs TKey="PuzzleKind" Tabs="Tabs" Active="_kind" ActiveChanged="SetKind" Label="Kind of question">
+        <DataView Loading="_items is null && _error is null" Error="_error" OnRetry="LoadAsync" IsEmpty="_items?.Count == 0"
+                  EmptyTitle="@(_kind == PuzzleKind.VideoQuiz ? "No video quizzes yet" : "Nothing here yet")"
+                  EmptyText="@(_kind == PuzzleKind.VideoQuiz ? "Your teachers add these. Try the brain teasers meanwhile." : "Your teachers will add more soon.")" EmptyIcon="puzzle">
+            <ul class="list">
+                @foreach (var p in _items ?? [])
+                {
+                    <li class="row-between">
+                        <a href="/play/brain/@p.Id"><strong>@p.Title</strong><div class="caption">@PlayLabels.Level(p.Level)</div></a>
+                        <span class="row" style="gap:8px">
+                            @if (p.Solved) { <span class="badge green">Solved · @p.StarsEarned★</span> }
+                            else if (p.Revealed) { <span class="badge slate">Answer seen</span> }
+                            else { <span class="stars" aria-label="@($"Worth {p.Stars} stars")"><Icon Name="star" /> @p.Stars</span> }
+                        </span>
+                    </li>
+                }
+            </ul>
+        </DataView>
+    </PillTabs>
+</div>
+
+@code {
+    private static readonly List<PillTabs<PuzzleKind>.Tab> Tabs =
+        [new(PuzzleKind.Teaser, "Teasers", Icon: "puzzle"), new(PuzzleKind.Maths, "Maths", Icon: "target"), new(PuzzleKind.VideoQuiz, "Videos", Icon: "play-circle")];
+
+    [SupplyParameterFromQuery(Name = "kind")] public string? KindParam { get; set; }
+
+    private PuzzleKind _kind = PuzzleKind.Teaser;
+    private List<PuzzleCardDto>? _items;
+    private ApiException? _error;
+
+    protected override async Task LoadAsync()
+    {
+        if (Enum.TryParse<PuzzleKind>(KindParam, out var k) && Enum.IsDefined(k)) _kind = k;
+        await Load();
+    }
+
+    private async Task Load() { _items = null; (_items, _error) = await Fetch(() => Api.GetAsync<List<PuzzleCardDto>>($"play/puzzles?kind={_kind}")); }
+    private async Task SetKind(PuzzleKind k) { _kind = k; await Load(); }
+}

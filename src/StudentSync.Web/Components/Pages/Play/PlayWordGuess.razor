@@ -1,0 +1,66 @@
+@page "/play/word-guess"
+@attribute [Authorize(Roles = "Student")]
+@inherits GamePage
+
+@* Guess the word: a hidden school word and six tries. Each guess is marked on the server; the word itself reaches the
+   page only when the round is over. Marks are a shape and a label as well as a colour. *@
+<AppTitle Value="Guess the word" />
+<GameHead Title="Guess the word" Subtitle="Six tries to find the hidden school word." Levels="Levels" Level="Level" LevelChanged="SetLevel" Stars="_d?.StarsEarned ?? 0" />
+
+@if (LockReason is { } why) { <PlayLock Reason="@why" /> }
+else if (_d is null) { <div class="card"><LoadingView /></div> }
+else
+{
+    <div class="card play-board">
+        @if (_d.Finished)
+        {
+            <p class="badge @(_d.Won ? "green" : "slate") play-status" role="status">
+                @(_d.Won ? $"You found it: {_d.Answer} · {_d.StarsEarned} star{(_d.StarsEarned == 1 ? "" : "s")}." : $"The word was {_d.Answer}.") A new word comes tomorrow.</p>
+        }
+        <div class="guess-rows" role="list" aria-label="Your guesses">
+            @for (var row = 0; row < _d.MaxGuesses; row++)
+            {
+                var guess = row < _d.Guesses.Count ? _d.Guesses[row] : null;
+                <div class="guess-row" style="--n:@_d.Letters" role="listitem" aria-label="@(guess is null ? $"Try {row + 1}: empty" : $"Try {row + 1}: {guess.Word}")">
+                    @for (var i = 0; i < _d.Letters; i++)
+                    {
+                        @if (guess is null) { <span class="guess-tile" aria-hidden="true"></span> }
+                        else { <span class="guess-tile @guess.Marks[i].ToString().ToLowerInvariant()"><span aria-hidden="true">@guess.Word[i]</span><span class="sr-only">@guess.Word[i]: @Say(guess.Marks[i])</span></span> }
+                    }
+                </div>
+            }
+        </div>
+        <div class="guess-key small" aria-hidden="true">
+            <span class="row" style="gap:6px"><span class="guess-tile correct">A</span> right place</span>
+            <span class="row" style="gap:6px"><span class="guess-tile present">A</span> in the word, other place</span>
+            <span class="row" style="gap:6px"><span class="guess-tile absent">A</span> not in the word</span>
+        </div>
+        @if (!_d.Finished)
+        {
+            <form class="guess-form" @onsubmit="Guess" @onsubmit:preventDefault="true">
+                <label class="sr-only" for="gw">Your guess, @_d.Letters letters</label>
+                <input id="gw" class="input" maxlength="@_d.Letters" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="@($"{_d.Letters} letters")" @bind="_word" @bind:event="oninput" />
+                <button class="btn btn-primary" type="submit" disabled="@(Busy || (_word ?? "").Trim().Length != _d.Letters)">Guess</button>
+            </form>
+            <p class="caption play-status">Try @(_d.Guesses.Count + 1) of @_d.MaxGuesses</p>
+        }
+    </div>
+}
+
+@code {
+    private WordGuessDto? _d;
+    private string? _word;
+
+    protected override async Task LoadGameAsync() { _d = await Game(() => Api.GetAsync<WordGuessDto>($"play/word-guess?level={Level}")); _word = null; }
+
+    private static string Say(LetterMark m) => m switch { LetterMark.Correct => "right place", LetterMark.Present => "in the word, other place", _ => "not in the word" };
+
+    private async Task Guess()
+    {
+        if (_d is null || Busy) return;
+        var r = await Game(() => Api.PostAsync<WordGuessDto>("play/word-guess", new GuessRequest(Level, _word ?? "")));
+        if (r is null) return;
+        (_d, _word) = (r, null);
+        if (r is { Finished: true, Won: true }) Toasts.Show($"You found it! +{r.StarsEarned} star{(r.StarsEarned == 1 ? "" : "s")}");
+    }
+}

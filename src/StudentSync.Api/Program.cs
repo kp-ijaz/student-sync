@@ -169,6 +169,7 @@ api.MapMarketing();
 api.MapWebsite();
 api.MapBranding();
 api.MapHr();
+api.MapPlay();
 
 app.Run();
 

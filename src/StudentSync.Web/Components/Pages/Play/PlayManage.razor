@@ -1,0 +1,326 @@
+@page "/play/manage"
+@attribute [Authorize(Roles = "InstitutionAdmin,Teacher")]
+@inherits AppPage
+
+@* Play & learn for teachers and the admin (owner request 2026-12-22). Puzzles: the starter set plus the centre's own
+   (a teacher changes only what they wrote; the admin everything). Students: stars per student (a teacher sees their own
+   students). Prizes and Rules are the admin's: what stars buy, requests to hand over, and when games may be played. *@
+<AppTitle Value="Play & learn" />
+<PageHeader Title="Play & learn" Subtitle="Brain questions, games, stars and prizes for students.">
+    <Actions>
+        @if (_tab == "puzzles") { <button class="btn btn-primary" @onclick="() => NewPuzzle()"><Icon Name="plus" /> Add question</button> }
+        @if (_tab == "prizes") { <button class="btn btn-primary" @onclick="NewPrize"><Icon Name="plus" /> Add prize</button> }
+    </Actions>
+</PageHeader>
+
+<div class="card">
+    <PillTabs TKey="string" Tabs="Tabs" Active="_tab" ActiveChanged="SetTab" Label="Play and learn sections">
+        @switch (_tab)
+        {
+            case "puzzles":
+                <div class="list-tools">
+                    <select class="select" aria-label="Kind of question" @bind="_kindText" @bind:after="LoadPuzzles">
+                        <option value="">Every kind</option>
+                        @foreach (var k in Enum.GetValues<PuzzleKind>()) { <option value="@k">@PlayLabels.Kind(k)</option> }
+                    </select>
+                </div>
+                <DataView Loading="_puzzles is null && _error is null" Error="_error" OnRetry="LoadPuzzles" IsEmpty="_puzzles?.Count == 0" EmptyTitle="No questions of this kind yet"
+                          EmptyText="Add one: a riddle, a maths question, or a video with questions about it." EmptyIcon="puzzle">
+                    <div class="table-wrap"><table class="table stack-mobile">
+                        <thead><tr><th>Question</th><th>Kind</th><th>For</th><th class="num">Stars</th><th class="num">Solved by</th><th>Shown</th><th></th></tr></thead>
+                        <tbody>@foreach (var p in _puzzles ?? [])
+                        {
+                            <tr>
+                                <td data-label="Question"><strong>@p.Title</strong><div class="caption">@(p.Author ?? "—")</div></td>
+                                <td data-label="Kind">@PlayLabels.Kind(p.Kind)</td>
+                                <td data-label="For">@PlayLabels.Level(p.Level)</td>
+                                <td data-label="Stars" class="num">@p.Stars</td>
+                                <td data-label="Solved by" class="num">@p.SolvedBy</td>
+                                <td data-label="Shown"><span class="badge @(p.IsPublished ? "green" : "slate")">@(p.IsPublished ? "To students" : "Hidden")</span></td>
+                                <td class="lead-actions">
+                                    @if (p.CanEdit)
+                                    {
+                                        <button class="btn btn-ghost btn-sm" @onclick="() => EditPuzzle(p)">Edit<span class="sr-only"> @p.Title</span></button>
+                                        @if (!p.BuiltIn) { <button class="btn btn-ghost btn-sm" @onclick="() => (_deleting, _deleteOpen) = (p, true)">Delete<span class="sr-only"> @p.Title</span></button> }
+                                    }
+                                </td>
+                            </tr>
+                        }</tbody>
+                    </table></div>
+                </DataView>
+                break;
+
+            case "students":
+                <DataView Loading="_students is null && _error is null" Error="_error" OnRetry="LoadStudents" IsEmpty="_students?.Count == 0" EmptyTitle="No students yet" EmptyIcon="users">
+                    <div class="table-wrap"><table class="table stack-mobile">
+                        <thead><tr><th>Student</th><th class="num">Stars</th><th class="num">Spent</th><th class="num">Streak</th><th class="num">Questions solved</th><th class="num">Games won</th><th>Last earned</th></tr></thead>
+                        <tbody>@foreach (var s in _students ?? [])
+                        {
+                            <tr>
+                                <td data-label="Student"><strong>@s.Name</strong><div class="caption">@(s.ClassName ?? "")</div></td>
+                                <td data-label="Stars" class="num">@s.Stars</td>
+                                <td data-label="Spent" class="num">@s.Spent</td>
+                                <td data-label="Streak" class="num">@(s.Streak == 1 ? "1 day" : $"{s.Streak} days")</td>
+                                <td data-label="Questions solved" class="num">@s.PuzzlesSolved</td>
+                                <td data-label="Games won" class="num">@s.GamesWon</td>
+                                <td data-label="Last earned" class="small">@(s.LastPlayed?.ToString("d MMM yyyy") ?? "—")</td>
+                            </tr>
+                        }</tbody>
+                    </table></div>
+                    <p class="caption" style="margin-top:12px">Stars: every star earned. Spent: stars swapped for prizes, including requests still waiting. Games won counts rounds that earned stars.</p>
+                </DataView>
+                break;
+
+            case "prizes":
+                <h3 class="former-h3">Requests to hand over</h3>
+                @if (_claims is null) { <LoadingView /> }
+                else if (_claims.Count == 0) { <InlineEmpty Icon="gift" Text="No student is waiting for a prize." /> }
+                else
+                {
+                    <ul class="list">
+                        @foreach (var c in _claims)
+                        {
+                            <li class="row-between"><span><strong>@c.StudentName</strong> asks for <strong>@c.PrizeName</strong> <span class="caption">· @c.Stars stars · <LocalTime Utc="c.RequestedAtUtc" Tz="@Tz" /></span></span>
+                                <span class="row" style="gap:8px">
+                                    <button class="btn btn-primary btn-sm" @onclick="() => Decide(c, true)" disabled="@Busy">Given<span class="sr-only"> to @c.StudentName</span></button>
+                                    <button class="btn btn-secondary btn-sm" @onclick="() => Decide(c, false)" disabled="@Busy">Refuse<span class="sr-only"> @c.StudentName</span></button>
+                                </span></li>
+                        }
+                    </ul>
+                }
+                <h3 class="former-h3" style="margin-top:24px">Prizes</h3>
+                @if (_prizes is null) { <LoadingView /> }
+                else if (_prizes.Count == 0) { <InlineEmpty Icon="gift" Text="No prizes yet. Add one, for example a notebook for 50 stars." /> }
+                else
+                {
+                    <div class="table-wrap"><table class="table stack-mobile">
+                        <thead><tr><th>Prize</th><th class="num">Stars</th><th class="num">Asked for</th><th>Offered</th><th></th></tr></thead>
+                        <tbody>@foreach (var p in _prizes)
+                        {
+                            <tr>
+                                <td data-label="Prize"><strong>@p.Name</strong>@if (p.Description is { } text) { <div class="caption">@text</div> }</td>
+                                <td data-label="Stars" class="num">@p.Stars</td>
+                                <td data-label="Asked for" class="num">@p.Claims</td>
+                                <td data-label="Offered"><span class="badge @(p.IsActive ? "green" : "slate")">@(p.IsActive ? "Yes" : "No")</span></td>
+                                <td class="lead-actions">
+                                    <button class="btn btn-ghost btn-sm" @onclick="() => EditPrize(p)">Edit<span class="sr-only"> @p.Name</span></button>
+                                    <button class="btn btn-ghost btn-sm" @onclick="() => (_deletingPrize, _deletePrizeOpen) = (p, true)">Delete<span class="sr-only"> @p.Name</span></button>
+                                </td>
+                            </tr>
+                        }</tbody>
+                    </table></div>
+                }
+                break;
+
+            case "rules":
+                @if (_rules is null) { <LoadingView /> }
+                else
+                {
+                    <div style="max-width:560px">
+                        <label class="check"><input type="checkbox" @bind="_enabled" /> Games are switched on</label>
+                        <p class="caption">Sudoku, word search, guess the word and chess. Brain questions stay open either way.</p>
+                        <label class="check"><input type="checkbox" @bind="_studyFirst" /> Study first</label>
+                        <p class="caption">Games open each day only after the student attended a class, handed in an assignment or exam, or solved one brain question.</p>
+                        <div class="field" style="max-width:240px"><label for="pr-min">Minutes of games per day</label>
+                            <input id="pr-min" class="input" type="number" min="0" max="@PlaySettings.MaxDailyMinutes" step="5" @bind="_minutes" />
+                            <span class="help">0 means no limit.</span></div>
+                        <label class="check"><input type="checkbox" @bind="_leaderboard" /> Show the weekly leaderboard to students</label>
+                        <p class="caption">Students see first names and stars only.</p>
+                        <div class="form-actions" style="justify-content:flex-start"><button class="btn btn-primary" @onclick="SaveRules" disabled="@Busy">Save rules</button></div>
+                    </div>
+                }
+                break;
+        }
+    </PillTabs>
+</div>
+
+<Modal @bind-Open="_open" Title="@(_editId is null ? "Add question" : "Edit question")" Wide="true">
+    <Choice TValue="PuzzleKind" Label="Kind *" Options="Kinds" @bind-Value="_kind" />
+    <div class="form-grid">
+        <div class="field full"><label for="pq-t">Title *</label><input id="pq-t" class="input" maxlength="150" placeholder="e.g. The boat and the river" @bind="_title" /></div>
+        <div class="field full"><label for="pq-b">Story or instructions</label><textarea id="pq-b" class="input" rows="3" maxlength="4000" placeholder="What the student reads before the question." @bind="_body"></textarea></div>
+        <div class="field full"><label for="pq-v">Video link@(_kind == PuzzleKind.VideoQuiz ? " *" : "")</label><input id="pq-v" class="input" type="url" maxlength="500" placeholder="https://…" @bind="_video" />
+            <span class="help">A YouTube link plays inside the page; any other link opens in a new tab. Watch it yourself first.</span></div>
+        <div class="field"><label for="pq-l">For</label><select id="pq-l" class="select" @bind="_level">@foreach (var l in Enum.GetValues<PuzzleLevel>()) { <option value="@l">@PlayLabels.Level(l)</option> }</select></div>
+        <div class="field"><label for="pq-s">Stars</label><select id="pq-s" class="select" @bind="_stars"><option value="1">1 · easy</option><option value="2">2 · medium</option><option value="3">3 · hard</option></select></div>
+        <div class="field full"><label for="pq-h">Hint</label><input id="pq-h" class="input" maxlength="500" placeholder="Optional. Using it costs the student one star." @bind="_hint" /></div>
+    </div>
+    @for (var i = 0; i < _questions.Count; i++)
+    {
+        var (q, n) = (_questions[i], i);
+        <fieldset class="play-q">
+            <legend>Question @(n + 1)</legend>
+            <div class="form-grid">
+                <div class="field full"><label for="@($"pq-q{n}")">Question *</label><input id="@($"pq-q{n}")" class="input" maxlength="500" @bind="q.Prompt" /></div>
+                <div class="field"><label for="@($"pq-k{n}")">Answered with</label><select id="@($"pq-k{n}")" class="select" @bind="q.Kind">@foreach (var k in Enum.GetValues<AnswerKind>()) { <option value="@k">@PlayLabels.Answer(k)</option> }</select></div>
+                <div class="field"><label for="@($"pq-a{n}")">Right answer *</label><input id="@($"pq-a{n}")" class="input" maxlength="200" @bind="q.Answer" />
+                    <span class="help">@(q.Kind switch { AnswerKind.Choice => "Exactly as one of the options.", AnswerKind.Text => "Several accepted answers: separate with |", _ => "A number, e.g. 42 or 0.5" })</span></div>
+                @if (q.Kind == AnswerKind.Choice)
+                {
+                    <div class="field full"><label for="@($"pq-o{n}")">Options *</label><textarea id="@($"pq-o{n}")" class="input" rows="3" @bind="q.Options"></textarea><span class="help">One per line, 2 to 6.</span></div>
+                }
+                <div class="field full"><label for="@($"pq-e{n}")">How it is worked out</label><input id="@($"pq-e{n}")" class="input" maxlength="1000" placeholder="Shown after the student solves it." @bind="q.Explanation" /></div>
+            </div>
+            @if (_questions.Count > 1) { <button class="btn btn-ghost btn-sm" @onclick="() => _questions.RemoveAt(n)">Remove question @(n + 1)</button> }
+        </fieldset>
+    }
+    @if (_questions.Count < Puzzle.MaxQuestions) { <button class="btn btn-secondary btn-sm" @onclick="() => _questions.Add(new())"><Icon Name="plus" /> Another question</button> }
+    <p><label class="check"><input type="checkbox" @bind="_published" /> Show it to students</label></p>
+    <div class="form-actions">
+        <button class="btn btn-secondary" @onclick="() => _open = false">Cancel</button>
+        <button class="btn btn-primary" @onclick="SavePuzzle" disabled="@(Busy || string.IsNullOrWhiteSpace(_title) || _questions.Any(q => string.IsNullOrWhiteSpace(q.Prompt) || string.IsNullOrWhiteSpace(q.Answer)))">@(_editId is null ? "Add question" : "Save question")</button>
+    </div>
+</Modal>
+
+<Modal @bind-Open="_prizeOpen" Title="@(_prizeId is null ? "Add prize" : "Edit prize")">
+    <div class="form-grid">
+        <div class="field full"><label for="pz-n">Prize *</label><input id="pz-n" class="input" maxlength="100" placeholder="e.g. Notebook" @bind="_prizeName" /></div>
+        <div class="field"><label for="pz-s">Stars it costs *</label><input id="pz-s" class="input" type="number" min="1" step="1" inputmode="numeric" @bind="_prizeStars" /></div>
+        <div class="field full"><label for="pz-d">Details</label><input id="pz-d" class="input" maxlength="300" placeholder="Optional" @bind="_prizeText" /></div>
+    </div>
+    <p><label class="check"><input type="checkbox" @bind="_prizeActive" /> Offer it to students</label></p>
+    <div class="form-actions">
+        <button class="btn btn-secondary" @onclick="() => _prizeOpen = false">Cancel</button>
+        <button class="btn btn-primary" @onclick="SavePrize" disabled="@(Busy || string.IsNullOrWhiteSpace(_prizeName) || _prizeStars is not > 0)">@(_prizeId is null ? "Add prize" : "Save prize")</button>
+    </div>
+</Modal>
+
+<ConfirmDialog @bind-Open="_deleteOpen" Title="@($"Delete {_deleting?.Title}?")" ConfirmText="Delete question" Busy="Busy" OnConfirm="DeletePuzzle">It is removed for good. If students already earned stars from it, hide it instead so they keep them.</ConfirmDialog>
+<ConfirmDialog @bind-Open="_deletePrizeOpen" Title="@($"Delete {_deletingPrize?.Name}?")" ConfirmText="Delete prize" Busy="Busy" OnConfirm="DeletePrize">A prize that students have asked for is switched off instead, so the requests stay on record.</ConfirmDialog>
+
+@code {
+    private sealed class QuestionForm
+    {
+        public string? Prompt { get; set; }
+        public AnswerKind Kind { get; set; } = AnswerKind.Number;
+        public string? Options { get; set; }
+        public string? Answer { get; set; }
+        public string? Explanation { get; set; }
+    }
+
+    private static readonly IReadOnlyList<Choice<PuzzleKind>.Option> Kinds = Enum.GetValues<PuzzleKind>().Select(k => new Choice<PuzzleKind>.Option(k, PlayLabels.Kind(k))).ToList();
+
+    [SupplyParameterFromQuery(Name = "tab")] public string? TabParam { get; set; }
+
+    private string _tab = "puzzles", _kindText = "";
+    private ApiException? _error;
+    private List<PuzzleEditDto>? _puzzles;
+    private List<StudentStarsDto>? _students;
+    private List<PrizeDto>? _prizes;
+    private List<PrizeClaimDto>? _claims;
+    private PlaySettingsDto? _rules;
+
+    private List<PillTabs<string>.Tab> Tabs => IsAdmin
+        ? [new("puzzles", "Questions"), new("students", "Students"), new("prizes", "Prizes", _claims?.Count is > 0 ? _claims.Count : null), new("rules", "Rules")]
+        : [new("puzzles", "Questions"), new("students", "Students")];
+
+    protected override async Task LoadAsync()
+    {
+        if (TabParam is { } t && Tabs.Any(x => x.Key == t)) _tab = t;
+        await SetTab(_tab);
+    }
+
+    private async Task SetTab(string tab)
+    {
+        _tab = tab;
+        _error = null;
+        await (tab switch { "students" => LoadStudents(), "prizes" => LoadPrizes(), "rules" => LoadRules(), _ => LoadPuzzles() });
+    }
+
+    private async Task LoadPuzzles() => (_puzzles, _error) = await Fetch(() => Api.GetAsync<List<PuzzleEditDto>>("play/manage/puzzles" + (_kindText.Length > 0 ? $"?kind={_kindText}" : "")));
+    private async Task LoadStudents() => (_students, _error) = await Fetch(() => Api.GetAsync<List<StudentStarsDto>>("play/manage/students"));
+    private async Task LoadPrizes()
+    {
+        _prizes = (await Fetch(() => Api.GetAsync<List<PrizeDto>>("play/manage/prizes"))).Value ?? [];
+        _claims = (await Fetch(() => Api.GetAsync<List<PrizeClaimDto>>("play/manage/claims?status=Requested"))).Value ?? [];
+    }
+
+    // ---- Questions ----
+    private bool _open, _deleteOpen, _published = true;
+    private Guid? _editId;
+    private PuzzleKind _kind = PuzzleKind.Teaser;
+    private PuzzleLevel _level = PuzzleLevel.Everyone;
+    private int _stars = 1;
+    private string? _title, _body, _video, _hint;
+    private List<QuestionForm> _questions = [new()];
+    private PuzzleEditDto? _deleting;
+
+    private void NewPuzzle()
+    {
+        (_editId, _kind, _level, _stars, _title, _body, _video, _hint, _published) = (null, Enum.TryParse<PuzzleKind>(_kindText, out var k) ? k : PuzzleKind.Teaser, PuzzleLevel.Everyone, 1, null, null, null, null, true);
+        _questions = [new()];
+        _open = true;
+    }
+
+    private void EditPuzzle(PuzzleEditDto p)
+    {
+        (_editId, _kind, _level, _stars, _title, _body, _video, _hint, _published) = (p.Id, p.Kind, p.Level, p.Stars, p.Title, p.Body, p.VideoUrl, p.Hint, p.IsPublished);
+        _questions = p.Questions.Select(q => new QuestionForm { Prompt = q.Prompt, Kind = q.Kind, Options = string.Join("\n", q.Options), Answer = q.Answer, Explanation = q.Explanation }).ToList();
+        _open = true;
+    }
+
+    private async Task SavePuzzle()
+    {
+        var request = new SavePuzzleRequest(_kind, _title ?? "", _body ?? "", _video, _level, _stars, _hint, _published,
+            _questions.Select(q => new PuzzleQuestion(q.Prompt ?? "", q.Kind, (q.Options ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(), q.Answer ?? "", q.Explanation)).ToList());
+        var ok = await Run(async () =>
+        {
+            if (_editId is { } id) await Api.PutAsync<IdResponse>($"play/manage/puzzles/{id}", request);
+            else await Api.PostAsync<IdResponse>("play/manage/puzzles", request);
+        }, _editId is null ? "Question added." : "Question saved.");
+        if (ok) { _open = false; await LoadPuzzles(); }
+    }
+
+    private async Task DeletePuzzle()
+    {
+        if (_deleting is not { } p) return;
+        if (await Run(() => Api.DeleteAsync($"play/manage/puzzles/{p.Id}"), "Question deleted.")) { _deleteOpen = false; await LoadPuzzles(); }
+        else _deleteOpen = false;
+    }
+
+    // ---- Prizes ----
+    private bool _prizeOpen, _deletePrizeOpen, _prizeActive = true;
+    private Guid? _prizeId;
+    private string? _prizeName, _prizeText;
+    private int? _prizeStars;
+    private PrizeDto? _deletingPrize;
+
+    private void NewPrize() => (_prizeId, _prizeName, _prizeText, _prizeStars, _prizeActive, _prizeOpen) = (null, null, null, null, true, true);
+    private void EditPrize(PrizeDto p) => (_prizeId, _prizeName, _prizeText, _prizeStars, _prizeActive, _prizeOpen) = (p.Id, p.Name, p.Description, p.Stars, p.IsActive, true);
+
+    private async Task SavePrize()
+    {
+        var request = new SavePrizeRequest(_prizeName ?? "", _prizeText, _prizeStars ?? 0, _prizeActive);
+        var ok = await Run(async () =>
+        {
+            if (_prizeId is { } id) await Api.PutAsync<IdResponse>($"play/manage/prizes/{id}", request);
+            else await Api.PostAsync<IdResponse>("play/manage/prizes", request);
+        }, _prizeId is null ? "Prize added." : "Prize saved.");
+        if (ok) { _prizeOpen = false; await LoadPrizes(); }
+    }
+
+    private async Task DeletePrize()
+    {
+        if (_deletingPrize is not { } p) return;
+        await Run(() => Api.DeleteAsync($"play/manage/prizes/{p.Id}"), p.Claims > 0 ? "Prize switched off (students had asked for it)." : "Prize deleted.");
+        _deletePrizeOpen = false;
+        await LoadPrizes();
+    }
+
+    private async Task Decide(PrizeClaimDto c, bool give)
+    {
+        if (await Run(() => Api.PostAsync($"play/manage/claims/{c.Id}/decide", new DecideClaimRequest(give)), give ? "Marked as given." : "Refused. The stars are back with the student.")) await LoadPrizes();
+    }
+
+    // ---- Rules ----
+    private bool _enabled, _studyFirst, _leaderboard;
+    private int _minutes;
+
+    private async Task LoadRules()
+    {
+        (_rules, _error) = await Fetch(() => Api.GetAsync<PlaySettingsDto>("play/manage/settings"));
+        if (_rules is { } r) (_enabled, _studyFirst, _leaderboard, _minutes) = (r.Enabled, r.StudyFirst, r.Leaderboard, r.DailyMinutes);
+    }
+
+    private Task SaveRules() => Run(() => Api.PutAsync("play/manage/settings", new PlaySettingsDto(_enabled, _minutes, _studyFirst, _leaderboard)), "Rules saved.");
+}

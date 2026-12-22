@@ -110,6 +110,10 @@ public static class Permissions
     public const string FinanceManage = "finance.manage";
     /// <summary>HR records: leave of teachers and staff, attendance figures, commission rules (admins and HR &amp; accounts).</summary>
     public const string HrManage = "hr.manage";
+    /// <summary>Play &amp; learn: write puzzles and see students' stars (teachers and the admin).</summary>
+    public const string PlayManage = "play.manage";
+    /// <summary>Play &amp; learn: play games, solve puzzles and earn stars (students).</summary>
+    public const string PlayUse = "play.use";
 }
 
 public static class RolePermissions
@@ -130,6 +134,7 @@ public static class RolePermissions
             Permissions.AssignmentsManage, Permissions.ExamsManage, Permissions.DoubtsAnswer,
             Permissions.MessagesSend, Permissions.AnnouncementsPublish, Permissions.AiReview, Permissions.AiConfigure,
             Permissions.LearningNeedsManage, Permissions.MarketingManage, Permissions.FinanceManage, Permissions.HrManage,
+            Permissions.PlayManage,
         ],
         [UserRole.Teacher] =
         [
@@ -138,12 +143,14 @@ public static class RolePermissions
             Permissions.ContentManage, Permissions.ContentView, Permissions.RecordingsManage,
             Permissions.AssignmentsManage, Permissions.ExamsManage, Permissions.DoubtsAnswer,
             Permissions.MessagesSend, Permissions.AnnouncementsPublish, Permissions.AiReview, Permissions.LearningNeedsManage,
+            Permissions.PlayManage,
         ],
         [UserRole.Student] =
         [
             Permissions.AcademicsView, Permissions.SessionsView, Permissions.ContentView, Permissions.ConsentGive,
             Permissions.AssignmentsSubmit, Permissions.ExamsTake, Permissions.DoubtsAsk,
             Permissions.MessagesSend, Permissions.AiAssistantUse, Permissions.ProgressViewOwn, Permissions.LearningNeedsSelf,
+            Permissions.PlayUse,
         ],
         [UserRole.Parent] =
         [

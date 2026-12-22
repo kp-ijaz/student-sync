@@ -1,0 +1,73 @@
+@page "/play/word-search"
+@attribute [Authorize(Roles = "Student")]
+@inherits GamePage
+
+@* Word search: choose the first letter of a word, then its last letter. The server says whether a word lies between
+   them, and checks the whole set when the last word is found. *@
+<AppTitle Value="Word search" />
+<GameHead Title="Word search" Subtitle="Choose the first letter of a word, then its last letter." Levels="Levels" Level="Level" LevelChanged="SetLevel" Stars="_d?.StarsEarned ?? 0" />
+
+@if (LockReason is { } why) { <PlayLock Reason="@why" /> }
+else if (_d is null) { <div class="card"><LoadingView /></div> }
+else
+{
+    var size = _d.Rows.Count;
+    <div class="card play-board">
+        @if (_d.Finished) { <p class="badge green play-status" role="status">Finished today · @_d.StarsEarned star@(_d.StarsEarned == 1 ? "" : "s"). A new puzzle comes tomorrow.</p> }
+        <p class="play-status"><strong>@_d.Theme</strong> · @_found.Count of @_d.Words.Count found</p>
+        <div class="wordgrid" style="--n:@size" role="grid" aria-label="Letter grid">
+            @for (var r = 0; r < size; r++)
+            {
+                @for (var c = 0; c < size; c++)
+                {
+                    var (row, col) = (r, c);
+                    var start = _start == (row, col);
+                    <button type="button" role="gridcell" class="@(start ? "start" : _cells.Contains((row, col)) ? "found" : "")" disabled="@(_d.Finished || Busy)"
+                            aria-label="@($"{_d.Rows[row][col]}, row {row + 1}, column {col + 1}{(start ? ", first letter chosen" : "")}")" @onclick="() => Pick(row, col)">@_d.Rows[row][col]</button>
+                }
+            }
+        </div>
+        <ul class="wordlist" aria-label="Words to find">
+            @foreach (var w in _d.Words) { var done = _found.ContainsKey(w) || _d.Finished; <li class="badge @(done ? "green done" : "slate")">@w@if (done) { <span class="sr-only"> (found)</span> }</li> }
+        </ul>
+        <p class="caption play-status" aria-live="polite">@_message</p>
+    </div>
+}
+
+@code {
+    private WordSearchDto? _d;
+    private (int Row, int Col)? _start;
+    private readonly Dictionary<string, WordLine> _found = [];
+    private readonly HashSet<(int, int)> _cells = [];
+    private string _message = "";
+
+    protected override async Task LoadGameAsync()
+    {
+        _d = await Game(() => Api.GetAsync<WordSearchDto>($"play/word-search?level={Level}"));
+        _found.Clear(); _cells.Clear(); _start = null;
+        _message = _d is { Finished: false } ? "Words run across and down" + (Level >= 2 ? ", and diagonally" : "") + (Level == 3 ? ", forwards or backwards" : "") + "." : "";
+    }
+
+    private async Task Pick(int row, int col)
+    {
+        if (_d is null) return;
+        if (_start is not { } s) { _start = (row, col); _message = "Now choose the last letter of the word."; return; }
+        _start = null;
+        if (s == (row, col)) { _message = "Choose the first letter of a word."; return; }
+        var line = new WordLine(s.Row, s.Col, row, col);
+        var hit = await Game(() => Api.PostAsync<WordSearchFound>("play/word-search/check", new WordSearchCheck(Level, line)));
+        if (hit?.Word is not { } word) { _message = "No word there. Try again."; return; }
+        if (_found.TryAdd(word, line))
+        {
+            int dr = Math.Sign(row - s.Row), dc = Math.Sign(col - s.Col), len = Math.Max(Math.Abs(row - s.Row), Math.Abs(col - s.Col)) + 1;
+            for (var i = 0; i < len; i++) _cells.Add((s.Row + dr * i, s.Col + dc * i));
+        }
+        _message = $"Found {word}.";
+        if (_found.Count < _d.Words.Count) return;
+        var r = await Game(() => Api.PostAsync<GameResultDto>("play/word-search", new WordSearchSubmit(Level, _found.Values.ToList())));
+        if (r is not { Won: true }) return;
+        _d = _d with { Finished = true, StarsEarned = r.StarsEarned };
+        _message = "";
+        Toasts.Show($"{r.Message} +{r.StarsEarned} star{(r.StarsEarned == 1 ? "" : "s")}");
+    }
+}

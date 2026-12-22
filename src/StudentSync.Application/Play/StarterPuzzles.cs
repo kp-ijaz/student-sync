@@ -1,0 +1,143 @@
+using StudentSync.Domain.Play;
+
+namespace StudentSync.Application.Play;
+
+/// <summary>
+/// The starter set of brain teasers and maths questions every institute gets (added once, by key). The centre can
+/// unpublish any of them and add its own. Video quizzes have no starter set: the videos are the centre's choice.
+/// </summary>
+public static class StarterPuzzles
+{
+    public sealed record Item(string Key, PuzzleKind Kind, PuzzleLevel Level, int Stars, string Title, string Body, string? Hint, PuzzleQuestion Question);
+
+    private static PuzzleQuestion Num(string prompt, string answer, string why) => new(prompt, AnswerKind.Number, [], answer, why);
+    private static PuzzleQuestion Txt(string prompt, string answer, string why) => new(prompt, AnswerKind.Text, [], answer, why);
+    private static PuzzleQuestion Pick(string prompt, string answer, string why, params string[] options) => new(prompt, AnswerKind.Choice, [.. options], answer, why);
+
+    public static readonly IReadOnlyList<Item> All =
+    [
+        // ---- Brain teasers ----
+        new("t-boat", PuzzleKind.Teaser, PuzzleLevel.Everyone, 3, "The boat and the river",
+            "Two children and one grown-up must cross a river. Each child weighs 40 kg and the grown-up weighs 80 kg. Their boat can carry at most 80 kg at a time, and someone must row it back each time.",
+            "The two children can cross together, and one child can row the boat back alone.",
+            Num("What is the smallest number of crossings that gets all three to the other side?", "5",
+                "1) Both children cross. 2) One child rows back. 3) The grown-up crosses alone. 4) The other child rows back. 5) Both children cross again. Five crossings.")),
+        new("t-wolf", PuzzleKind.Teaser, PuzzleLevel.Middle, 3, "The wolf, the goat and the cabbage",
+            "A farmer must take a wolf, a goat and a cabbage across a river. The boat holds the farmer and one of them. Left alone, the wolf eats the goat and the goat eats the cabbage.",
+            "The goat goes first, and at one point it has to come back.",
+            Num("What is the smallest number of crossings the farmer needs?", "7",
+                "Take the goat over, come back alone, take the wolf over, bring the goat back, take the cabbage over, come back alone, take the goat over. Seven crossings.")),
+        new("t-bridge", PuzzleKind.Teaser, PuzzleLevel.Senior, 3, "Four friends and one torch",
+            "Four friends must cross a narrow bridge at night with one torch. At most two can cross together, and they walk at the slower one's speed. They need 1, 2, 5 and 10 minutes to cross. The torch must be carried back each time.",
+            "Send the two slowest across together, not one by one.",
+            Num("What is the shortest time, in minutes, for all four to cross?", "17",
+                "1 and 2 cross (2 min), 1 returns (1), 5 and 10 cross (10), 2 returns (2), 1 and 2 cross (2). 2 + 1 + 10 + 2 + 2 = 17 minutes.")),
+        new("t-jugs", PuzzleKind.Teaser, PuzzleLevel.Senior, 3, "Two jugs",
+            "You have a 5-litre jug, a 3-litre jug and a tap. Neither jug has markings. A step is filling a jug, emptying a jug, or pouring one into the other.",
+            "Start by filling the 5-litre jug.",
+            Num("What is the smallest number of steps that leaves exactly 4 litres in the 5-litre jug?", "6",
+                "Fill the 5. Pour into the 3 (2 left). Empty the 3. Pour the 2 into the 3. Fill the 5. Pour into the 3 until full (1 litre goes over): 4 litres remain. Six steps.")),
+        new("t-balls", PuzzleKind.Teaser, PuzzleLevel.Senior, 3, "The heavy ball",
+            "Nine balls look the same, but one is slightly heavier. You have a balance scale with two pans and no weights.",
+            "Weigh three against three.",
+            Num("What is the smallest number of weighings that always finds the heavy ball?", "2",
+                "Weigh 3 against 3: the heavy group goes down, or if they balance it is in the 3 left out. Then weigh 1 against 1 from that group the same way. Two weighings.")),
+        new("t-snail", PuzzleKind.Teaser, PuzzleLevel.Middle, 2, "The snail in the well",
+            "A snail is at the bottom of a well 10 metres deep. Each day it climbs 3 metres, and each night it slips back 2 metres.",
+            "On the last day it does not slip back.",
+            Num("On which day does the snail reach the top?", "8",
+                "After 7 days and nights it is 7 metres up. On day 8 it climbs 3 metres and is out before night comes.")),
+        new("t-clock", PuzzleKind.Teaser, PuzzleLevel.Middle, 2, "The striking clock",
+            "A clock takes 5 seconds to strike 6 o'clock. The strikes are evenly spaced.",
+            "Count the gaps between strikes, not the strikes.",
+            Num("How many seconds does it take to strike 12 o'clock?", "11",
+                "Six strikes have 5 gaps, so each gap is 1 second. Twelve strikes have 11 gaps: 11 seconds.")),
+        new("t-fathers", PuzzleKind.Teaser, PuzzleLevel.Middle, 2, "Two fathers and two sons",
+            "Two fathers and two sons go fishing. Each catches exactly one fish, yet they bring home only three fish.",
+            null,
+            Pick("How is that possible?", "They are a grandfather, his son and his grandson", "The middle one is both a father and a son, so only three people went fishing.",
+                "One fish got away", "They are a grandfather, his son and his grandson", "Two of them shared a fish", "One of them did not really fish")),
+        new("t-race", PuzzleKind.Teaser, PuzzleLevel.Everyone, 1, "The race",
+            "You are running a race and you overtake the runner in second place.",
+            null,
+            Pick("What place are you in now?", "Second", "You took the place of the runner you passed, so you are second. The first runner is still ahead.", "First", "Second", "Third")),
+        new("t-seven", PuzzleKind.Teaser, PuzzleLevel.Everyone, 1, "Odd one",
+            "I am an odd number. Take away one letter and I become even.",
+            "Write the number as a word.",
+            Txt("Which number am I?", "seven|7", "Seven without its first letter is \"even\".")),
+        new("t-sheep", PuzzleKind.Teaser, PuzzleLevel.Junior, 1, "The farmer's sheep",
+            "A farmer has 17 sheep. All but 9 run away.",
+            "Read \"all but 9\" slowly.",
+            Num("How many sheep does the farmer have left?", "9", "\"All but 9\" means every sheep except 9 ran away, so 9 are left.")),
+        new("t-months", PuzzleKind.Teaser, PuzzleLevel.Junior, 1, "Twenty-eight days",
+            "Some months have 30 days and some have 31.",
+            null,
+            Num("How many months of the year have 28 days?", "12", "Every month has at least 28 days, so all 12 do.")),
+        new("t-hands", PuzzleKind.Teaser, PuzzleLevel.Junior, 1, "Hands that cannot clap",
+            "I have two hands and a face, but I cannot clap and I cannot smile.",
+            "You look at me to know when class starts.",
+            Txt("What am I?", "clock|a clock|watch|a watch", "A clock has a face and hands.")),
+        new("t-towel", PuzzleKind.Teaser, PuzzleLevel.Junior, 1, "Wetter and wetter",
+            "The more I dry, the wetter I get.",
+            "You use me after a bath.",
+            Txt("What am I?", "towel|a towel", "A towel gets wet as it dries you.")),
+        new("t-feathers", PuzzleKind.Teaser, PuzzleLevel.Junior, 1, "Feathers and iron",
+            "One bag holds a kilogram of feathers. Another holds a kilogram of iron.",
+            null,
+            Pick("Which bag weighs more?", "They weigh the same", "A kilogram is a kilogram, whatever it is made of. The bag of feathers is just much bigger.", "The iron", "The feathers", "They weigh the same")),
+        new("t-bat", PuzzleKind.Teaser, PuzzleLevel.Senior, 2, "The bat and the ball",
+            "A bat and a ball cost 110 together. The bat costs 100 more than the ball.",
+            "If the ball cost 10, the bat would cost 110 and the total would be 120.",
+            Num("How much does the ball cost?", "5", "Ball = x, bat = x + 100, so 2x + 100 = 110 and x = 5. The bat costs 105.")),
+        new("t-machines", PuzzleKind.Teaser, PuzzleLevel.Senior, 2, "Busy machines",
+            "5 machines make 5 toys in 5 minutes.",
+            "How long does one machine need for one toy?",
+            Num("How many minutes do 100 machines need to make 100 toys?", "5", "Each machine makes one toy in 5 minutes, so 100 machines make 100 toys in the same 5 minutes.")),
+
+        // ---- Maths: classes 1–5 ----
+        new("m-j-add", PuzzleKind.Maths, PuzzleLevel.Junior, 1, "Quick sum", "Work it out in your head if you can.", "Add the tens first, then the ones.",
+            Num("48 + 37 = ?", "85", "40 + 30 = 70 and 8 + 7 = 15, so 70 + 15 = 85.")),
+        new("m-j-times", PuzzleKind.Maths, PuzzleLevel.Junior, 1, "Times table", "A table everyone should know.", null,
+            Num("7 × 8 = ?", "56", "7 × 8 = 56.")),
+        new("m-j-shop", PuzzleKind.Maths, PuzzleLevel.Junior, 2, "At the shop", "A pencil costs 6 and a pen costs 15.", "Work out the pencils and the pens separately.",
+            Num("How much do 3 pencils and 2 pens cost together?", "48", "3 × 6 = 18 and 2 × 15 = 30, so 18 + 30 = 48.")),
+        new("m-j-square", PuzzleKind.Maths, PuzzleLevel.Junior, 1, "Around the square", "A square has sides of 9 cm.", "A square has four equal sides.",
+            Num("What is its perimeter in cm?", "36", "4 × 9 = 36 cm.")),
+        new("m-j-time", PuzzleKind.Maths, PuzzleLevel.Junior, 1, "Minutes", "A film lasts two and a half hours.", "One hour is 60 minutes.",
+            Num("How many minutes is that?", "150", "2 × 60 = 120, plus half an hour (30) is 150 minutes.")),
+        new("m-j-half", PuzzleKind.Maths, PuzzleLevel.Junior, 1, "Sharing", "96 sweets are shared equally between two classes.", null,
+            Num("How many sweets does each class get?", "48", "96 ÷ 2 = 48.")),
+
+        // ---- Maths: classes 6–8 ----
+        new("m-m-percent", PuzzleKind.Maths, PuzzleLevel.Middle, 2, "Percent", "Find a percentage of a number.", "10% of 240 is 24.",
+            Num("What is 15% of 240?", "36", "10% is 24 and 5% is 12, so 15% is 36.")),
+        new("m-m-equation", PuzzleKind.Maths, PuzzleLevel.Middle, 2, "Solve for x", "3x + 7 = 31", "Take 7 from both sides first.",
+            Num("What is x?", "8", "3x = 24, so x = 8.")),
+        new("m-m-triangle", PuzzleKind.Maths, PuzzleLevel.Middle, 2, "Triangle", "A triangle has a base of 12 cm and a height of 7 cm.", "Area = half × base × height.",
+            Num("What is its area in cm²?", "42", "½ × 12 × 7 = 42 cm².")),
+        new("m-m-lcm", PuzzleKind.Maths, PuzzleLevel.Middle, 2, "Lowest common multiple", "Two bells ring every 12 and every 18 minutes. They ring together now.", "Look for the first number in both tables.",
+            Num("After how many minutes do they next ring together?", "36", "The lowest common multiple of 12 and 18 is 36.")),
+        new("m-m-speed", PuzzleKind.Maths, PuzzleLevel.Middle, 2, "Train speed", "A train travels 180 km in 2.5 hours at a steady speed.", "Speed = distance ÷ time.",
+            Num("What is its speed in km/h?", "72", "180 ÷ 2.5 = 72 km/h.")),
+        new("m-m-series", PuzzleKind.Maths, PuzzleLevel.Middle, 2, "What comes next?", "2, 6, 12, 20, 30, …", "Look at how much is added each time.",
+            Num("What is the next number?", "42", "The steps are +4, +6, +8, +10, so the next is +12: 30 + 12 = 42.")),
+        new("m-m-hexagon", PuzzleKind.Maths, PuzzleLevel.Middle, 3, "Angles of a hexagon", "A hexagon has six sides.", "A shape with n sides can be cut into n − 2 triangles.",
+            Num("What do its interior angles add up to, in degrees?", "720", "(6 − 2) × 180 = 720 degrees.")),
+
+        // ---- Maths: classes 9–12 ----
+        new("m-s-quadratic", PuzzleKind.Maths, PuzzleLevel.Senior, 2, "Quadratic", "x² − 5x + 6 = 0", "Find two numbers that multiply to 6 and add to 5.",
+            Num("What is the larger root?", "3", "(x − 2)(x − 3) = 0, so x = 2 or x = 3. The larger root is 3.")),
+        new("m-s-sum", PuzzleKind.Maths, PuzzleLevel.Senior, 2, "Sum of numbers", "Add the whole numbers from 1 to 20.", "Use n(n + 1) ÷ 2.",
+            Num("What is the total?", "210", "20 × 21 ÷ 2 = 210.")),
+        new("m-s-interest", PuzzleKind.Maths, PuzzleLevel.Senior, 2, "Simple interest", "5,000 is lent at 8% simple interest a year for 3 years.", "Interest = principal × rate × time ÷ 100.",
+            Num("How much interest is earned?", "1200", "5000 × 8 × 3 ÷ 100 = 1,200.")),
+        new("m-s-diagonal", PuzzleKind.Maths, PuzzleLevel.Senior, 2, "Diagonal", "A rectangle is 9 cm wide and 12 cm long.", "Use Pythagoras.",
+            Num("How long is its diagonal in cm?", "15", "√(9² + 12²) = √225 = 15 cm.")),
+        new("m-s-dice", PuzzleKind.Maths, PuzzleLevel.Senior, 3, "Two dice", "Two fair dice are rolled.", "Count the pairs that add up to 7 out of 36.",
+            Pick("What is the probability that they add up to 7?", "1/6", "Six of the 36 pairs add up to 7 (1+6, 2+5, 3+4, 4+3, 5+2, 6+1): 6/36 = 1/6.", "1/12", "1/6", "7/36", "1/4")),
+        new("m-s-log", PuzzleKind.Maths, PuzzleLevel.Senior, 2, "Logarithm", "log₁₀ x = 3", "A logarithm asks: 10 to which power?",
+            Num("What is x?", "1000", "x = 10³ = 1000.")),
+        new("m-s-sine", PuzzleKind.Maths, PuzzleLevel.Senior, 1, "A value to remember", "Give the answer as a decimal.", null,
+            Num("sin 30° = ?", "0.5", "sin 30° = ½ = 0.5.")),
+    ];
+}

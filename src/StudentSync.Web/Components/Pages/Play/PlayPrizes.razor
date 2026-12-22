@@ -1,0 +1,63 @@
+@page "/play/prizes"
+@attribute [Authorize(Roles = "Student")]
+@inherits AppPage
+
+@* Prizes: what the centre gives for stars. Asking for one holds its stars at once; the office hands it over (or
+   refuses, and the stars come back). *@
+<AppTitle Value="Prizes" />
+<PageHeader Title="Prizes" Subtitle="Swap your stars for a prize. The office hands it to you.">
+    <Actions><a class="btn btn-secondary" href="/play"><Icon Name="chevron-left" /> Play &amp; learn</a></Actions>
+</PageHeader>
+
+<DataView Loading="_d is null && _error is null" Error="_error" OnRetry="LoadAsync">
+    @if (_d is { } d)
+    {
+        <p><span class="stars"><Icon Name="star" /> @d.StarsToSpend</span> star@(d.StarsToSpend == 1 ? "" : "s") to spend</p>
+        <section class="card" aria-labelledby="pz-h">
+            <div class="card-head"><h2 id="pz-h">Prizes</h2></div>
+            @if (d.Prizes.Count == 0) { <InlineEmpty Icon="gift" Text="Your centre has not added prizes yet. Keep collecting stars." /> }
+            else
+            {
+                <ul class="list">
+                    @foreach (var p in d.Prizes)
+                    {
+                        <li class="row-between">
+                            <span><strong>@p.Name</strong>@if (p.Description is { } text) { <span class="caption"> · @text</span> }<div><span class="stars"><Icon Name="star" /> @p.Stars</span></div></span>
+                            <button class="btn btn-primary btn-sm" @onclick="() => (_asking, _open) = (p, true)" disabled="@(Busy || !p.CanAfford)">@(p.CanAfford ? "Ask for it" : $"{p.Stars - d.StarsToSpend} more stars")<span class="sr-only">: @p.Name</span></button>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+        @if (d.Mine.Count > 0)
+        {
+            <section class="card" aria-labelledby="pm-h" style="margin-top:16px">
+                <div class="card-head"><h2 id="pm-h">What you asked for</h2></div>
+                <ul class="list">
+                    @foreach (var c in d.Mine)
+                    {
+                        <li class="row-between"><span><strong>@c.PrizeName</strong> <span class="caption">· @c.Stars stars · <LocalTime Utc="c.RequestedAtUtc" Tz="@Tz" />@(c.Note is { } n ? $" · {n}" : "")</span></span>
+                            <span class="badge @(c.Status switch { PrizeClaimStatus.Given => "green", PrizeClaimStatus.Refused => "red", _ => "amber" })">@PlayLabels.Status(c.Status)</span></li>
+                    }
+                </ul>
+            </section>
+        }
+    }
+</DataView>
+
+<ConfirmDialog @bind-Open="_open" Title="@($"Ask for {_asking?.Name}?")" ConfirmText="Ask for it" KeepText="Not now" Busy="Busy" OnConfirm="Ask">@(_asking?.Stars) stars are set aside now. If the office cannot give it, they come back to you.</ConfirmDialog>
+
+@code {
+    private StudentPrizesDto? _d;
+    private ApiException? _error;
+    private StudentPrizeDto? _asking;
+    private bool _open;
+
+    protected override async Task LoadAsync() => (_d, _error) = await Fetch(() => Api.GetAsync<StudentPrizesDto>("play/prizes"));
+
+    private async Task Ask()
+    {
+        if (_asking is not { } p) return;
+        if (await Run(() => Api.PostAsync($"play/prizes/{p.Id}/claim", null), "Asked for. The office will tell you when it is ready.")) { _open = false; await LoadAsync(); }
+    }
+}

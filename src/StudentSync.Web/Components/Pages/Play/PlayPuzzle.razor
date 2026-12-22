@@ -1,0 +1,122 @@
+@page "/play/brain/{Id:guid}"
+@attribute [Authorize(Roles = "Student")]
+@inherits AppPage
+
+@* One brain question. The answers are checked on the server: the page learns which answers were right, never what the
+   answer is, until the puzzle is solved or the student gives up (no stars then). *@
+<AppTitle Value="@(_p?.Title ?? "Brain question")" />
+<DataView Loading="_p is null && _error is null" Error="_error" OnRetry="LoadAsync">
+    @if (_p is { } p)
+    {
+        <PageHeader Title="@p.Title" Subtitle="@($"{PlayLabels.Kind(p.Kind)} · {PlayLabels.Level(p.Level)}")">
+            <Actions><a class="btn btn-secondary" href="/play/brain?kind=@p.Kind"><Icon Name="chevron-left" /> All questions</a></Actions>
+        </PageHeader>
+        <div class="card" style="max-width:760px">
+            @if (p.VideoUrl is { } video)
+            {
+                @if (Embed(video) is { } src) { <iframe class="play-video" src="@src" title="@($"Video: {p.Title}")" allow="encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe> }
+                <p><a class="btn btn-secondary btn-sm" href="@video" target="_blank" rel="noopener noreferrer"><Icon Name="play-circle" /> Open the video in a new tab</a></p>
+            }
+            @if (!string.IsNullOrWhiteSpace(p.Body)) { <MarkdownView Markdown="@p.Body" /> }
+
+            @if (p.Solved)
+            {
+                <p class="badge green" role="status" style="margin:12px 0">Solved · you earned @p.StarsEarned star@(p.StarsEarned == 1 ? "" : "s")</p>
+            }
+            else if (p.Revealed) { <p class="badge slate" role="status" style="margin:12px 0">You looked at the answer, so this one earns no stars.</p> }
+
+            @for (var i = 0; i < p.Questions.Count; i++)
+            {
+                var (q, n) = (p.Questions[i], i);
+                var state = Done ? "right" : _correct is { } c && c.Count > n ? (c[n] ? "right" : "wrong") : "";
+                <fieldset class="play-q @state" disabled="@Done">
+                    <legend>@(p.Questions.Count > 1 ? $"{n + 1}. " : "")@q.Prompt</legend>
+                    @if (Done)
+                    {
+                        <p style="margin:0"><strong>Answer:</strong> @q.Answer</p>
+                        @if (q.Explanation is { } why) { <p class="small" style="margin:8px 0 0">@why</p> }
+                    }
+                    else if (q.Kind == AnswerKind.Choice)
+                    {
+                        @foreach (var o in q.Options)
+                        {
+                            <label class="check"><input type="radio" name="@($"q{n}")" checked="@(_answers[n] == o)" @onchange="() => _answers[n] = o" /> @o</label>
+                        }
+                    }
+                    else
+                    {
+                        <label class="sr-only" for="@($"qa{n}")">Your answer</label>
+                        <input id="@($"qa{n}")" class="input" style="max-width:320px" maxlength="200" inputmode="@(q.Kind == AnswerKind.Number ? "decimal" : "text")"
+                               placeholder="@(q.Kind == AnswerKind.Number ? "Type a number" : "Type your answer")" @bind="_answers[n]" />
+                    }
+                    @if (!Done && state == "wrong") { <p class="small" role="alert" style="margin:8px 0 0;color:var(--ss-error-deep)">Not right yet. Try again.</p> }
+                    @if (!Done && state == "right") { <p class="small" style="margin:8px 0 0;color:var(--ss-success-deep)">This one is right.</p> }
+                </fieldset>
+            }
+
+            @if (p.Hint is { } hint) { <p class="fee-warn" role="note"><Icon Name="info" /> Hint: @hint</p> }
+
+            @if (!Done)
+            {
+                <div class="form-actions" style="justify-content:flex-start">
+                    <button class="btn btn-primary" @onclick="Submit" disabled="@(Busy || _answers.Any(string.IsNullOrWhiteSpace))">Check my answer</button>
+                    @if (p.HasHint && p.Hint is null) { <button class="btn btn-secondary" @onclick="Hint" disabled="@Busy">Show a hint (costs 1 star)</button> }
+                    @if (p.CanReveal) { <button class="btn btn-ghost" @onclick="() => _revealOpen = true" disabled="@Busy">Show the answer</button> }
+                </div>
+                <p class="caption">Worth @Worth(p) star@(Worth(p) == 1 ? "" : "s") now@(p.Tries > 0 ? $" · {p.Tries} tr{(p.Tries == 1 ? "y" : "ies")} so far" : "").</p>
+            }
+            else
+            {
+                <div class="form-actions" style="justify-content:flex-start"><a class="btn btn-primary" href="/play/brain?kind=@p.Kind">Next question</a></div>
+            }
+        </div>
+    }
+</DataView>
+
+<ConfirmDialog @bind-Open="_revealOpen" Title="Show the answer?" ConfirmText="Show the answer" KeepText="Keep trying" Busy="Busy" OnConfirm="Reveal">You will see the answer and how it is worked out, but this question will earn no stars.</ConfirmDialog>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private PuzzleViewDto? _p;
+    private ApiException? _error;
+    private string?[] _answers = [];
+    private IReadOnlyList<bool>? _correct;
+    private bool _revealOpen;
+
+    private bool Done => _p is { Solved: true } or { Revealed: true };
+    private static int Worth(PuzzleViewDto p) => Math.Max(1, p.Stars - (p.Hint is not null ? 1 : 0));
+
+    protected override async Task LoadAsync()
+    {
+        (_p, _error) = await Fetch(() => Api.GetAsync<PuzzleViewDto>($"play/puzzles/{Id}"));
+        _answers = new string?[_p?.Questions.Count ?? 0];
+    }
+
+    private async Task Submit()
+    {
+        SubmitPuzzleResponse? r = null;
+        if (!await Run(async () => r = await Api.PostAsync<SubmitPuzzleResponse>($"play/puzzles/{Id}/answer", new SubmitPuzzleRequest(_answers)))) return;
+        (_p, _correct) = (r!.Puzzle, r.Correct);
+        if (r.Solved) Toasts.Show($"Solved! +{r.StarsEarned} star{(r.StarsEarned == 1 ? "" : "s")}");
+    }
+
+    private Task Hint() => Run(async () => _p = await Api.PostAsync<PuzzleViewDto>($"play/puzzles/{Id}/hint", null));
+
+    private async Task Reveal()
+    {
+        if (await Run(async () => _p = await Api.PostAsync<PuzzleViewDto>($"play/puzzles/{Id}/reveal", null))) _revealOpen = false;
+    }
+
+    /// <summary>A YouTube link is shown in the page (privacy-enhanced player); any other link opens in a new tab.</summary>
+    private static string? Embed(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return null;
+        var host = u.Host.ToLowerInvariant();
+        string? id = host is "youtu.be" ? u.AbsolutePath.Trim('/')
+            : host is "www.youtube.com" or "youtube.com" or "m.youtube.com" ? (u.AbsolutePath.StartsWith("/shorts/") || u.AbsolutePath.StartsWith("/embed/") ? u.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).ElementAtOrDefault(1)
+                : System.Web.HttpUtility.ParseQueryString(u.Query)["v"])
+            : null;
+        return id is { Length: > 5 and < 20 } && id.All(c => char.IsLetterOrDigit(c) || c is '-' or '_') ? $"https://www.youtube-nocookie.com/embed/{id}?rel=0" : null;
+    }
+}

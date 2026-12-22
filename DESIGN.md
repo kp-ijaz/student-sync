@@ -562,6 +562,25 @@ classes; it reminds, alerts and prepares, and people decide.
 - **Commissions.** `MetricStrip`, `PillTabs` To pay / Waiting / Paid / All, then "Rules for admissions" per marketing
   person. Pay opens a small dialog with `MethodPicker`; a paid commission offers "Undo payment".
 
+### Play & learn (2026-12-22)
+
+- **Menu.** Student: "Play & learn" (`/play`, icon `puzzle`) and a dashboard shortcut. Teacher (Teaching) and admin
+  (Learning): "Play & learn" → `/play/manage`.
+- **Hub (`/play`).** `MetricStrip` (Stars · Today · Streak · Badges), then `.play-tiles` of `.play-tile` cards: brain
+  questions (always open) and games (with the minutes left today), badges (`.play-badges`) and this week's leaderboard
+  (`.leaders`). Stars are drawn with `.stars` + the `star` icon; new icons: `star`, `trophy`, `puzzle`, `gift`, `flame`.
+- **Game screens** share `GamePage` (level from `?level=`, lock state, 45 s heartbeat) and `GameHead` (title, level
+  `Segmented` in `.play-head`/`.play-levels`, today's stars). The board sits in `.card.play-board`; when games are
+  locked `PlayLock` replaces it. Boards are grids of real buttons with spoken labels (`.sudoku` + `.numpad`,
+  `.wordgrid` + `.wordlist`, `.guess-rows`, `.chess`): everything works by tap or keyboard, nothing needs dragging.
+  Chess squares stay square (fixed grid rows) and are ≥ 36 px on a 375 px phone.
+- **Brain question (`/play/brain/{id}`).** One card: story, optional video (`.play-video`, YouTube inside the page via
+  youtube-nocookie, other links open in a new tab), questions as `.play-q` fieldsets marked right/wrong, hint and
+  "Show the answer" (after three tries) as secondary actions.
+- **Manage (`/play/manage`).** `PillTabs`: Questions · Students · Prizes · Rules (the last two admin only). Tables use
+  `stack-mobile`; add/edit in a `Modal`, delete in `ConfirmDialog`.
+- Colours are brand tokens only; no game has its own palette.
+
 ### Marketing (2026-11-24)
 
 - **Menu**: admins get a "Marketing" group (Overview, Leads, Follow-ups, Campaigns, Team); the marketing role's own menu

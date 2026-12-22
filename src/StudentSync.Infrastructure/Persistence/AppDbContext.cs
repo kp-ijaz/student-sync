@@ -53,6 +53,13 @@ public sealed class AppDbContext(
     public DbSet<StudentPackage> StudentPackages => Set<StudentPackage>();
     public DbSet<FeePlan> FeePlans => Set<FeePlan>();
     public DbSet<Expense> Expenses => Set<Expense>();
+    public DbSet<StudentSync.Domain.Play.Puzzle> Puzzles => Set<StudentSync.Domain.Play.Puzzle>();
+    public DbSet<StudentSync.Domain.Play.PuzzleAttempt> PuzzleAttempts => Set<StudentSync.Domain.Play.PuzzleAttempt>();
+    public DbSet<StudentSync.Domain.Play.GameRound> GameRounds => Set<StudentSync.Domain.Play.GameRound>();
+    public DbSet<StudentSync.Domain.Play.PlayDay> PlayDays => Set<StudentSync.Domain.Play.PlayDay>();
+    public DbSet<StudentSync.Domain.Play.PlaySettings> PlaySettings => Set<StudentSync.Domain.Play.PlaySettings>();
+    public DbSet<StudentSync.Domain.Play.Prize> Prizes => Set<StudentSync.Domain.Play.Prize>();
+    public DbSet<StudentSync.Domain.Play.PrizeClaim> PrizeClaims => Set<StudentSync.Domain.Play.PrizeClaim>();
     public DbSet<StudentSync.Domain.Hr.LeaveRequest> LeaveRequests => Set<StudentSync.Domain.Hr.LeaveRequest>();
     public DbSet<StudentSync.Domain.Hr.CommissionRule> CommissionRules => Set<StudentSync.Domain.Hr.CommissionRule>();
     public DbSet<StudentSync.Domain.Hr.Commission> Commissions => Set<StudentSync.Domain.Hr.Commission>();
