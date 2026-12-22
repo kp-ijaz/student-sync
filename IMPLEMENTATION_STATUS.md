@@ -10,8 +10,13 @@ admitted lead, by hand, pay, undo, cancel), ad spend per campaign, money-only pe
 opened to the role; tables `LeaveRequests`, `CommissionRules`, `Commissions` (migration `AddHrAccounts`).
 Verified: `HrAccountsTests` (5) and `HrRulesTests` (6) passed on local PostgreSQL 16; `tests/e2e/puppeteer/hr-accounts.mjs`
 passed (43 checks at 1440 and 375: every page, menu, refused pages, leave and commission through the screens).
-Not built: payroll for office staff (fixed monthly salaries of marketing/HR people are still entered as an expense,
-"Other staff pay"), leave balances/entitlements, daily clock-in for office staff, payslips for commissions.
+Added the same day (owner request "add, edit, delete from both sides"): HR & accounts ▸ Expenses (`/hr/expenses`) for
+the admin and the role, shared `ExpenseDialog`, office staff pay added up per name (`finance/staff-pay`), edit and delete
+for commissions (`PUT`/`DELETE hr/commissions/{id}`), leave (`PUT`/`DELETE hr/leave/{id}`, `PUT me/leave/{id}` while
+waiting) and campaign spend entries; all audited. Verified: `HrAccountsTests` (6), full integration suite 162/162 on the
+second run (one intermittent failure on the first), unit 236/236, `hr-accounts.mjs` 60 checks. Not deployed.
+Not built: payroll for office staff (pay is an expense in "Other staff pay" with the person's name, no amount-due
+tracking), leave balances/entitlements, daily clock-in for office staff, payslips for commissions.
 Not verified: PostgreSQL 18, accessibility scan of the new pages, live site.
 
 ## Branding (2026-12-22)

@@ -1,0 +1,99 @@
+@inherits AppComponent
+@* One "add / edit expense" dialog and its delete confirmation, shared by Finance and HR & accounts ▸ Expenses, so the
+   admin and the accounts staff enter an expense the same way wherever they are. Commissions are never typed in here
+   (they are paid under Commissions). For "Other staff pay" the office staff are offered as names for "Paid to", which
+   is how pay is added up per person on the Expenses page. *@
+<Modal @bind-Open="_open" Title="@(_editId is null ? "Add expense" : "Edit expense")">
+    <Choice TValue="ExpenseCategory" Label="Category *" Options="Categories" @bind-Value="_category" @bind-Value:after="CategoryChanged" />
+    <div class="form-grid">
+        <div class="field"><label for="xa">Amount (@Currency) *</label><input id="xa" class="input" type="number" min="0" step="0.01" inputmode="decimal" @bind="_amount" /></div>
+        <div class="field"><label for="xd">Paid on *</label><input id="xd" class="input" type="date" @bind="_spentOn" /></div>
+        <div class="field full"><label for="xn">What was it for? *</label><input id="xn" class="input" maxlength="300" placeholder="@(StaffPay ? "e.g. December salary" : "e.g. November rent")" @bind="_description" /></div>
+        <div class="field full"><label for="xt">@(StaffPay ? "Staff member" : "Paid to")</label>
+            <input id="xt" class="input" maxlength="150" list="@(StaffPay ? "xt-staff" : null)" placeholder="@(StaffPay ? "Choose or type a name" : "Optional, e.g. landlord or shop")" @bind="_paidTo" />
+            @if (StaffPay)
+            {
+                <datalist id="xt-staff">@foreach (var s in _staff ?? []) { <option value="@s.Name">@s.Role</option> }</datalist>
+                <span class="help">Pay is added up per name on the Expenses page. Teachers are paid under Salaries.</span>
+            }
+        </div>
+    </div>
+    <MethodPicker @bind-Method="_method" @bind-Reference="_reference" />
+    <div class="form-actions">
+        <button class="btn btn-secondary" @onclick="() => _open = false">Cancel</button>
+        <button class="btn btn-primary" @onclick="Save" disabled="@(Busy || _amount is not > 0 || _spentOn is null || string.IsNullOrWhiteSpace(_description))">@(_editId is null ? "Add expense" : "Save expense")</button>
+    </div>
+</Modal>
+
+<ConfirmDialog @bind-Open="_deleteOpen" Title="@($"Delete {_deleteTitle}?")" ConfirmText="Delete expense" Busy="Busy" OnConfirm="Delete">The expense is removed from the totals. The audit log keeps a note of it.</ConfirmDialog>
+
+@code {
+    private static readonly IReadOnlyList<Choice<ExpenseCategory>.Option> Categories = Enum.GetValues<ExpenseCategory>().Where(c => c != ExpenseCategory.Commission) // a commission is paid under Commissions, never typed in here
+        .Select(c => new Choice<ExpenseCategory>.Option(c, FinanceLabels.Category(c))).ToList();
+
+    [Parameter] public string Currency { get; set; } = "";
+    /// <summary>Called after an expense is added, saved or deleted.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private bool _open, _deleteOpen;
+    private Guid? _editId, _deleteId;
+    private ExpenseCategory _category = ExpenseCategory.Rent;
+    private decimal? _amount;
+    private DateOnly? _spentOn;
+    private string? _description, _paidTo, _reference, _deleteTitle;
+    private PaymentMethod _method = PaymentMethod.Cash;
+    private string _key = "";
+    private List<StaffDto>? _staff;
+
+    private bool StaffPay => _category == ExpenseCategory.StaffSalaries;
+
+    /// <summary>Opens an empty form, dated <paramref name="day"/>.</summary>
+    public async Task New(DateOnly day, ExpenseCategory category = ExpenseCategory.Rent)
+    {
+        (_editId, _category, _amount, _spentOn, _description, _paidTo, _reference, _method) = (null, category, null, day, null, null, null, PaymentMethod.Cash);
+        _key = Guid.NewGuid().ToString("N");
+        _open = true;
+        await CategoryChanged();
+        StateHasChanged();
+    }
+
+    /// <summary>Opens the form filled with a recorded expense.</summary>
+    public async Task Edit(Guid id)
+    {
+        var (x, err) = await Fetch(() => Api.GetAsync<ExpenseDto>($"finance/expenses/{id}"));
+        if (x is null) { if (err is not null) Toasts.Show(err.Describe(), ToastKind.Error); return; }
+        (_editId, _category, _amount, _spentOn, _description, _paidTo, _reference, _method) = (x.Id, x.Category, x.Amount, x.SpentOn, x.Description, x.PaidTo, x.Reference, x.Method);
+        _open = true;
+        await CategoryChanged();
+        StateHasChanged();
+    }
+
+    /// <summary>Asks before deleting the expense.</summary>
+    public void AskDelete(Guid id, string title)
+    {
+        (_deleteId, _deleteTitle, _deleteOpen) = (id, title, true);
+        StateHasChanged();
+    }
+
+    private async Task CategoryChanged()
+    {
+        if (StaffPay && _staff is null) _staff = (await Fetch(() => Api.GetAsync<List<StaffDto>>("hr/office-staff"))).Value ?? [];
+    }
+
+    private async Task Save()
+    {
+        var request = new SaveExpenseRequest(_spentOn ?? DateOnly.FromDateTime(DateTime.Today), _category, _amount ?? 0, _description ?? "", _paidTo, _method, _reference);
+        var ok = await Run(async () =>
+        {
+            if (_editId is { } id) await Api.PutAsync<IdResponse>($"finance/expenses/{id}", request);
+            else await Api.PostAsync("finance/expenses", request, _key);
+        }, _editId is null ? "Expense added." : "Expense saved.");
+        if (ok) { _open = false; await OnChanged.InvokeAsync(); }
+    }
+
+    private async Task Delete()
+    {
+        if (_deleteId is not { } id) return;
+        if (await Run(() => Api.DeleteAsync($"finance/expenses/{id}"), "Expense deleted.")) { _deleteOpen = false; await OnChanged.InvokeAsync(); }
+    }
+}

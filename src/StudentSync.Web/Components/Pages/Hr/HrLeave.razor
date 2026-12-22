@@ -38,9 +38,17 @@
                                         <button class="btn btn-primary btn-sm" @onclick="() => Ask(l, true)" disabled="@Busy">Approve<span class="sr-only"> leave of @l.Name</span></button>
                                         <button class="btn btn-secondary btn-sm" @onclick="() => Ask(l, false)" disabled="@Busy">Refuse<span class="sr-only"> leave of @l.Name</span></button>
                                     }
-                                    else if (l.Status is LeaveStatus.Pending or LeaveStatus.Approved)
+                                    @if (l.Status is LeaveStatus.Pending or LeaveStatus.Approved && l.UserId != Me?.Id)
+                                    {
+                                        <button class="btn btn-ghost btn-sm" @onclick="() => Edit(l)" disabled="@Busy">Edit<span class="sr-only"> leave of @l.Name</span></button>
+                                    }
+                                    @if (l.Status is LeaveStatus.Pending or LeaveStatus.Approved && (l.Status == LeaveStatus.Approved || l.UserId == Me?.Id))
                                     {
                                         <button class="btn btn-ghost btn-sm" @onclick="() => (_cancelling, _cancelOpen) = (l, true)" disabled="@Busy">Cancel<span class="sr-only"> leave of @l.Name</span></button>
+                                    }
+                                    @if (l.UserId != Me?.Id)
+                                    {
+                                        <button class="btn btn-ghost btn-sm" @onclick="() => (_deleting, _deleteOpen) = (l, true)" disabled="@Busy">Delete<span class="sr-only"> leave of @l.Name</span></button>
                                     }
                                 </td>
                             </tr>
@@ -52,12 +60,12 @@
     }
 </DataView>
 
-<Modal @bind-Open="_open" Title="Record leave">
-    <p class="small" style="margin-top:0">Leave you record here is approved at once and the person is told.</p>
-    <LeaveForm @ref="_form" Staff="_d?.Staff" ValueChanged="v => _request = v" />
+<Modal @bind-Open="_open" Title="@(_editing is { } en ? $"Edit leave of {en.Name}" : "Record leave")">
+    <p class="small" style="margin-top:0">@(_editing is null ? "Leave you record here is approved at once and the person is told." : "The person is told about the change. The answer already given stays as it is.")</p>
+    <LeaveForm @ref="_form" Staff="FormStaff" Initial="_editing" ValueChanged="v => _request = v" />
     <div class="form-actions">
         <button class="btn btn-secondary" @onclick="() => _open = false">Cancel</button>
-        <button class="btn btn-primary" @onclick="Save" disabled="@(Busy || _request is null)">Record leave</button>
+        <button class="btn btn-primary" @onclick="Save" disabled="@(Busy || _request is null)">@(_editing is null ? "Record leave" : "Save leave")</button>
     </div>
 </Modal>
 
@@ -76,15 +84,20 @@
 
 <ConfirmDialog @bind-Open="_cancelOpen" Title="@($"Cancel leave for {_cancelling?.Name}?")" ConfirmText="Cancel leave" KeepText="Keep it" Busy="Busy" OnConfirm="Cancel">The leave is marked cancelled and the person is told. It stays on record.</ConfirmDialog>
 
+<ConfirmDialog @bind-Open="_deleteOpen" Title="@($"Delete leave for {_deleting?.Name}?")" ConfirmText="Delete leave" Busy="Busy" OnConfirm="Delete">The leave is removed for good and no longer counts in attendance. Use this when it was entered by mistake. The audit log keeps a note of it.</ConfirmDialog>
+
 @code {
     private static readonly List<PillTabs<string>.Tab> Tabs = [new("Pending", "Waiting"), new("Approved", "Approved"), new("all", "All")];
     private LeaveListDto? _d;
     private ApiException? _error;
     private string _filter = "Pending";
-    private bool _open, _decideOpen, _cancelOpen, _approve;
+    private bool _open, _decideOpen, _cancelOpen, _deleteOpen, _approve;
     private LeaveForm? _form;
     private SaveLeaveRequest? _request;
-    private LeaveDto? _deciding, _cancelling;
+    private LeaveDto? _deciding, _cancelling, _deleting, _editing;
+
+    // When changing a leave of someone who is no longer in the list (switched off), they are still shown in the picker.
+    private IReadOnlyList<StaffDto>? FormStaff => _editing is { } e && _d is { } d && d.Staff.All(s => s.UserId != e.UserId) ? [.. d.Staff, new StaffDto(e.UserId, e.Name, e.Role)] : _d?.Staff;
     private string? _note;
 
     protected override async Task LoadAsync() =>
@@ -94,11 +107,18 @@
     private static string Range(LeaveDto l) => l.FromDay == l.ToDay ? l.FromDay.ToString("d MMM yyyy") : $"{l.FromDay:d MMM} – {l.ToDay:d MMM yyyy}";
     private static string Tone(LeaveStatus s) => s switch { LeaveStatus.Pending => "amber", LeaveStatus.Approved => "green", LeaveStatus.Refused => "red", _ => "slate" };
 
-    private void New() { _request = null; _open = true; _form?.Reset(); }
+    private void New() { (_editing, _request, _open) = (null, null, true); _form?.Reset(); }
+    private void Edit(LeaveDto l) => (_editing, _request, _open) = (l, null, true);
     private async Task Save()
     {
         if (_request is not { } r) return;
-        if (await Run(() => Api.PostAsync("hr/leave", r), "Leave recorded.")) { _open = false; await LoadAsync(); }
+        var ok = _editing is { } e ? await Run(() => Api.PutAsync($"hr/leave/{e.Id}", r), "Leave saved.") : await Run(() => Api.PostAsync("hr/leave", r), "Leave recorded.");
+        if (ok) { _open = false; await LoadAsync(); }
+    }
+    private async Task Delete()
+    {
+        if (_deleting is not { } l) return;
+        if (await Run(() => Api.DeleteAsync($"hr/leave/{l.Id}"), "Leave deleted.")) { _deleteOpen = false; await LoadAsync(); }
     }
 
     private void Ask(LeaveDto l, bool approve) => (_deciding, _approve, _note, _decideOpen) = (l, approve, null, true);

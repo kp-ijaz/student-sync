@@ -1,0 +1,172 @@
+@page "/hr/expenses"
+@attribute [Authorize(Roles = "InstitutionAdmin,HrAccounts")]
+@inherits AppPage
+@using StudentSync.Web.Components.Pages.Admin
+
+@* HR & accounts ▸ Expenses (owner request 2026-12-22): every running cost in one list, for the admin and the accounts
+   staff alike — add, edit and delete here. The same entries are counted in Finance. Ad spend entered against a campaign
+   and commission payments appear here too; a commission is changed under Commissions (so the two never disagree).
+   Pay to office staff (category "Other staff pay") is added up per person at the bottom. *@
+<AppTitle Value="Expenses" />
+<PageHeader Title="Expenses" Subtitle="Rent, bills, staff pay, advertising and every other cost. Add, change or delete them here.">
+    <Actions>
+        <button class="btn btn-secondary" @onclick="() => New(ExpenseCategory.StaffSalaries)"><Icon Name="users" /> Pay staff</button>
+        <button class="btn btn-primary" @onclick="() => New(ExpenseCategory.Rent)"><Icon Name="plus" /> Add expense</button>
+    </Actions>
+</PageHeader>
+
+<PeriodSwitcher Period="@_period" From="_from" To="_to" AllowDates="true" Changed="PeriodChanged" />
+
+<DataView Loading="_s is null && _error is null" Error="_error" OnRetry="LoadAll">
+    @if (_s is { } s)
+    {
+        <MetricStrip AriaLabel="Expenses at a glance" Items="@([
+            new("Expenses", Money.Format(s.Expenses, s.CurrencyCode), Periods.Change(s.Expenses, s.Previous.Expenses), "wallet"),
+            new("Salaries to teachers", Money.Format(s.Salaries, s.CurrencyCode), "paid under Salaries, not counted here", "clipboard-check", "/admin/salaries"),
+            new("Office staff pay", Money.Format(_staffPay?.Total ?? 0, s.CurrencyCode), "part of expenses", "users"),
+        ])" />
+
+        <section class="card" aria-labelledby="xc-h">
+            <div class="card-head"><h2 id="xc-h">By category</h2><span class="caption">@Periods.Name(_from, _to)</span></div>
+            @if (s.ExpensesByCategory.Count == 0) { <InlineEmpty Icon="wallet" Text="No expenses in this period." /> }
+            else
+            {
+                <div class="finance-bars">
+                    @foreach (var c in s.ExpensesByCategory)
+                    {
+                        <button type="button" class="finance-bar-btn" @onclick="() => SetCategory(c.Category)"><FinanceBar Label="@FinanceLabels.Category(c.Category)" Amount="c.Amount" Total="s.Expenses" Currency="@s.CurrencyCode" /></button>
+                    }
+                </div>
+                <p class="caption">Choose a line to see only its expenses.</p>
+            }
+        </section>
+    }
+</DataView>
+
+<section class="card finance-tx" aria-labelledby="xl-h" style="margin-top:16px">
+    <div class="card-head"><h2 id="xl-h">All expenses</h2><span class="caption">@Periods.Name(_from, _to)</span></div>
+    <div class="list-tools finance-tools">
+        <input class="input" type="search" placeholder="Search what for, paid to, reference…" aria-label="Search expenses" @bind="_search" @bind:after="() => LoadEntries(1)" />
+        <select class="select" aria-label="Expense category" @bind="_categoryText" @bind:after="() => LoadEntries(1)">
+            <option value="">All categories</option>
+            @foreach (var c in Enum.GetValues<ExpenseCategory>()) { <option value="@c">@FinanceLabels.Category(c)</option> }
+        </select>
+        <select class="select" aria-label="Sort expenses" @bind="_sort" @bind:after="() => LoadEntries(1)">
+            <option value="@FinanceSort.Newest">Newest first</option>
+            <option value="@FinanceSort.Oldest">Oldest first</option>
+            <option value="@FinanceSort.Largest">Largest amount</option>
+            <option value="@FinanceSort.Smallest">Smallest amount</option>
+        </select>
+    </div>
+    <DataView Loading="_e is null && _entriesError is null" Error="_entriesError" OnRetry="() => LoadEntries(_e?.Page.Page ?? 1)">
+        @if (_e is { } e)
+        {
+            <p class="finance-filtered" role="status">
+                <span>@e.Page.TotalCount expense@(e.Page.TotalCount == 1 ? "" : "s")</span>
+                <span class="out">Total @Money.Format(e.MoneyOut, Currency)</span>
+                @if (Filtered) { <button type="button" class="link-btn" @onclick="ClearFilters">Clear filters</button> }
+            </p>
+            @if (e.Page.Items.Count == 0) { <InlineEmpty Icon="inbox" Text="@(Filtered ? "Nothing matches these filters." : "No expenses recorded in this period. Use Add expense to enter the first one.")" /> }
+            else
+            {
+                <div class="table-wrap"><table class="table stack-mobile">
+                    <thead><tr><th>Paid on</th><th>What for</th><th>Category</th><th>How</th><th class="num">Amount</th><th></th></tr></thead>
+                    <tbody>@foreach (var x in e.Page.Items)
+                    {
+                        <tr>
+                            <td data-label="Paid on" class="small">@x.Date.ToString("d MMM yyyy")</td>
+                            <td data-label="What for"><strong>@x.Title</strong>@if (x.Detail is { } det) { <div class="caption">@det</div> }</td>
+                            <td data-label="Category">@(x.Category is { } cat ? FinanceLabels.Category(cat) : "")</td>
+                            <td data-label="How" class="small">@(x.Method is { } mt ? FinanceLabels.Method(mt) : "")@(x.Reference is { } rf ? $" · {rf}" : "")</td>
+                            <td data-label="Amount" class="num">@Money.Format(x.Amount, Currency)</td>
+                            <td class="lead-actions">
+                                @if (x.Category == ExpenseCategory.Commission)
+                                {
+                                    @* A commission payment is changed where it was made. *@
+                                    <a class="btn btn-ghost btn-sm" href="/hr/commissions?status=Paid">Open in Commissions</a>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-ghost btn-sm" @onclick="() => _dialog!.Edit(x.RecordId)">Edit<span class="sr-only"> expense @x.Title</span></button>
+                                    <button class="btn btn-ghost btn-sm" @onclick="() => _dialog?.AskDelete(x.RecordId, x.Title)">Delete<span class="sr-only"> expense @x.Title</span></button>
+                                }
+                            </td>
+                        </tr>
+                    }</tbody>
+                </table></div>
+                <Pager Page="e.Page.Page" TotalPages="e.Page.TotalPages" Total="e.Page.TotalCount" OnPage="LoadEntries" />
+            }
+        }
+    </DataView>
+</section>
+
+@if (_staffPay is { } sp)
+{
+    <section class="card" aria-labelledby="xs-h" style="margin-top:16px">
+        <div class="card-head"><div><h2 id="xs-h">Office staff pay</h2><div class="caption">@Periods.Name(sp.From, sp.To) · expenses in "@FinanceLabels.Category(ExpenseCategory.StaffSalaries)", added up by the name in "Staff member". Teachers are under Salaries.</div></div></div>
+        @if (sp.People.Count == 0) { <InlineEmpty Icon="users" Text="No office staff pay recorded in this period. Use Pay staff to record it." /> }
+        else
+        {
+            <div class="table-wrap"><table class="table stack-mobile">
+                <thead><tr><th>Staff member</th><th class="num">Payments</th><th>Last paid</th><th class="num">Paid</th></tr></thead>
+                <tbody>@foreach (var p in sp.People)
+                {
+                    <tr>
+                        <td data-label="Staff member"><strong>@p.Name</strong></td>
+                        <td data-label="Payments" class="num">@p.Payments</td>
+                        <td data-label="Last paid" class="small">@p.LastPaidOn.ToString("d MMM yyyy")</td>
+                        <td data-label="Paid" class="num">@Money.Format(p.Amount, sp.CurrencyCode)</td>
+                    </tr>
+                }</tbody>
+            </table></div>
+        }
+    </section>
+}
+
+@if (Me is not null) { <ExpenseDialog @ref="_dialog" Me="Me" Currency="@Currency" OnChanged="LoadAll" /> }
+
+@code {
+    private ExpenseDialog? _dialog;
+    private FinanceSummaryDto? _s;
+    private FinanceEntriesDto? _e;
+    private StaffPayDto? _staffPay;
+    private ApiException? _error, _entriesError;
+    private string _period = "month", _search = "", _categoryText = "";
+    private FinanceSort _sort = FinanceSort.Newest;
+    private DateOnly _from = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateOnly _to = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(1).AddDays(-1);
+
+    private string Currency => _s?.CurrencyCode ?? "";
+    private ExpenseCategory? CategoryFilter => Enum.TryParse<ExpenseCategory>(_categoryText, out var c) ? c : null;
+    private bool Filtered => CategoryFilter is not null || !string.IsNullOrWhiteSpace(_search);
+
+    protected override Task LoadAsync() => LoadAll();
+
+    private async Task LoadAll()
+    {
+        var range = $"from={_from:yyyy-MM-dd}&to={_to:yyyy-MM-dd}";
+        (_s, _error) = await Fetch(() => Api.GetAsync<FinanceSummaryDto>($"finance/summary?{range}"));
+        _staffPay = (await Fetch(() => Api.GetAsync<StaffPayDto>($"finance/staff-pay?{range}"))).Value;
+        await LoadEntries(1);
+    }
+
+    private async Task LoadEntries(int page) => (_e, _entriesError) = await Fetch(() => Api.GetAsync<FinanceEntriesDto>(
+        $"finance/entries?kind=Expense&from={_from:yyyy-MM-dd}&to={_to:yyyy-MM-dd}&sort={_sort}&page={page}&pageSize=25"
+        + (CategoryFilter is { } c ? $"&category={c}" : "") + (string.IsNullOrWhiteSpace(_search) ? "" : $"&search={Uri.EscapeDataString(_search.Trim())}")));
+
+    private async Task PeriodChanged(PeriodSwitcher.Range r)
+    {
+        var reload = (r.From, r.To) != (_from, _to);
+        (_period, _from, _to) = (r.Period, r.From, r.To);
+        if (reload) await LoadAll(); // choosing "Dates" alone changes nothing until "Show"
+    }
+
+    private async Task SetCategory(ExpenseCategory c) { _categoryText = c.ToString(); await LoadEntries(1); }
+    private async Task ClearFilters() { (_categoryText, _search) = ("", ""); await LoadEntries(1); }
+
+    private Task New(ExpenseCategory category)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        return _dialog?.New(today >= _from && today <= _to ? today : _to < today ? _to : today, category) ?? Task.CompletedTask; // inside the period being viewed when possible
+    }
+}

@@ -34,6 +34,10 @@ public sealed record ExpenseDto(Guid Id, DateOnly SpentOn, ExpenseCategory Categ
 public sealed record SaveExpenseRequest(DateOnly SpentOn, ExpenseCategory Category, decimal Amount, string Description,
     string? PaidTo = null, PaymentMethod Method = PaymentMethod.Cash, string? Reference = null);
 
+/// <summary>What one office staff member was paid in a period (expenses in the category "Other staff pay").</summary>
+public sealed record StaffPayRowDto(string Name, decimal Amount, int Payments, DateOnly LastPaidOn);
+public sealed record StaffPayDto(DateOnly From, DateOnly To, string CurrencyCode, decimal Total, IReadOnlyList<StaffPayRowDto> People);
+
 public enum FinanceEntryKind { Income, Salary, Expense }
 
 /// <summary>

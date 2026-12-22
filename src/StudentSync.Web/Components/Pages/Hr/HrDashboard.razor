@@ -15,7 +15,7 @@
         <MetricStrip AriaLabel="This month's money" Items="@([
             new("Fees received", Money.Format(d.Income, d.CurrencyCode), $"{d.NewStudents} new student{(d.NewStudents == 1 ? "" : "s")} joined this month", "trending-up", $"/admin/finance?kind=Income&{period}"),
             new("Salaries paid", Money.Format(d.Salaries, d.CurrencyCode), "to teachers", "clipboard-check", $"/admin/finance?kind=Salary&{period}"),
-            new("Other expenses", Money.Format(d.Expenses, d.CurrencyCode), $"of which ads {Money.Format(d.AdSpend, d.CurrencyCode)}, commissions {Money.Format(d.CommissionsPaid, d.CurrencyCode)}", "wallet", $"/admin/finance?kind=Expense&{period}"),
+            new("Other expenses", Money.Format(d.Expenses, d.CurrencyCode), $"of which ads {Money.Format(d.AdSpend, d.CurrencyCode)}, commissions {Money.Format(d.CommissionsPaid, d.CurrencyCode)}", "wallet", "/hr/expenses"),
             new(d.Profit < 0 ? "Loss" : "Profit", Money.Format(Math.Abs(d.Profit), d.CurrencyCode), "fees − salaries − expenses", d.Profit < 0 ? "alert" : "check-circle", $"/admin/finance?{period}"),
         ])" />
 
@@ -53,7 +53,7 @@
     private static readonly IReadOnlyList<ShortcutItem> Links =
     [
         new("Attendance", "/hr/attendance", "user-check"), new("Leave", "/hr/leave", "calendar-clock"),
-        new("Ad spend", "/hr/ad-spend", "megaphone"), new("Finance", "/admin/finance", "trending-up"),
+        new("Expenses", "/hr/expenses", "wallet"), new("Ad spend", "/hr/ad-spend", "megaphone"), new("Finance", "/admin/finance", "trending-up"),
     ];
 
     protected override async Task LoadAsync() => (_d, _error) = await Fetch(() => Api.GetAsync<HrOverviewDto>("hr/overview"));

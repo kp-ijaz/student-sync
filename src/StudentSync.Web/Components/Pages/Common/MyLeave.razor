@@ -22,6 +22,7 @@
                     <td data-label="Kind">@HrLabels.Kind(l.Kind)@if (l.Reason is { } r) { <div class="caption">@r</div> }</td>
                     <td data-label="Status"><span class="badge @Tone(l.Status)">@HrLabels.Status(l.Status)</span>@if (l.DecisionNote is { } n) { <div class="caption">@n</div> }</td>
                     <td class="lead-actions">
+                        @if (l.Status == LeaveStatus.Pending) { <button class="btn btn-ghost btn-sm" @onclick="() => Edit(l)" disabled="@Busy">Edit<span class="sr-only"> leave @Range(l)</span></button> }
                         @if (l.Status == LeaveStatus.Pending || (l.Status == LeaveStatus.Approved && l.FromDay > DateOnly.FromDateTime(DateTime.Today)))
                         {
                             <button class="btn btn-ghost btn-sm" @onclick="() => (_cancelling, _cancelOpen) = (l, true)" disabled="@Busy">Cancel<span class="sr-only"> leave @Range(l)</span></button>
@@ -33,11 +34,11 @@
     </DataView>
 </div>
 
-<Modal @bind-Open="_open" Title="Ask for leave">
-    <LeaveForm @ref="_form" ValueChanged="v => _request = v" />
+<Modal @bind-Open="_open" Title="@(_editing is null ? "Ask for leave" : "Change leave request")">
+    <LeaveForm @ref="_form" Initial="_editing" ValueChanged="v => _request = v" />
     <div class="form-actions">
         <button class="btn btn-secondary" @onclick="() => _open = false">Cancel</button>
-        <button class="btn btn-primary" @onclick="Save" disabled="@(Busy || _request is null)">Send request</button>
+        <button class="btn btn-primary" @onclick="Save" disabled="@(Busy || _request is null)">@(_editing is null ? "Send request" : "Save request")</button>
     </div>
 </Modal>
 
@@ -49,18 +50,20 @@
     private bool _open, _cancelOpen;
     private LeaveForm? _form;
     private SaveLeaveRequest? _request;
-    private LeaveDto? _cancelling;
+    private LeaveDto? _cancelling, _editing;
 
     protected override async Task LoadAsync() => (_items, _error) = await Fetch(() => Api.GetAsync<List<LeaveDto>>("me/leave"));
 
     private static string Range(LeaveDto l) => l.FromDay == l.ToDay ? l.FromDay.ToString("d MMM yyyy") : $"{l.FromDay:d MMM} – {l.ToDay:d MMM yyyy}";
     private static string Tone(LeaveStatus s) => s switch { LeaveStatus.Pending => "amber", LeaveStatus.Approved => "green", LeaveStatus.Refused => "red", _ => "slate" };
 
-    private void New() { _request = null; _open = true; _form?.Reset(); }
+    private void New() { (_editing, _request, _open) = (null, null, true); _form?.Reset(); }
+    private void Edit(LeaveDto l) => (_editing, _request, _open) = (l, null, true);
     private async Task Save()
     {
         if (_request is not { } r) return;
-        if (await Run(() => Api.PostAsync("me/leave", r), "Request sent.")) { _open = false; await LoadAsync(); }
+        var ok = _editing is { } e ? await Run(() => Api.PutAsync($"me/leave/{e.Id}", r), "Request saved.") : await Run(() => Api.PostAsync("me/leave", r), "Request sent.");
+        if (ok) { _open = false; await LoadAsync(); }
     }
     private async Task Cancel()
     {

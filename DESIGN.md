@@ -537,15 +537,24 @@ classes; it reminds, alerts and prepares, and people decide.
 
 ### HR & accounts (2026-12-22)
 
-- **Menu.** HR & accounts role: Dashboard · Money in (Fees due, Finance) · Payouts (Salaries, Commissions, Ad spend) ·
+- **Menu.** HR & accounts role: Dashboard · Money in (Fees due, Finance) · Payouts (Salaries, Expenses, Commissions, Ad spend) ·
   People (Attendance, Leave, My leave). Phone tabs: Home · Fees · Salaries · Leave. Admin: a "HR & accounts" group
-  (Overview, Attendance, Leave, Commissions, Ad spend, Team). Teachers and marketing get "My leave".
+  (Overview, Attendance, Leave, Expenses, Commissions, Ad spend, Team). Teachers and marketing get "My leave".
 - **Home (`/hr`).** Two `MetricStrip`s: this month received and paid (fees, salaries, other expenses with ads and
   commissions named, profit or loss) and open today (fees to collect, salaries, commissions, leave to answer); every cell
   links to its list. Then "Away today".
 - **Shared money pages.** Fees, Salaries and Finance are the admin's pages, opened to the role; a person's name links
   through `MoneyLinks` to the profile for admins and to the money-only page for HR & accounts (`HrPerson`: the
   `StudentFeesPanel` or `TeacherPayPanel` under a name, code and class — nothing else).
+- **Expenses (`/hr/expenses`, owner request 2026-12-22).** One list of every running cost for the admin (HR & accounts ▸
+  Expenses) and the role (Payouts ▸ Expenses): period, totals, by-category bars (a bar filters the list), search /
+  category / sort, a `table.stack-mobile` with Edit and Delete on every row, and "Office staff pay" added up per name.
+  `ExpenseDialog` (add / edit form + delete confirmation) is the one expense dialog, shared with Finance and the ad
+  spend entries. A commission payment row links to Commissions instead of being edited.
+- **Add, edit, delete everywhere.** Every accounts and HR entry has all three for both roles: expenses, staff pay, ad
+  spend entries (Ad spend ▸ Entries), commissions (Edit while "To pay"; Delete for one added by hand; an automatic one is
+  cancelled), leave (Edit, Cancel, Delete; own request editable under My leave while waiting). Delete always asks first
+  with `ConfirmDialog`.
 - **Leave.** `LeaveForm` is shared by "Ask for leave" (own) and "Record leave" (office). Status badges: Waiting amber,
   Approved green, Refused red, Cancelled slate. A teacher's row shows how many classes are still booked on those days.
 - **Attendance.** One month, `PillTabs` Teachers / Students / Office staff, each a `table.stack-mobile` with a caption

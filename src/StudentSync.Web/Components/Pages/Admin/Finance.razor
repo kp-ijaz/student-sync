@@ -42,7 +42,8 @@
         <p class="caption finance-open">
             Before (@Periods.Name(s.Previous.From, s.Previous.To)): @(s.Previous.Profit < 0 ? "loss" : "profit") @Money.Format(Math.Abs(s.Previous.Profit), s.CurrencyCode).
             Open today: <a href="/admin/fees">@Money.Format(s.FeesToCollect, s.CurrencyCode) fees to collect</a> ·
-            <a href="/admin/salaries">@Money.Format(s.SalariesOwed, s.CurrencyCode) salaries to pay</a>
+            <a href="/admin/salaries">@Money.Format(s.SalariesOwed, s.CurrencyCode) salaries to pay</a> ·
+            <a href="/hr/expenses">all expenses</a>
         </p>
 
         @* 3. Where it went and the trend *@
@@ -143,8 +144,8 @@
                                             <a class="icon-btn icon-btn-sm" href="/hr/commissions?status=Paid" title="Open in Commissions" aria-label="@($"Open {x.Title} in Commissions")"><Icon Name="wallet" /></a>
                                             break;
                                         default:
-                                            <button type="button" class="icon-btn icon-btn-sm" title="Edit" aria-label="@($"Edit expense {x.Title}")" @onclick="() => EditExpense(x.RecordId)"><Icon Name="pencil" /></button>
-                                            <button type="button" class="icon-btn icon-btn-sm" title="Delete" aria-label="@($"Delete expense {x.Title}")" @onclick="() => AskDelete(x)"><Icon Name="trash" /></button>
+                                            <button type="button" class="icon-btn icon-btn-sm" title="Edit" aria-label="@($"Edit expense {x.Title}")" @onclick="() => _expense!.Edit(x.RecordId)"><Icon Name="pencil" /></button>
+                                            <button type="button" class="icon-btn icon-btn-sm" title="Delete" aria-label="@($"Delete expense {x.Title}")" @onclick="() => _expense?.AskDelete(x.RecordId, x.Title)"><Icon Name="trash" /></button>
                                             break;
                                     }
                                 </span>
@@ -161,33 +162,14 @@
 @* 5. One line when money is still open with deleted people (their records are under Students / Teachers ▸ Deleted) *@
 @if (Me is not null) { <FormerBalances Me="Me" Show="summary" /> }
 
-<Modal @bind-Open="_open" Title="@(_editId is null ? "Add expense" : "Edit expense")">
-    <Choice TValue="ExpenseCategory" Label="Category *" Options="Categories" @bind-Value="_category" />
-    <div class="form-grid">
-        <div class="field"><label for="xa">Amount (@Currency) *</label><input id="xa" class="input" type="number" min="0" step="0.01" inputmode="decimal" @bind="_amount" /></div>
-        <div class="field"><label for="xd">Paid on *</label><input id="xd" class="input" type="date" @bind="_spentOn" /></div>
-        <div class="field full"><label for="xn">What was it for? *</label><input id="xn" class="input" maxlength="300" placeholder="e.g. November rent" @bind="_description" /></div>
-        <div class="field full"><label for="xt">Paid to</label><input id="xt" class="input" maxlength="150" placeholder="Optional, e.g. landlord or shop" @bind="_paidTo" /></div>
-    </div>
-    <MethodPicker @bind-Method="_method" @bind-Reference="_reference" />
-    <div class="form-actions">
-        <button class="btn btn-secondary" @onclick="() => _open = false">Cancel</button>
-        <button class="btn btn-primary" @onclick="SaveExpense" disabled="@(Busy || _amount is not > 0 || _spentOn is null || string.IsNullOrWhiteSpace(_description))">@(_editId is null ? "Add expense" : "Save expense")</button>
-    </div>
-</Modal>
-
-<ConfirmDialog @bind-Open="_deleteOpen" Title="@($"Delete {_deleting?.Title}?")" ConfirmText="Delete expense" Busy="Busy" OnConfirm="DeleteExpense">The expense is removed from the totals. The audit log keeps a note of it.</ConfirmDialog>
-
 @if (Me is not null)
 {
     <SalaryPaymentDialog Me="Me" @bind-Open="_salaryOpen" Teachers="_teachers" Month="@(_period == "month" ? _from : null)" OnSaved="_ => LoadAll()" />
     <PaymentEditor @ref="_editor" Me="Me" OnChanged="LoadAll" />
+    <ExpenseDialog @ref="_expense" Me="Me" Currency="@Currency" OnChanged="LoadAll" />
 }
 
 @code {
-    private static readonly IReadOnlyList<Choice<ExpenseCategory>.Option> Categories = Enum.GetValues<ExpenseCategory>().Where(c => c != ExpenseCategory.Commission) // a commission is paid under Commissions, never typed in here
-        .Select(c => new Choice<ExpenseCategory>.Option(c, FinanceLabels.Category(c))).ToList();
-
     [SupplyParameterFromQuery(Name = "kind")] public string? KindParam { get; set; }
     [SupplyParameterFromQuery(Name = "from")] public string? FromParam { get; set; }
     [SupplyParameterFromQuery(Name = "to")] public string? ToParam { get; set; }
@@ -287,50 +269,12 @@
         _salaryOpen = true;
     }
 
-    // ---- Expenses ----
-    private bool _open, _deleteOpen;
-    private Guid? _editId;
-    private ExpenseCategory _category = ExpenseCategory.Rent;
-    private decimal? _amount;
-    private DateOnly? _spentOn;
-    private string? _description, _paidTo, _reference;
-    private PaymentMethod _method = PaymentMethod.Cash;
-    private FinanceEntryDto? _deleting;
-    private string _key = "";
+    // ---- Expenses (shared dialog) ----
+    private ExpenseDialog? _expense;
 
-    private void NewExpense()
+    private Task NewExpense()
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
-        (_editId, _category, _amount, _description, _paidTo, _reference, _method) = (null, ExpenseCategory.Rent, null, null, null, null, PaymentMethod.Cash);
-        _spentOn = today >= _from && today <= _to ? today : _to < today ? _to : today; // inside the period being viewed when possible
-        _key = Guid.NewGuid().ToString("N");
-        _open = true;
-    }
-
-    private async Task EditExpense(Guid id)
-    {
-        var (x, err) = await Fetch(() => Api.GetAsync<ExpenseDto>($"finance/expenses/{id}"));
-        if (x is null) { if (err is not null) Toasts.Show(err.Describe(), ToastKind.Error); return; }
-        (_editId, _category, _amount, _spentOn, _description, _paidTo, _reference, _method) = (x.Id, x.Category, x.Amount, x.SpentOn, x.Description, x.PaidTo, x.Reference, x.Method);
-        _open = true;
-    }
-
-    private async Task SaveExpense()
-    {
-        var request = new SaveExpenseRequest(_spentOn ?? DateOnly.FromDateTime(DateTime.Today), _category, _amount ?? 0, _description ?? "", _paidTo, _method, _reference);
-        var ok = await Run(async () =>
-        {
-            if (_editId is { } id) await Api.PutAsync<IdResponse>($"finance/expenses/{id}", request);
-            else await Api.PostAsync("finance/expenses", request, _key);
-        }, _editId is null ? "Expense added." : "Expense saved.");
-        if (ok) { _open = false; await LoadAll(); }
-    }
-
-    private void AskDelete(FinanceEntryDto e) => (_deleting, _deleteOpen) = (e, true);
-
-    private async Task DeleteExpense()
-    {
-        if (_deleting is not { RecordId: var id }) return;
-        if (await Run(() => Api.DeleteAsync($"finance/expenses/{id}"), "Expense deleted.")) { _deleteOpen = false; await LoadAll(); }
+        return _expense?.New(today >= _from && today <= _to ? today : _to < today ? _to : today) ?? Task.CompletedTask; // inside the period being viewed when possible
     }
 }

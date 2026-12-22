@@ -36,6 +36,8 @@ public sealed record CommissionDto(Guid Id, Guid UserId, string Name, decimal Am
 public sealed record CommissionsDto(string CurrencyCode, decimal Due, int DueCount, decimal PaidThisMonth, int Waiting, IReadOnlyList<CommissionDto> Items,
     IReadOnlyList<CommissionRuleDto> Rules, IReadOnlyList<StaffDto> Staff);
 public sealed record SaveCommissionRequest(Guid UserId, decimal Amount, string Reason, DateOnly? EarnedOn = null);
+/// <summary>Corrects a commission that is still to pay. <paramref name="UserId"/> can change only for one added by hand.</summary>
+public sealed record UpdateCommissionRequest(Guid UserId, decimal Amount, string Reason, DateOnly? EarnedOn = null);
 public sealed record PayCommissionRequest(DateOnly? PaidOn = null, PaymentMethod Method = PaymentMethod.Cash, string? Reference = null);
 public sealed record CancelCommissionRequest(string Reason);
 

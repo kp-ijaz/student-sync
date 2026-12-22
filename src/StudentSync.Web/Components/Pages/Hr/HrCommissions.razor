@@ -41,6 +41,8 @@
                                 <td class="lead-actions">
                                     @if (c.Status == CommissionStatus.Due) { <button class="btn btn-primary btn-sm" @onclick="() => OpenPay(c)" disabled="@Busy">Pay<span class="sr-only"> @c.Name</span></button> }
                                     @if (c.Status == CommissionStatus.Paid) { <button class="btn btn-ghost btn-sm" @onclick="() => (_acting, _undoOpen) = (c, true)" disabled="@Busy">Undo payment<span class="sr-only"> to @c.Name</span></button> }
+                                    @if (c.Status == CommissionStatus.Due) { <button class="btn btn-ghost btn-sm" @onclick="() => OpenEdit(c)" disabled="@Busy">Edit<span class="sr-only"> commission of @c.Name</span></button> }
+                                    @if (!c.Automatic && c.Status != CommissionStatus.Paid) { <button class="btn btn-ghost btn-sm" @onclick="() => (_acting, _deleteOpen) = (c, true)" disabled="@Busy">Delete<span class="sr-only"> commission of @c.Name</span></button> }
                                     @if (c.Status is CommissionStatus.Due or CommissionStatus.Waiting) { <button class="btn btn-ghost btn-sm" @onclick="() => OpenCancel(c)" disabled="@Busy">Cancel<span class="sr-only"> commission of @c.Name</span></button> }
                                 </td>
                             </tr>
@@ -69,17 +71,19 @@
     }
 </DataView>
 
-<Modal @bind-Open="_open" Title="Add commission">
+<Modal @bind-Open="_open" Title="@(_editing is null ? "Add commission" : "Edit commission")">
+    @if (_editing is { Automatic: true }) { <p class="small" style="margin-top:0">This one came from an admission, so it stays with the person who owns the lead. You can correct the amount, the day and the wording.</p> }
     <div class="form-grid">
         <div class="field full"><label for="cm-who">Who earned it *</label>
-            <select id="cm-who" class="select" @bind="_userId"><option value="">Choose a person</option>@foreach (var s in _d?.Staff ?? []) { <option value="@s.UserId">@s.Name · @s.Role</option> }</select></div>
+            <select id="cm-who" class="select" @bind="_userId" disabled="@(_editing is { Automatic: true })">
+                @if (_editing is { } ed && (_d?.Staff ?? []).All(s => s.UserId != ed.UserId)) { <option value="@ed.UserId">@ed.Name</option> }<option value="">Choose a person</option>@foreach (var s in _d?.Staff ?? []) { <option value="@s.UserId">@s.Name · @s.Role</option> }</select></div>
         <div class="field"><label for="cm-a">Amount (@_d?.CurrencyCode) *</label><input id="cm-a" class="input" type="number" min="0" step="0.01" inputmode="decimal" @bind="_amount" /></div>
         <div class="field"><label for="cm-d">Earned on</label><input id="cm-d" class="input" type="date" @bind="_earnedOn" /></div>
         <div class="field full"><label for="cm-r">What for *</label><input id="cm-r" class="input" maxlength="300" placeholder="e.g. Referred a new student" @bind="_reason" /></div>
     </div>
     <div class="form-actions">
         <button class="btn btn-secondary" @onclick="() => _open = false">Cancel</button>
-        <button class="btn btn-primary" @onclick="Add" disabled="@(Busy || _userId is null || _amount is not > 0 || string.IsNullOrWhiteSpace(_reason))">Add commission</button>
+        <button class="btn btn-primary" @onclick="Add" disabled="@(Busy || _userId is null || _amount is not > 0 || string.IsNullOrWhiteSpace(_reason))">@(_editing is null ? "Add commission" : "Save commission")</button>
     </div>
 </Modal>
 
@@ -104,6 +108,8 @@
         <button class="btn btn-primary" @onclick="Cancel" disabled="@(Busy || string.IsNullOrWhiteSpace(_why))">Cancel commission</button>
     </div>
 </Modal>
+
+<ConfirmDialog @bind-Open="_deleteOpen" Title="@($"Delete the commission of {_acting?.Name}?")" ConfirmText="Delete commission" Busy="Busy" OnConfirm="Delete">It is removed for good. Use this when it was entered by mistake. The audit log keeps a note of it.</ConfirmDialog>
 
 <ConfirmDialog @bind-Open="_undoOpen" Title="@($"Undo the payment to {_acting?.Name}?")" ConfirmText="Undo payment" KeepText="Keep it" Busy="Busy" OnConfirm="Undo">The expense is removed from Finance and the commission is to pay again. Use this when a payment was entered by mistake.</ConfirmDialog>
 
@@ -135,14 +141,14 @@
     private CommissionsDto? _d;
     private ApiException? _error;
     private string _filter = "Due";
-    private bool _open, _payOpen, _cancelOpen, _undoOpen, _ruleOpen;
+    private bool _open, _payOpen, _cancelOpen, _undoOpen, _ruleOpen, _deleteOpen;
     private Guid? _userId;
     private decimal? _amount, _value;
     private DateOnly? _earnedOn, _paidOn, _startsOn;
     private string? _reason, _reference, _why;
     private string _basis = "none";
     private PaymentMethod _method = PaymentMethod.Cash;
-    private CommissionDto? _acting;
+    private CommissionDto? _acting, _editing;
     private CommissionRuleDto? _rule;
 
     protected override void OnParametersSet()
@@ -162,10 +168,20 @@
         _ => "No commission",
     };
 
-    private void New() => (_userId, _amount, _earnedOn, _reason, _open) = (null, null, DateOnly.FromDateTime(DateTime.Today), null, true);
+    private void New() => (_editing, _userId, _amount, _earnedOn, _reason, _open) = (null, null, null, DateOnly.FromDateTime(DateTime.Today), null, true);
+    private void OpenEdit(CommissionDto c) => (_editing, _userId, _amount, _earnedOn, _reason, _open) = (c, c.UserId, c.Amount, c.EarnedOn, c.Reason, true);
     private async Task Add()
     {
-        if (await Run(() => Api.PostAsync("hr/commissions", new SaveCommissionRequest(_userId!.Value, _amount ?? 0, _reason ?? "", _earnedOn)), "Commission added.")) { _open = false; await LoadAsync(); }
+        var ok = _editing is { } e
+            ? await Run(() => Api.PutAsync($"hr/commissions/{e.Id}", new UpdateCommissionRequest(_userId!.Value, _amount ?? 0, _reason ?? "", _earnedOn)), "Commission saved.")
+            : await Run(() => Api.PostAsync("hr/commissions", new SaveCommissionRequest(_userId!.Value, _amount ?? 0, _reason ?? "", _earnedOn)), "Commission added.");
+        if (ok) { _open = false; await LoadAsync(); }
+    }
+
+    private async Task Delete()
+    {
+        if (_acting is not { } c) return;
+        if (await Run(() => Api.DeleteAsync($"hr/commissions/{c.Id}"), "Commission deleted.")) { _deleteOpen = false; await LoadAsync(); }
     }
 
     private void OpenPay(CommissionDto c) => (_acting, _paidOn, _method, _reference, _payOpen) = (c, DateOnly.FromDateTime(DateTime.Today), PaymentMethod.Cash, null, true);

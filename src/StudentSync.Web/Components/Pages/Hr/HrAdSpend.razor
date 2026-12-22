@@ -36,7 +36,10 @@
                             <td data-label="Leads" class="num">@c.Leads</td>
                             <td data-label="Admitted" class="num">@c.Admitted</td>
                             <td data-label="Cost per admission" class="num">@(c.CostPerAdmission is { } cpa ? Money.Format(cpa, d.CurrencyCode) : "—")</td>
-                            <td class="lead-actions"><button class="btn btn-secondary btn-sm" @onclick="() => OpenSpend(c)"><Icon Name="plus" /> Spend<span class="sr-only"> on @c.Name</span></button></td>
+                            <td class="lead-actions">
+                                <button class="btn btn-secondary btn-sm" @onclick="() => OpenSpend(c)"><Icon Name="plus" /> Spend<span class="sr-only"> on @c.Name</span></button>
+                                <button class="btn btn-ghost btn-sm" @onclick="() => OpenEntries(c)">Entries<span class="sr-only"> of @c.Name</span></button>
+                            </td>
                         </tr>
                     }</tbody>
                 </table></div>
@@ -60,7 +63,52 @@
     </div>
 </Modal>
 
+<Modal @bind-Open="_entriesOpen" Title="@($"Spend entries · {_entriesFor?.Name}")" Wide="true">
+    @if (_entries is null) { <LoadingView /> }
+    else if (_entries.Count == 0) { <InlineEmpty Icon="megaphone" Text="Nothing has been spent on this campaign yet." /> }
+    else
+    {
+        <div class="table-wrap"><table class="table stack-mobile">
+            <thead><tr><th>Paid on</th><th>What for</th><th>Entered by</th><th class="num">Amount</th><th></th></tr></thead>
+            <tbody>@foreach (var x in _entries)
+            {
+                <tr>
+                    <td data-label="Paid on" class="small">@x.SpentOn.ToString("d MMM yyyy")</td>
+                    <td data-label="What for">@x.Description<div class="caption">@FinanceLabels.Method(x.Method)@(x.Reference is { } rf ? $" · {rf}" : "")</div></td>
+                    <td data-label="Entered by" class="small">@(x.RecordedBy ?? "—")</td>
+                    <td data-label="Amount" class="num">@Money.Format(x.Amount, _d?.CurrencyCode ?? "")</td>
+                    <td class="lead-actions">
+                        <button class="btn btn-ghost btn-sm" @onclick="() => _dialog!.Edit(x.Id)">Edit<span class="sr-only"> spend of @x.SpentOn.ToString("d MMM")</span></button>
+                        <button class="btn btn-ghost btn-sm" @onclick="() => _dialog?.AskDelete(x.Id, x.Description)">Delete<span class="sr-only"> spend of @x.SpentOn.ToString("d MMM")</span></button>
+                    </td>
+                </tr>
+            }</tbody>
+        </table></div>
+        <p class="caption" style="margin-top:12px">All entries of this campaign, whatever the period above.</p>
+    }
+    <div class="form-actions"><button class="btn btn-secondary" @onclick="() => _entriesOpen = false">Close</button></div>
+</Modal>
+
+@if (Me is not null) { <ExpenseDialog @ref="_dialog" Me="Me" Currency="@(_d?.CurrencyCode ?? "")" OnChanged="EntriesChanged" /> }
+
 @code {
+    private ExpenseDialog? _dialog;
+    private bool _entriesOpen;
+    private AdSpendRowDto? _entriesFor;
+    private List<CampaignSpendDto>? _entries;
+
+    private async Task OpenEntries(AdSpendRowDto c)
+    {
+        (_entriesFor, _entries, _entriesOpen) = (c, null, true);
+        _entries = (await Fetch(() => Api.GetAsync<List<CampaignSpendDto>>($"marketing/campaigns/{c.CampaignId}/spend"))).Value ?? [];
+    }
+
+    private async Task EntriesChanged()
+    {
+        if (_entriesFor is { } c) _entries = (await Fetch(() => Api.GetAsync<List<CampaignSpendDto>>($"marketing/campaigns/{c.CampaignId}/spend"))).Value ?? [];
+        await LoadAsync();
+    }
+
     private AdSpendDto? _d;
     private ApiException? _error;
     private string _period = "month";

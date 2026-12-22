@@ -3,7 +3,7 @@
     @if (Staff is not null)
     {
         <div class="field full"><label for="lv-who">Who *</label>
-            <select id="lv-who" class="select" @bind="UserId" @bind:after="Changed">
+            <select id="lv-who" class="select" @bind="UserId" @bind:after="Changed" disabled="@LockPerson">
                 <option value="">Choose a person</option>
                 @foreach (var s in Staff) { <option value="@s.UserId">@s.Name · @s.Role</option> }
             </select></div>
@@ -25,6 +25,9 @@ else if (From is { } a && To is { } b) { <p class="small">@HrLabels.Days(LeaveRe
     /// <summary>People to choose from; left empty when someone asks for their own leave.</summary>
     [Parameter] public IReadOnlyList<StaffDto>? Staff { get; set; }
     [Parameter] public EventCallback<SaveLeaveRequest?> ValueChanged { get; set; }
+    /// <summary>A recorded leave to change; it stays with the same person. Empty: a new leave.</summary>
+    [Parameter] public LeaveDto? Initial { get; set; }
+    private bool LockPerson => Initial is not null;
 
     private Guid? UserId { get; set; }
     private DateOnly? From { get; set; }
@@ -45,6 +48,14 @@ else if (From is { } a && To is { } b) { <p class="small">@HrLabels.Days(LeaveRe
     {
         (UserId, From, To, HalfDay, Kind, Reason) = (null, null, null, false, LeaveKind.Casual, null);
         _ = ValueChanged.InvokeAsync(null);
+    }
+
+    // The form is created afresh each time its dialog opens, so a leave to change is filled in once, here.
+    protected override async Task OnInitializedAsync()
+    {
+        if (Initial is not { } l) return;
+        (UserId, From, To, HalfDay, Kind, Reason) = (l.UserId, l.FromDay, l.ToDay, l.HalfDay, l.Kind, l.Reason);
+        await Changed();
     }
 
     private Task Changed()

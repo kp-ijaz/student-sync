@@ -254,10 +254,12 @@ public sealed class FinanceService(IAppDbContext db, ICurrentUser user, AccessPo
         }
         else db.Expenses.Add(e = new Expense { RecordedByUserId = user.UserId, CurrencyCode = currency });
         e.SpentOn = r.SpentOn;
-        e.Category = r.Category;
+        // Money spent on a campaign stays a marketing expense of that campaign (and keeps its channel as "paid to"),
+        // so the campaign's "spent" and Finance never disagree after an edit.
+        e.Category = e.CampaignId is null ? r.Category : ExpenseCategory.Marketing;
         e.Amount = decimal.Round(r.Amount, 2);
         e.Description = Text.Required(r.Description, "description", 300);
-        e.PaidTo = Text.Optional(r.PaidTo, "paidTo", 150);
+        e.PaidTo = Text.Optional(r.PaidTo, "paidTo", 150) ?? (e.CampaignId is null ? null : e.PaidTo);
         e.Method = r.Method;
         e.Reference = Text.Optional(r.Reference, "reference", 100);
         var now = $"{e.SpentOn:yyyy-MM-dd} {e.Category} {e.Amount:0.##} {currency} · {e.Description}";
@@ -274,6 +276,26 @@ public sealed class FinanceService(IAppDbContext db, ICurrentUser user, AccessPo
         db.Expenses.Remove(e);
         audit.Record("finance.expense_deleted", "Expense", e.Id, $"{e.SpentOn:yyyy-MM-dd} {e.Category} {e.Amount:0.##} {e.CurrencyCode} · {e.Description}");
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Pay to office staff in a period, person by person: expenses in the category "Other staff pay", grouped by who was
+    /// paid (teachers are not here: their pay is on Salaries).
+    /// </summary>
+    public async Task<StaffPayDto> StaffPayAsync(DateOnly? from, DateOnly? to, CancellationToken ct)
+    {
+        access.Require(Permissions.FinanceManage);
+        var (currency, tz) = await centre.GetAsync(ct);
+        var today = DateOnly.FromDateTime(ZonedTime.ToLocal(clock.UtcNow, tz));
+        var lo = from ?? new DateOnly(today.Year, today.Month, 1);
+        var hi = to ?? lo.AddMonths(1).AddDays(-1);
+        if (hi < lo) throw RequestValidationException.For("to", "The last day is before the first day.");
+        var rows = await db.Expenses.Where(e => e.Category == ExpenseCategory.StaffSalaries && e.SpentOn >= lo && e.SpentOn <= hi)
+            .Select(e => new { e.PaidTo, e.Amount, e.SpentOn }).ToListAsync(ct);
+        return new StaffPayDto(lo, hi, currency, rows.Sum(r => r.Amount),
+            rows.GroupBy(r => string.IsNullOrWhiteSpace(r.PaidTo) ? "" : r.PaidTo.Trim(), StringComparer.OrdinalIgnoreCase)
+                .Select(g => new StaffPayRowDto(g.Key.Length == 0 ? "No name given" : g.Key, g.Sum(r => r.Amount), g.Count(), g.Max(r => r.SpentOn)))
+                .OrderByDescending(r => r.Amount).ThenBy(r => r.Name).ToList());
     }
 
     /// <summary>A commission payment is changed where it was made, so the commission and the money never disagree.</summary>

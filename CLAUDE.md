@@ -89,7 +89,8 @@ First verify compatibility with the existing repository and the master specifica
   for leave at `/leave`; nobody answers their own. Commissions are automatic for the marketing owner of an admitted lead
   (fixed amount, or % of the student's first fee payment) or entered by hand; at most one per lead, paid exactly once,
   and a payment is one expense (category Commission) so Finance counts it once. Admins use the same pages under the
-  "HR & accounts" menu group. Money endpoints check `finance.manage`, not `users.manage`. Covered by `HrAccountsTests`.
+  "HR & accounts" menu group, and both can add, change and delete every entry there (expenses, staff pay, ad spend,
+  commissions, leave); nobody changes or deletes their own answered leave. Money endpoints check `finance.manage`, not `users.manage`. Covered by `HrAccountsTests`.
 - **Marketing team portal (owner decision 2026-11-24):** marketing users are created by the admin only (Marketing ▸ Team,
   one-time password) and hold exactly one permission, `marketing.manage`: leads (enquiries), their calls and follow-ups,
   and campaigns. They must never see students, teachers, classes, fees, salaries, finance or settings — enforced

@@ -24,11 +24,16 @@ public static class HrEndpoints
 
         h.MapGet("/leave", (LeaveStatus? status, DateOnly? from, DateOnly? to, HrService s, CancellationToken ct) => s.LeaveAsync(status, from, to, ct));
         h.MapPost("/leave", async (SaveLeaveRequest r, HrService s, CancellationToken ct) => new IdResponse(await s.SaveLeaveAsync(r, ct)));
+        h.MapPut("/leave/{id:guid}", async (Guid id, SaveLeaveRequest r, HrService s, CancellationToken ct) => { await s.UpdateLeaveAsync(id, r, ct); return Results.NoContent(); });
+        h.MapDelete("/leave/{id:guid}", async (Guid id, HrService s, CancellationToken ct) => { await s.DeleteLeaveAsync(id, ct); return Results.NoContent(); });
+        h.MapGet("/office-staff", (HrService s, CancellationToken ct) => s.OfficeStaffAsync(ct));
         h.MapPost("/leave/{id:guid}/decide", async (Guid id, DecideLeaveRequest r, HrService s, CancellationToken ct) => { await s.DecideLeaveAsync(id, r, ct); return Results.NoContent(); });
         h.MapPost("/leave/{id:guid}/cancel", async (Guid id, HrService s, CancellationToken ct) => { await s.CancelLeaveAsync(id, ct); return Results.NoContent(); });
 
         h.MapGet("/commissions", (CommissionStatus? status, CommissionService s, CancellationToken ct) => s.ListAsync(status, ct));
         h.MapPost("/commissions", async (SaveCommissionRequest r, CommissionService s, CancellationToken ct) => new IdResponse(await s.AddAsync(r, ct)));
+        h.MapPut("/commissions/{id:guid}", async (Guid id, UpdateCommissionRequest r, CommissionService s, CancellationToken ct) => { await s.UpdateAsync(id, r, ct); return Results.NoContent(); });
+        h.MapDelete("/commissions/{id:guid}", async (Guid id, CommissionService s, CancellationToken ct) => { await s.DeleteAsync(id, ct); return Results.NoContent(); });
         h.MapPost("/commissions/{id:guid}/pay", async (Guid id, PayCommissionRequest r, CommissionService s, CancellationToken ct) => { await s.PayAsync(id, r, ct); return Results.NoContent(); });
         h.MapPost("/commissions/{id:guid}/undo-payment", async (Guid id, CommissionService s, CancellationToken ct) => { await s.UndoPayAsync(id, ct); return Results.NoContent(); });
         h.MapPost("/commissions/{id:guid}/cancel", async (Guid id, CancelCommissionRequest r, CommissionService s, CancellationToken ct) => { await s.CancelAsync(id, r, ct); return Results.NoContent(); });
@@ -54,6 +59,7 @@ public static class HrEndpoints
         var mine = api.MapGroup("/me/leave").WithTags("HR & accounts");
         mine.MapGet("/", (HrService s, CancellationToken ct) => s.MyLeaveAsync(ct));
         mine.MapPost("/", async (SaveLeaveRequest r, HrService s, CancellationToken ct) => new IdResponse(await s.SaveLeaveAsync(r with { UserId = null }, ct)));
+        mine.MapPut("/{id:guid}", async (Guid id, SaveLeaveRequest r, HrService s, CancellationToken ct) => { await s.UpdateLeaveAsync(id, r, ct); return Results.NoContent(); });
         mine.MapPost("/{id:guid}/cancel", async (Guid id, HrService s, CancellationToken ct) => { await s.CancelLeaveAsync(id, ct); return Results.NoContent(); });
     }
 }

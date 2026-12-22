@@ -278,6 +278,53 @@ public sealed class HrService(IAppDbContext db, ICurrentUser user, AccessPolicy 
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>
+    /// Changes the days, kind or reason of a leave that is waiting or approved. HR &amp; accounts can change anyone's but
+    /// their own; a person can change their own only while it is still waiting for an answer.
+    /// </summary>
+    public async Task UpdateLeaveAsync(Guid id, SaveLeaveRequest r, CancellationToken ct)
+    {
+        var leave = await db.LeaveRequests.FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("Leave");
+        var own = leave.UserId == user.UserId;
+        if (!own && !user.Has(Permissions.HrManage)) throw new NotFoundException("Leave");
+        if (leave.Status is not (LeaveStatus.Pending or LeaveStatus.Approved)) throw new DomainException("This leave is closed and cannot be changed.", "leave_closed");
+        if (own && leave.Status != LeaveStatus.Pending) throw new DomainException("This leave is already answered. Someone else has to change it.", "own_leave");
+        if (!Enum.IsDefined(r.Kind)) throw RequestValidationException.For("kind", "Choose the kind of leave.");
+        try { LeaveRequest.Validate(r.FromDay, r.ToDay, r.HalfDay); }
+        catch (DomainException ex) { throw RequestValidationException.For("toDay", ex.Message); }
+        var today = await centre.TodayAsync(ct);
+        if (Math.Abs(r.FromDay.DayNumber - today.DayNumber) > 366) throw RequestValidationException.For("fromDay", "Choose a day within a year of today.");
+        if (own && r.ToDay < today) throw RequestValidationException.For("fromDay", "Leave you ask for cannot be in the past. Ask the office to record past leave.");
+        if (await db.LeaveRequests.AnyAsync(l => l.Id != id && l.UserId == leave.UserId && (l.Status == LeaveStatus.Pending || l.Status == LeaveStatus.Approved) && l.FromDay <= r.ToDay && l.ToDay >= r.FromDay, ct))
+            throw RequestValidationException.For("fromDay", "There is already leave on some of these days.");
+        var before = $"{leave.FromDay:yyyy-MM-dd} to {leave.ToDay:yyyy-MM-dd} ({HrLabels.Days(leave.Days)}) {leave.Kind}";
+        (leave.FromDay, leave.ToDay, leave.HalfDay, leave.Kind, leave.Reason) = (r.FromDay, r.ToDay, r.HalfDay, r.Kind, Text.Optional(r.Reason, "reason", 300));
+        var now = $"{leave.FromDay:yyyy-MM-dd} to {leave.ToDay:yyyy-MM-dd} ({HrLabels.Days(leave.Days)}) {leave.Kind}";
+        audit.Record("hr.leave_updated", "LeaveRequest", id, $"{before} -> {now}");
+        if (!own)
+            await notifications.NotifyAsync([leave.UserId], NotificationType.LeaveAnswered, "Leave changed", $"The office changed your leave. It is now {leave.FromDay:yyyy-MM-dd} to {leave.ToDay:yyyy-MM-dd}.", "/leave", $"leave-changed:{id}:{clock.UtcNow.Ticks}", ct);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Deletes a leave entered by mistake (the audit log keeps a note). Nobody deletes their own.</summary>
+    public async Task DeleteLeaveAsync(Guid id, CancellationToken ct)
+    {
+        access.Require(Permissions.HrManage);
+        var leave = await db.LeaveRequests.FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("Leave");
+        if (leave.UserId == user.UserId) throw new DomainException("Someone else has to delete your own leave.", "own_leave");
+        var name = await db.Users.Where(u => u.Id == leave.UserId).Select(u => u.FullName).FirstOrDefaultAsync(ct);
+        db.LeaveRequests.Remove(leave);
+        audit.Record("hr.leave_deleted", "LeaveRequest", id, $"{name} · {leave.Status} · {leave.FromDay:yyyy-MM-dd} to {leave.ToDay:yyyy-MM-dd}");
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Office staff (not teachers) to choose from when recording staff pay.</summary>
+    public async Task<List<StaffDto>> OfficeStaffAsync(CancellationToken ct)
+    {
+        access.Require(Permissions.FinanceManage);
+        return (await StaffAsync(ct)).Where(s => s.Role != RoleName(UserRole.Teacher)).ToList();
+    }
+
     // ---------------- Attendance (one month, figures only) ----------------
 
     public async Task<AttendanceMonthDto> AttendanceAsync(DateOnly? monthDay, CancellationToken ct)

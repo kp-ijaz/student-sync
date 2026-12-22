@@ -234,4 +234,107 @@ public sealed class HrAccountsTests(ApiFixture api)
         await admin.Post<IdResponse>($"students/{student}/packages/{package}/payments", new RecordPaymentRequest(4000));
         Assert.Equal(200m, (await hr.Get<CommissionsDto>("hr/commissions?status=Due")).Items.Single(c => c.Id == waiting.Id).Amount);
     }
+
+    /// <summary>
+    /// Owner request 2026-12-22: the admin and the accounts staff can both add, change and delete every accounts and HR
+    /// entry — expenses (also staff pay and campaign spend), commissions and leave — and nobody else can.
+    /// </summary>
+    [Fact]
+    public async Task Admin_and_accounts_staff_add_change_and_delete_every_entry()
+    {
+        var tag = Tag();
+        var (admin, hr, hrId) = await TeamAsync(tag);
+        var teacher = await api.LoginAsync(Accounts.Daniel);
+
+        foreach (var who in new[] { admin, hr })
+        {
+            // Expense: add, change, delete.
+            var expense = (await who.Post<IdResponse>("finance/expenses", new SaveExpenseRequest(Today, ExpenseCategory.Rent, 900, $"Rent {tag}"))).Id;
+            await who.Put($"finance/expenses/{expense}", new SaveExpenseRequest(Today, ExpenseCategory.Utilities, 950, $"Power {tag}", "Utility Co"));
+            var saved = await who.Get<ExpenseDto>($"finance/expenses/{expense}");
+            Assert.Equal((ExpenseCategory.Utilities, 950m, "Utility Co"), (saved.Category, saved.Amount, saved.PaidTo));
+            Assert.Equal(HttpStatusCode.NoContent, (await who.DeleteRaw($"finance/expenses/{expense}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await who.GetRaw($"finance/expenses/{expense}")).StatusCode);
+
+            // Commission added by hand: add, change, delete. A paid one is changed only after undoing the payment.
+            var commission = (await who.Post<IdResponse>("hr/commissions", new SaveCommissionRequest(teacher.UserId, 200, $"Referral {tag}"))).Id;
+            await who.Put($"hr/commissions/{commission}", new UpdateCommissionRequest(teacher.UserId, 250, $"Referral corrected {tag}"));
+            var row = (await who.Get<CommissionsDto>("hr/commissions?status=Due")).Items.Single(c => c.Id == commission);
+            Assert.Equal((250m, $"Referral corrected {tag}"), (row.Amount, row.Reason));
+            Assert.Equal(HttpStatusCode.BadRequest, (await who.PutRaw($"hr/commissions/{commission}", new UpdateCommissionRequest(teacher.UserId, 0, "x"))).StatusCode);
+            await who.Post($"hr/commissions/{commission}/pay", new PayCommissionRequest());
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await who.PutRaw($"hr/commissions/{commission}", new UpdateCommissionRequest(teacher.UserId, 300, "x"))).StatusCode);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await who.DeleteRaw($"hr/commissions/{commission}")).StatusCode);
+            await who.Post($"hr/commissions/{commission}/undo-payment");
+            Assert.Equal(HttpStatusCode.NoContent, (await who.DeleteRaw($"hr/commissions/{commission}")).StatusCode);
+            Assert.DoesNotContain((await who.Get<CommissionsDto>("hr/commissions")).Items, c => c.Id == commission);
+
+            // Leave recorded for a teacher: add, change, delete.
+            var from = Today.AddDays(120 + Random.Shared.Next(0, 200));
+            var leave = (await who.Post<IdResponse>("hr/leave", new SaveLeaveRequest(teacher.UserId, from, from, false, LeaveKind.Casual, null))).Id;
+            await who.Put($"hr/leave/{leave}", new SaveLeaveRequest(teacher.UserId, from, from.AddDays(1), false, LeaveKind.Sick, "Changed"));
+            var l = (await who.Get<LeaveListDto>("hr/leave")).Items.Single(x => x.Id == leave);
+            Assert.Equal((2m, LeaveKind.Sick, LeaveStatus.Approved, teacher.UserId), (l.Days, l.Kind, l.Status, l.UserId));
+            Assert.Equal(HttpStatusCode.BadRequest, (await who.PutRaw($"hr/leave/{leave}", new SaveLeaveRequest(teacher.UserId, from.AddDays(3), from, false, LeaveKind.Sick, null))).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await who.DeleteRaw($"hr/leave/{leave}")).StatusCode);
+            Assert.DoesNotContain((await who.Get<LeaveListDto>("hr/leave")).Items, x => x.Id == leave);
+        }
+
+        // Office staff pay is an expense in "Other staff pay", added up per person.
+        var payDay = Today;
+        await hr.Post<IdResponse>("finance/expenses", new SaveExpenseRequest(payDay, ExpenseCategory.StaffSalaries, 3000, $"Salary {tag}", $"Clerk {tag}"));
+        await admin.Post<IdResponse>("finance/expenses", new SaveExpenseRequest(payDay, ExpenseCategory.StaffSalaries, 500, $"Bonus {tag}", $"clerk {tag}"));
+        var pay = await hr.Get<StaffPayDto>($"finance/staff-pay?from={payDay:yyyy-MM-dd}&to={payDay:yyyy-MM-dd}");
+        var person = Assert.Single(pay.People, p => p.Name.Equals($"Clerk {tag}", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal((3500m, 2), (person.Amount, person.Payments));
+        Assert.Contains(await hr.Get<List<StaffDto>>("hr/office-staff"), s => s.UserId == hrId);
+        Assert.DoesNotContain(await hr.Get<List<StaffDto>>("hr/office-staff"), s => s.UserId == teacher.UserId);
+
+        // Campaign spend: the accounts staff change and delete an entry; it stays a marketing expense of that campaign.
+        var campaign = (await admin.Post<IdResponse>("marketing/campaigns", new SaveCampaignRequest($"Flyers {tag}", Enum.GetValues<LeadSource>()[0], Today.AddDays(-5), null, 1000))).Id;
+        var spend = (await hr.Post<IdResponse>($"hr/ad-spend/{campaign}", new AddCampaignSpendRequest(400, Today, "Printing"))).Id;
+        await hr.Put($"finance/expenses/{spend}", new SaveExpenseRequest(Today, ExpenseCategory.Rent, 450, "Printing, corrected"));
+        var entry = Assert.Single(await hr.Get<List<CampaignSpendDto>>($"marketing/campaigns/{campaign}/spend"));
+        Assert.Equal((450m, "Printing, corrected"), (entry.Amount, entry.Description));
+        Assert.Equal(ExpenseCategory.Marketing, (await hr.Get<ExpenseDto>($"finance/expenses/{spend}")).Category);
+        Assert.Equal(HttpStatusCode.NoContent, (await hr.DeleteRaw($"finance/expenses/{spend}")).StatusCode);
+        Assert.Empty(await hr.Get<List<CampaignSpendDto>>($"marketing/campaigns/{campaign}/spend"));
+
+        // Own leave: changed by the person only while it waits; never by themselves once answered, and never deleted by themselves.
+        var day = Today.AddDays(330 + Random.Shared.Next(0, 30));
+        var own = (await hr.Post<IdResponse>("me/leave", new SaveLeaveRequest(null, day, day, false, LeaveKind.Casual, null))).Id;
+        await hr.Put($"me/leave/{own}", new SaveLeaveRequest(null, day, day, true, LeaveKind.Casual, "Half"));
+        Assert.Equal(0.5m, (await hr.Get<List<LeaveDto>>("me/leave")).Single(x => x.Id == own).Days);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await hr.DeleteRaw($"hr/leave/{own}")).StatusCode);
+        await admin.Post($"hr/leave/{own}/decide", new DecideLeaveRequest(true, null));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await hr.PutRaw($"hr/leave/{own}", new SaveLeaveRequest(null, day, day.AddDays(5), false, LeaveKind.Casual, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await hr.PutRaw($"me/leave/{own}", new SaveLeaveRequest(null, day, day.AddDays(5), false, LeaveKind.Casual, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteRaw($"hr/leave/{own}")).StatusCode);
+
+        // Nobody else: a teacher cannot change or delete any of it, nor read the staff pay.
+        var foreign = (await hr.Post<IdResponse>("finance/expenses", new SaveExpenseRequest(Today, ExpenseCategory.Other, 10, $"Keep {tag}"))).Id;
+        var keptCommission = (await hr.Post<IdResponse>("hr/commissions", new SaveCommissionRequest(teacher.UserId, 10, $"Keep {tag}"))).Id;
+        var keptLeave = (await hr.Post<IdResponse>("hr/leave", new SaveLeaveRequest((await api.LoginAsync(Accounts.Priya)).UserId, day, day, false, LeaveKind.Casual, null))).Id;
+        Assert.Equal(HttpStatusCode.Forbidden, (await teacher.PutRaw($"finance/expenses/{foreign}", new SaveExpenseRequest(Today, ExpenseCategory.Other, 1, "x"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await teacher.DeleteRaw($"finance/expenses/{foreign}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await teacher.GetRaw("finance/staff-pay")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await teacher.GetRaw("hr/office-staff")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await teacher.PutRaw($"hr/commissions/{keptCommission}", new UpdateCommissionRequest(teacher.UserId, 9999, "x"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await teacher.DeleteRaw($"hr/commissions/{keptCommission}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await teacher.PutRaw($"hr/leave/{keptLeave}", new SaveLeaveRequest(null, day, day, false, LeaveKind.Sick, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await teacher.DeleteRaw($"hr/leave/{keptLeave}")).StatusCode);
+        // Another institute's admin cannot reach them either.
+        var other = await api.LoginAsync(Accounts.OtherAdmin);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteRaw($"hr/commissions/{keptCommission}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteRaw($"hr/leave/{keptLeave}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteRaw($"finance/expenses/{foreign}")).StatusCode);
+
+        // Every change is in the audit log.
+        var audit = await admin.Get<PagedResult<AuditEntryDto>>("institution/audit?pageSize=200");
+        foreach (var action in new[] { "finance.expense_updated", "finance.expense_deleted", "hr.commission_updated", "hr.commission_deleted", "hr.leave_updated", "hr.leave_deleted" })
+            Assert.Contains(audit.Items, a => a.Action == action);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteRaw($"finance/expenses/{foreign}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteRaw($"hr/commissions/{keptCommission}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteRaw($"hr/leave/{keptLeave}")).StatusCode);
+    }
 }

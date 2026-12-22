@@ -195,6 +195,48 @@ public sealed class CommissionService(IAppDbContext db, ICurrentUser user, Acces
         return c.Id;
     }
 
+    /// <summary>
+    /// Corrects a commission that is still to pay: the amount, what it is for and the day. The person can change only on
+    /// one added by hand (an automatic one belongs to the owner of its lead). A paid one is changed by undoing the payment first.
+    /// </summary>
+    public async Task UpdateAsync(Guid id, UpdateCommissionRequest r, CancellationToken ct)
+    {
+        access.Require(Permissions.FinanceManage);
+        var c = await FindAsync(id, ct);
+        if (c.Status != CommissionStatus.Due)
+            throw new DomainException(c.Status == CommissionStatus.Paid ? "Undo the payment first, then change it." : "Only a commission that is to pay can be changed.", "commission_not_due");
+        try { Expense.Validate(r.Amount); }
+        catch (DomainException ex) { throw RequestValidationException.For("amount", ex.Message); }
+        var today = await centre.TodayAsync(ct);
+        var day = r.EarnedOn ?? c.EarnedOn;
+        if (day > today || day < today.AddYears(-2)) throw RequestValidationException.For("earnedOn", "Choose a day in the last two years.");
+        if (r.UserId != c.UserId)
+        {
+            if (c.Basis is not null) throw RequestValidationException.For("userId", "An automatic commission belongs to the person who owns the lead.");
+            if (!await db.Users.AnyAsync(u => u.Id == r.UserId && u.TenantId == user.TenantId && u.IsActive && PayeeRoles.Contains(u.Role), ct))
+                throw RequestValidationException.For("userId", "Choose a teacher or staff member.");
+        }
+        var before = $"{c.Amount:0.##} · {c.Reason} · {c.EarnedOn:yyyy-MM-dd}";
+        (c.UserId, c.Amount, c.Reason, c.EarnedOn) = (r.UserId, decimal.Round(r.Amount, 2), Text.Required(r.Reason, "reason", 300), day);
+        audit.Record("hr.commission_updated", "Commission", id, $"{before} -> {c.Amount:0.##} · {c.Reason} · {c.EarnedOn:yyyy-MM-dd}");
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Deletes a commission added by hand that is not paid (entered by mistake). An automatic one is cancelled instead:
+    /// deleting it would let the same admission earn it again.
+    /// </summary>
+    public async Task DeleteAsync(Guid id, CancellationToken ct)
+    {
+        access.Require(Permissions.FinanceManage);
+        var c = await FindAsync(id, ct);
+        if (c.Status == CommissionStatus.Paid) throw new DomainException("Undo the payment first.", "commission_paid");
+        if (c.Basis is not null) throw new DomainException("An automatic commission cannot be deleted. Cancel it instead.", "commission_automatic");
+        db.Commissions.Remove(c);
+        audit.Record("hr.commission_deleted", "Commission", id, $"{c.Amount:0.##} {c.CurrencyCode} · {c.Reason}");
+        await db.SaveChangesAsync(ct);
+    }
+
     private async Task<Commission> FindAsync(Guid id, CancellationToken ct) => await db.Commissions.FirstOrDefaultAsync(c => c.Id == id, ct) ?? throw new NotFoundException("Commission");
 
     /// <summary>Pays a commission once: the status check and the expense are saved together, and an expense belongs to at most one commission.</summary>
