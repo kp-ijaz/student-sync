@@ -1,5 +1,5 @@
 @page "/admin/finance"
-@attribute [Authorize(Roles = "InstitutionAdmin")]
+@attribute [Authorize(Roles = "InstitutionAdmin,HrAccounts")]
 @inherits AppPage
 @inject IJSRuntime JS
 
@@ -120,7 +120,7 @@
                                 <span class="finance-date">@x.Date.ToString("d MMM")@if (_period != "month") { <span class="caption">@x.Date.Year</span> }</span>
                                 <span class="finance-kind @x.Kind.ToString().ToLowerInvariant()" title="@FinanceLabels.Kind(x.Kind)"><Icon Name="@KindIcon(x.Kind)" /></span>
                                 <span class="grow">
-                                    @if (x.PersonId is { } pid) { <a href="@(x.Kind == FinanceEntryKind.Income ? $"/students/{pid}#fees" : $"/teachers/{pid}#pay")"><strong>@x.Title</strong></a> }
+                                    @if (x.PersonId is { } pid) { <a href="@(x.Kind == FinanceEntryKind.Income ? MoneyLinks.Student(Me?.Role, pid) : MoneyLinks.Teacher(Me?.Role, pid))"><strong>@x.Title</strong></a> }
                                     else { <strong>@x.Title</strong> }
                                     <span class="caption">@FinanceLabels.Kind(x.Kind)@(x.Detail is { } det ? $" · {det}" : "")@(x.Method is { } mt ? $" · {FinanceLabels.Method(mt)}" : "")@(x.Reference is { } rf ? $" · {rf}" : "")</span>
                                 </span>
@@ -137,6 +137,10 @@
                                             <a class="icon-btn icon-btn-sm" href="/salary-slips/@x.PersonId/@x.RecordId" title="Salary slip" aria-label="@($"Salary slip for {x.Title}, {x.Date:d MMM}")"><Icon Name="file" /></a>
                                             <button type="button" class="icon-btn icon-btn-sm" title="Edit" aria-label="@($"Edit salary payment to {x.Title}, {x.Date:d MMM}")" @onclick="() => _editor?.Edit(x, Currency)"><Icon Name="pencil" /></button>
                                             <button type="button" class="icon-btn icon-btn-sm" title="Delete" aria-label="@($"Delete salary payment to {x.Title}, {x.Date:d MMM}")" @onclick="() => _editor?.Remove(x, Currency)"><Icon Name="trash" /></button>
+                                            break;
+                                        case FinanceEntryKind.Expense when x.Category == ExpenseCategory.Commission:
+                                            @* A commission payment is changed where it was made, so the two never disagree. *@
+                                            <a class="icon-btn icon-btn-sm" href="/hr/commissions?status=Paid" title="Open in Commissions" aria-label="@($"Open {x.Title} in Commissions")"><Icon Name="wallet" /></a>
                                             break;
                                         default:
                                             <button type="button" class="icon-btn icon-btn-sm" title="Edit" aria-label="@($"Edit expense {x.Title}")" @onclick="() => EditExpense(x.RecordId)"><Icon Name="pencil" /></button>
@@ -181,7 +185,8 @@
 }
 
 @code {
-    private static readonly IReadOnlyList<Choice<ExpenseCategory>.Option> Categories = Enum.GetValues<ExpenseCategory>().Select(c => new Choice<ExpenseCategory>.Option(c, FinanceLabels.Category(c))).ToList();
+    private static readonly IReadOnlyList<Choice<ExpenseCategory>.Option> Categories = Enum.GetValues<ExpenseCategory>().Where(c => c != ExpenseCategory.Commission) // a commission is paid under Commissions, never typed in here
+        .Select(c => new Choice<ExpenseCategory>.Option(c, FinanceLabels.Category(c))).ToList();
 
     [SupplyParameterFromQuery(Name = "kind")] public string? KindParam { get; set; }
     [SupplyParameterFromQuery(Name = "from")] public string? FromParam { get; set; }
@@ -278,7 +283,7 @@
     private async Task OpenSalary()
     {
         if (_teachers.Count == 0)
-            _teachers = ((await Fetch(() => Api.GetAsync<PagedResult<TeacherDto>>("teachers?pageSize=100"))).Value?.Items ?? []).Select(t => new LookupItem(t.Id, t.FullName, null)).ToList();
+            _teachers = (await Fetch(() => Api.GetAsync<List<LookupItem>>("hr/teachers"))).Value ?? [];
         _salaryOpen = true;
     }
 

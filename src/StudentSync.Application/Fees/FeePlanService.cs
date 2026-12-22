@@ -21,7 +21,7 @@ public sealed class FeePlanService(IAppDbContext db, AccessPolicy access, AuditS
     /// </summary>
     public async Task<List<FeePlanDto>> ListAsync(Guid? studentId, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         var currency = (await centre.GetAsync(ct)).Currency;
         var plans = db.FeePlans.AsQueryable();
         if (studentId is { } sid)

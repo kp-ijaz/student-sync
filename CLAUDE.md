@@ -78,8 +78,18 @@ First verify compatibility with the existing repository and the master specifica
 
 - Student Sync is used by **one institute only** — not a white-label or multi-institution SaaS. Keep the existing
   tenant isolation in code (it is tested and harmless), but do not build new multi-institution or super-admin features.
-- Roles in use: institution admin, teacher, student, and **marketing** (owner decision 2026-11-24). **Parents cannot
+- Roles in use: institution admin, teacher, student, **marketing** (owner decision 2026-11-24) and **HR & accounts**
+  (owner decision 2026-12-22). **Parents cannot
   sign in** (data/code retained for now).
+- **HR & accounts portal (owner decision 2026-12-22):** one sign-in type, created by the admin only (HR & accounts ▸ Team,
+  one-time password), holding exactly two permissions: `finance.manage` (fees and hour packages, payments, salaries and
+  pay rates, expenses, ad spend, commissions, Finance) and `hr.manage` (leave of teachers and staff, monthly attendance
+  figures). They must never see profiles, contact details, marks, notes, classes, messages, leads or settings: people
+  appear as a name, code and class on money-only pages (`/hr/students/{id}`, `/hr/teachers/{id}`). Teachers and staff ask
+  for leave at `/leave`; nobody answers their own. Commissions are automatic for the marketing owner of an admitted lead
+  (fixed amount, or % of the student's first fee payment) or entered by hand; at most one per lead, paid exactly once,
+  and a payment is one expense (category Commission) so Finance counts it once. Admins use the same pages under the
+  "HR & accounts" menu group. Money endpoints check `finance.manage`, not `users.manage`. Covered by `HrAccountsTests`.
 - **Marketing team portal (owner decision 2026-11-24):** marketing users are created by the admin only (Marketing ▸ Team,
   one-time password) and hold exactly one permission, `marketing.manage`: leads (enquiries), their calls and follow-ups,
   and campaigns. They must never see students, teachers, classes, fees, salaries, finance or settings — enforced

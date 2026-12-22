@@ -56,7 +56,9 @@ public enum NotificationType
     SalariesDue, DailySummary, MonthReport, ProgressReportReady, ProgressReport, AutomationFailed,
     ClassChangeRequested, ClassChangeAnswered,
     // Marketing (2026-11-24)
-    LeadFollowUp, LeadFromWebsite
+    LeadFollowUp, LeadFromWebsite,
+    // HR & accounts (2026-12-22). New values go at the end: the number is what is stored.
+    LeaveRequested, LeaveAnswered
 }
 
 /// <summary>An in-app notification. (UserId, DedupeKey) is unique, so retried events never notify twice.</summary>

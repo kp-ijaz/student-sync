@@ -163,6 +163,7 @@ public static class StatusStyles
         UserRole.Teacher => "Teacher",
         UserRole.Student => "Student",
         UserRole.Marketing => "Marketing",
+        UserRole.HrAccounts => "HR & accounts",
         _ => "Parent",
     };
 }
@@ -405,6 +406,9 @@ public static class Navigation
                 new("Overview", "/marketing", "bar-chart", true), new("Leads", "/marketing/leads", "user-plus"),
                 new("Follow-ups", "/marketing/follow-ups", "calendar-clock"), new("Campaigns", "/marketing/campaigns", "megaphone"),
                 new("Team", "/marketing/team", "users")),
+            NavItem.Group("HR & accounts", "clipboard-check",
+                new("Overview", "/hr", "bar-chart", true), new("Attendance", "/hr/attendance", "user-check"), new("Leave", "/hr/leave", "calendar-clock"),
+                new("Commissions", "/hr/commissions", "wallet"), new("Ad spend", "/hr/ad-spend", "megaphone"), new("Team", "/hr/team", "users")),
             NavItem.Group("Reports", "bar-chart",
                 new("Reports", "/admin/reports", "bar-chart"), new("Students by class", "/admin/student-numbers", "users"),
                 new("Progress reports", "/progress-reports", "chart-line")),
@@ -419,6 +423,18 @@ public static class Navigation
             new("Leads", "/marketing/leads", "user-plus"),
             new("Follow-ups", "/marketing/follow-ups", "calendar-clock"),
             new("Campaigns", "/marketing/campaigns", "megaphone"),
+            new("My leave", "/leave", "calendar-clock"),
+        ],
+        // HR & accounts (owner decision 2026-12-22): the centre's money and HR records only.
+        UserRole.HrAccounts =>
+        [
+            new("Dashboard", "/hr", "grid", true),
+            NavItem.Group("Money in", "wallet",
+                new("Fees due", "/admin/fees", "wallet"), new("Finance", "/admin/finance", "trending-up")),
+            NavItem.Group("Payouts", "clipboard-check",
+                new("Salaries", "/admin/salaries", "clipboard-check"), new("Commissions", "/hr/commissions", "wallet"), new("Ad spend", "/hr/ad-spend", "megaphone")),
+            NavItem.Group("People", "users",
+                new("Attendance", "/hr/attendance", "user-check"), new("Leave", "/hr/leave", "calendar-clock"), new("My leave", "/leave", "calendar-clock")),
         ],
         UserRole.Teacher =>
         [
@@ -427,7 +443,7 @@ public static class Navigation
                 new("Timetable", "/sessions", "calendar"), new("Add classes", "/sessions/new", "plus"),
                 new("Change requests", "/class-requests", "calendar-clock"),
                 new("Pre-recorded videos", "/videos", "video"), new("Availability", "/teacher/availability", "clock"),
-                new("My hours & pay", "/teacher/profile", "wallet")),
+                new("My hours & pay", "/teacher/profile", "wallet"), new("My leave", "/leave", "calendar-clock")),
             NavItem.Group("Teaching", "book",
                 new("Students", "/teacher/students", "users"), new("Tasks", "/teacher/tasks", "list-checks"), new("Progress reports", "/progress-reports", "chart-line"),
                 new("Assignments", "/assignments", "clipboard"), new("Exams", "/exams", "check-square"),
@@ -486,6 +502,13 @@ public static class Navigation
             new("Classes", "/sessions", "calendar", Children: [new("Videos", "/videos", "video")]),
             new("Reports", "/admin/reports", "bar-chart"),
         ],
+        UserRole.HrAccounts =>
+        [
+            new("Home", "/hr", "grid", true),
+            new("Fees", "/admin/fees", "wallet", Children: [new("Student", "/hr/students", "user")]),
+            new("Salaries", "/admin/salaries", "clipboard-check", Children: [new("Teacher", "/hr/teachers", "user")]),
+            new("Leave", "/hr/leave", "calendar-clock"),
+        ],
         UserRole.Marketing =>
         [
             new("Home", "/marketing", "grid", true),
@@ -530,8 +553,19 @@ public static class Navigation
         UserRole.Teacher => "/teacher",
         UserRole.Student => "/student",
         UserRole.Marketing => "/marketing",
+        UserRole.HrAccounts => "/hr",
         _ => "/parent",
     };
+}
+
+/// <summary>
+/// Where a person's money opens: the full profile for admins and teachers, the money-only page for HR &amp; accounts
+/// (who cannot open profiles).
+/// </summary>
+public static class MoneyLinks
+{
+    public static string Student(UserRole? role, Guid id) => role == UserRole.HrAccounts ? $"/hr/students/{id}" : $"/students/{id}#fees";
+    public static string Teacher(UserRole? role, Guid id) => role == UserRole.HrAccounts ? $"/hr/teachers/{id}" : $"/teachers/{id}#pay";
 }
 
 /// <summary>Period names and comparisons shared by the money and marketing screens.</summary>

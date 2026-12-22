@@ -19,7 +19,7 @@ public sealed class TeacherPayService(IAppDbContext db, ICurrentUser user, Acces
 {
     public async Task<TeacherPayDto> PayAsync(Guid teacherId, CancellationToken ct)
     {
-        if (!(access.IsTeacher && teacherId == user.UserId)) access.Require(Permissions.UsersManage);
+        if (!(access.IsTeacher && teacherId == user.UserId)) access.Require(Permissions.FinanceManage);
         if (!await db.Teachers.AnyAsync(t => t.Id == teacherId, ct)) throw new NotFoundException("Teacher");
         var (currency, tz) = await centre.GetAsync(ct);
 
@@ -52,7 +52,7 @@ public sealed class TeacherPayService(IAppDbContext db, ICurrentUser user, Acces
     /// <summary>Sets the rate from a day (default today). The same day again replaces that day's rate.</summary>
     public async Task SetRateAsync(Guid teacherId, SetTeacherRateRequest r, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         if (!await db.Teachers.AnyAsync(t => t.Id == teacherId, ct)) throw new NotFoundException("Teacher");
         try { TeacherPayRate.Validate(r.HourlyRate); }
         catch (DomainException e) { throw RequestValidationException.For("hourlyRate", e.Message); }
@@ -71,7 +71,7 @@ public sealed class TeacherPayService(IAppDbContext db, ICurrentUser user, Acces
     /// </summary>
     public async Task RemoveRateAsync(Guid teacherId, Guid rateId, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         var row = await db.TeacherPayRates.FirstOrDefaultAsync(x => x.Id == rateId && x.TeacherId == teacherId, ct) ?? throw new NotFoundException("Rate");
         db.TeacherPayRates.Remove(row);
         audit.Record("teacher.pay_rate_removed", "Teacher", teacherId, $"{row.CurrencyCode} {row.HourlyRate}/h from {row.EffectiveFrom:yyyy-MM-dd}");
@@ -80,7 +80,7 @@ public sealed class TeacherPayService(IAppDbContext db, ICurrentUser user, Acces
 
     public async Task<Guid> AddPaymentAsync(Guid teacherId, AddTeacherPaymentRequest r, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         if (!await db.Teachers.AnyAsync(t => t.Id == teacherId, ct)) throw new NotFoundException("Teacher");
         try { TeacherPayment.Validate(r.Amount, r.PeriodFrom, r.PeriodTo); }
         catch (DomainException e) { throw RequestValidationException.For(e.Code == "invalid_period" ? "periodTo" : "amount", e.Message); }
@@ -113,7 +113,7 @@ public sealed class TeacherPayService(IAppDbContext db, ICurrentUser user, Acces
     /// </summary>
     public async Task UpdatePaymentAsync(Guid teacherId, Guid paymentId, AddTeacherPaymentRequest r, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         var p = await db.TeacherPayments.FirstOrDefaultAsync(x => x.Id == paymentId && x.TeacherId == teacherId, ct) ?? throw new NotFoundException("Payment");
         if (p.VoidedAtUtc is not null) throw new ConflictException("This payment was removed and cannot be changed.", "already_voided");
         try { TeacherPayment.Validate(r.Amount, r.PeriodFrom, r.PeriodTo); }
@@ -129,7 +129,7 @@ public sealed class TeacherPayService(IAppDbContext db, ICurrentUser user, Acces
 
     public async Task VoidPaymentAsync(Guid teacherId, Guid paymentId, VoidTeacherPaymentRequest r, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         var reason = Text.Required(r.Reason, "reason", 300);
         var p = await db.TeacherPayments.FirstOrDefaultAsync(x => x.Id == paymentId && x.TeacherId == teacherId, ct) ?? throw new NotFoundException("Payment");
         if (p.VoidedAtUtc is not null) throw new ConflictException("This payment was already removed.", "already_voided");

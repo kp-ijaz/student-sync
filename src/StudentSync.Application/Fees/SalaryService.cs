@@ -52,7 +52,7 @@ public sealed class SalaryService(IAppDbContext db, ITenantContext tenant, Acces
 
     public async Task<SalaryMonthDto> ForMonthAsync(DateOnly month, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         month = new DateOnly(month.Year, month.Month, 1);
         var currency = await db.Tenants.Where(t => t.Id == tenant.TenantId).Select(t => t.CurrencyCode).FirstAsync(ct);
         var rows = await MonthAsync(month, ct);
@@ -63,7 +63,7 @@ public sealed class SalaryService(IAppDbContext db, ITenantContext tenant, Acces
     /// <summary>One tap: pays what the teacher is owed now, recorded for the chosen month.</summary>
     public async Task<Guid> PayAsync(Guid teacherId, PaySalaryRequest r, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         var month = new DateOnly(r.Month.Year, r.Month.Month, 1);
         // Two admins (or two tabs) pressing "Mark paid" together must not both pay what is owed. The teacher row is touched
         // in the same save as the payment: its row version (xmin) makes the second save fail as a conflict, recording nothing.

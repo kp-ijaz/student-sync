@@ -11,9 +11,10 @@
         <p class="former-note" role="note">
             <Icon Name="alert" />
             <span>Money still open with deleted people (not in the figures above):
-                @if (sum.Students.Count > 0) { <a href="/admin/students?status=Archived">@Money.Format(sum.StudentsOwe, sum.CurrencyCode) owed by @sum.Students.Count deleted student@(sum.Students.Count == 1 ? "" : "s")</a> }
+                @if (sum.Students.Count > 0) { var owed = $"{Money.Format(sum.StudentsOwe, sum.CurrencyCode)} owed by {sum.Students.Count} deleted student{(sum.Students.Count == 1 ? "" : "s")}"; if (Hr) { <text>@owed</text> } else { <a href="/admin/students?status=Archived">@owed</a> } }
                 @if (sum.Students.Count > 0 && sum.Teachers.Count > 0) { <text> · </text> }
-                @if (sum.Teachers.Count > 0) { <a href="/admin/teachers?status=Archived">@sum.Teachers.Count deleted teacher@(sum.Teachers.Count == 1 ? "" : "s") with salary open</a> }
+                @if (sum.Teachers.Count > 0) { var open = $"{sum.Teachers.Count} deleted teacher{(sum.Teachers.Count == 1 ? "" : "s")} with salary open"; if (Hr) { <text>@open</text> } else { <a href="/admin/teachers?status=Archived">@open</a> } }
+                @if (Hr) { <text>. The admin settles these under Students ▸ Deleted and Teachers ▸ Deleted.</text> }
             </span>
         </p>
     }
@@ -86,6 +87,8 @@ else
 @code {
     /// <summary>"students", "teachers" or "summary".</summary>
     [Parameter] public string Show { get; set; } = "students";
+    // Deleted people are kept in one place only (the admin's ▸ Deleted lists), so HR & accounts see the totals without links.
+    private bool Hr => Me.Role == UserRole.HrAccounts;
     private FormerBalancesDto? _d;
     private ApiException? _error;
 

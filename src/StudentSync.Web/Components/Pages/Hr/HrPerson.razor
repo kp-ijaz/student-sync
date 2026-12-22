@@ -1,0 +1,30 @@
+@page "/hr/students/{Id:guid}"
+@page "/hr/teachers/{Id:guid}"
+@attribute [Authorize(Roles = "InstitutionAdmin,HrAccounts")]
+@inherits AppPage
+@using StudentSync.Web.Components.Pages.Admin
+
+@* HR & accounts: one person's money and nothing else. A student's fees and hours, or a teacher's salary — the same
+   panels the admin uses on the profile, without the profile (no contact details, marks, notes or classes). *@
+<AppTitle Value="@(_p?.Name ?? "Money")" />
+<DataView Loading="_p is null && _error is null" Error="_error" OnRetry="LoadAsync">
+    @if (_p is { } p && Me is not null)
+    {
+        <PageHeader Title="@p.Name" Subtitle="@Subtitle(p)">
+            <Actions><a class="btn btn-secondary" href="@(p.IsTeacher ? "/admin/salaries" : "/admin/fees")"><Icon Name="chevron-left" /> @(p.IsTeacher ? "Salaries" : "Fees")</a></Actions>
+        </PageHeader>
+        @if (p.Status == PersonStatus.Archived) { <p class="former-note" role="note"><Icon Name="alert" /> <span>This person was deleted. Money already received or paid stays in Finance; the admin settles what is still open.</span></p> }
+        @if (p.IsTeacher) { <TeacherPayPanel Me="Me" TeacherId="p.Id" CanManage="true" /> }
+        else { <StudentFeesPanel Me="Me" StudentId="p.Id" /> }
+    }
+</DataView>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private HrPersonDto? _p;
+    private ApiException? _error;
+
+    protected override async Task LoadAsync() => (_p, _error) = await Fetch(() => Api.GetAsync<HrPersonDto>($"hr/people/{Id}"));
+
+    private static string Subtitle(HrPersonDto p) => string.Join(" · ", new[] { p.IsTeacher ? "Teacher" : "Student", p.Code, p.ClassName, p.Status == PersonStatus.OnHold ? "On hold" : null }.Where(x => !string.IsNullOrEmpty(x)));
+}

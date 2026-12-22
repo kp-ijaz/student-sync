@@ -338,11 +338,28 @@ public sealed class MarketingService(IAppDbContext db, ICurrentUser user, Access
         return c.Id;
     }
 
+    /// <summary>Money spent on advertising in a period, per campaign, for HR &amp; accounts and admins (<see cref="Permissions.FinanceManage"/>).</summary>
+    public async Task<AdSpendDto> AdSpendAsync(DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        access.Require(Permissions.FinanceManage);
+        var (currency, _) = await centre.GetAsync(ct);
+        var rows = await CampaignRowsAsync(db.Campaigns.Where(c => (c.StartsOn <= to && (c.EndsOn == null || c.EndsOn >= from))
+            || db.Expenses.Any(e => e.CampaignId == c.Id && e.SpentOn >= from && e.SpentOn <= to)), from, to, ct);
+        var all = await db.Expenses.Where(e => e.Category == Domain.Fees.ExpenseCategory.Marketing && e.SpentOn >= from && e.SpentOn <= to).SumAsync(e => (decimal?)e.Amount, ct) ?? 0;
+        var spent = rows.Sum(c => c.Spent);
+        var (leads, admitted) = (rows.Sum(c => c.Leads), rows.Sum(c => c.Admitted));
+        return new AdSpendDto(from, to, currency, spent, Math.Max(0, all - spent), leads, admitted, MarketingRules.CostPer(spent, admitted),
+            rows.Select(c => new AdSpendRowDto(c.Id, c.Name, MarketingLabels.Source(c.Channel), c.Status.ToString(), c.Budget, c.Spent, c.Leads, c.Admitted, c.CostPerLead, c.CostPerAdmission)).ToList());
+    }
+
+    /// <summary>Campaign spend is money, so the people who keep the accounts may read and record it as well as the marketing team.</summary>
+    private void RequireSpend() { if (!user.Has(Permissions.FinanceManage)) Require(); }
+
     // ---- Campaign spend: each amount is an expense (category Marketing), so Finance counts the same money once ----
 
     public async Task<List<CampaignSpendDto>> SpendAsync(Guid campaignId, CancellationToken ct)
     {
-        Require();
+        RequireSpend();
         if (!await db.Campaigns.AnyAsync(c => c.Id == campaignId, ct)) throw new NotFoundException("Campaign");
         return await db.Expenses.Where(e => e.CampaignId == campaignId).OrderByDescending(e => e.SpentOn).ThenByDescending(e => e.CreatedAtUtc).Take(200)
             .Select(e => new CampaignSpendDto(e.Id, e.SpentOn, e.Amount, e.Description, e.Method, e.Reference,
@@ -351,7 +368,7 @@ public sealed class MarketingService(IAppDbContext db, ICurrentUser user, Access
 
     public async Task<Guid> AddSpendAsync(Guid campaignId, AddCampaignSpendRequest r, CancellationToken ct)
     {
-        Require();
+        RequireSpend();
         var c = await db.Campaigns.FirstOrDefaultAsync(x => x.Id == campaignId, ct) ?? throw new NotFoundException("Campaign");
         try { Domain.Fees.Expense.Validate(r.Amount); }
         catch (DomainException ex) { throw RequestValidationException.For("amount", ex.Message); }
@@ -566,7 +583,8 @@ public sealed class MarketingService(IAppDbContext db, ICurrentUser user, Access
         access.Require(Permissions.UsersManage);
         var member = await TeamMemberAsync(id, ct);
         var name = member.FullName;
-        var hasHistory = await db.LeadActivities.AnyAsync(a => a.ByUserId == id, ct);
+        // A person who logged calls, or who has earned a commission, stays on record.
+        var hasHistory = await db.LeadActivities.AnyAsync(a => a.ByUserId == id, ct) || await db.Commissions.AnyAsync(c => c.UserId == id, ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await db.Leads.Where(l => l.AssignedToUserId == id).ExecuteUpdateAsync(u => u.SetProperty(l => l.AssignedToUserId, (Guid?)null), ct);
         if (hasHistory)
@@ -575,7 +593,7 @@ public sealed class MarketingService(IAppDbContext db, ICurrentUser user, Access
             audit.Record("marketing.team_deactivated", "User", id, "Deleted by admin; kept because calls are logged");
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
-            return new RemovePersonResponse(false, $"{name} logged calls, so the account was switched off instead: they can no longer sign in and their name stays on the call log. Their open leads are now unassigned.");
+            return new RemovePersonResponse(false, $"{name} has calls or commissions on record, so the account was switched off instead: they can no longer sign in and their name stays on those records. Their open leads are now unassigned.");
         }
         await db.Users.Where(u => u.Id == id).ExecuteDeleteAsync(ct);
         audit.Record("marketing.team_deleted", "User", id, name);

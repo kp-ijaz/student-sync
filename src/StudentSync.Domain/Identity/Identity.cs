@@ -10,7 +10,9 @@ public enum UserRole
     Student,
     Parent,
     /// <summary>Marketing team (owner decision 2026-11-24): works only with enquiries (leads), calls and campaigns.</summary>
-    Marketing
+    Marketing,
+    /// <summary>HR and accounts (owner decision 2026-12-22): money (fees, payouts, expenses, commissions) and HR records (leave, attendance figures). No learning data, messages or settings.</summary>
+    HrAccounts
 }
 
 /// <summary>
@@ -104,6 +106,10 @@ public static class Permissions
     public const string ChildrenView = "children.view";
     /// <summary>Leads, their calls/follow-ups and campaigns (admins and the marketing team). Gives no access to students, fees or classes.</summary>
     public const string MarketingManage = "marketing.manage";
+    /// <summary>The centre's money: fees and hour packages, salaries and pay rates, expenses, commissions, finance figures (admins and HR &amp; accounts).</summary>
+    public const string FinanceManage = "finance.manage";
+    /// <summary>HR records: leave of teachers and staff, attendance figures, commission rules (admins and HR &amp; accounts).</summary>
+    public const string HrManage = "hr.manage";
 }
 
 public static class RolePermissions
@@ -123,7 +129,7 @@ public static class RolePermissions
             Permissions.ContentManage, Permissions.ContentView, Permissions.RecordingsManage, Permissions.ConsentGive,
             Permissions.AssignmentsManage, Permissions.ExamsManage, Permissions.DoubtsAnswer,
             Permissions.MessagesSend, Permissions.AnnouncementsPublish, Permissions.AiReview, Permissions.AiConfigure,
-            Permissions.LearningNeedsManage, Permissions.MarketingManage,
+            Permissions.LearningNeedsManage, Permissions.MarketingManage, Permissions.FinanceManage, Permissions.HrManage,
         ],
         [UserRole.Teacher] =
         [
@@ -145,6 +151,8 @@ public static class RolePermissions
         ],
         // Least privilege: the marketing team sees enquiries only — no students, teachers, classes, fees or messages.
         [UserRole.Marketing] = [Permissions.MarketingManage],
+        // HR & accounts: money and HR records only — no student or teacher profiles, classes, marks, messages or settings.
+        [UserRole.HrAccounts] = [Permissions.FinanceManage, Permissions.HrManage],
     };
 
     public static IReadOnlySet<string> For(UserRole role) => Matrix[role];

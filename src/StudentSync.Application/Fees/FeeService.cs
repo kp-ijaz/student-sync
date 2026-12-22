@@ -25,7 +25,7 @@ public sealed class FeeService(IAppDbContext db, ICurrentUser user, AccessPolicy
 
     public async Task<StudentFeesDto> ForStudentAsync(Guid studentId, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         if (!await db.Students.AnyAsync(s => s.Id == studentId, ct)) throw new NotFoundException("Student");
         var (currency, _) = await centre.GetAsync(ct);
 
@@ -81,7 +81,7 @@ public sealed class FeeService(IAppDbContext db, ICurrentUser user, AccessPolicy
     /// <summary>The student's fee per hour (empty clears it). New packages are priced hours × rate; existing sales keep their price.</summary>
     public async Task SetRateAsync(Guid studentId, SetStudentRateRequest r, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         var s = await db.Students.FirstOrDefaultAsync(x => x.Id == studentId, ct) ?? throw new NotFoundException("Student");
         if (r.HourlyRate is < 0 or > 1_000_000) throw RequestValidationException.For("hourlyRate", "Enter a valid rate per hour.");
         var before = s.HourlyRate;
@@ -94,7 +94,7 @@ public sealed class FeeService(IAppDbContext db, ICurrentUser user, AccessPolicy
     /// <summary>Students who owe money or are running out of hours, most urgent first. <paramref name="take"/> bounds the list (max 200).</summary>
     public async Task<FeesDueDto> DueAsync(int? take, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         var (currency, tz) = await centre.GetAsync(ct);
         var today = DateOnly.FromDateTime(ZonedTime.ToLocal(clock.UtcNow, tz));
         // Every student except deleted ones (owner decision 2026-11-24: a deleted student is gone from every working
@@ -192,7 +192,7 @@ public sealed class FeeService(IAppDbContext db, ICurrentUser user, AccessPolicy
 
     public async Task<Guid> AddPackageAsync(Guid studentId, SavePackageRequest r, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         var student = await db.Students.Where(s => s.Id == studentId).Select(s => new { s.Id, s.User!.FullName }).FirstOrDefaultAsync(ct)
                       ?? throw new NotFoundException("Student");
         var (currency, tz) = await centre.GetAsync(ct);
@@ -231,7 +231,7 @@ public sealed class FeeService(IAppDbContext db, ICurrentUser user, AccessPolicy
     /// </summary>
     public async Task UpdatePackageAsync(Guid studentId, Guid packageId, UpdatePackageRequest r, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         var package = await db.StudentPackages.Include(p => p.Payments).FirstOrDefaultAsync(p => p.Id == packageId && p.StudentId == studentId, ct)
                       ?? throw new NotFoundException("Package");
         if (package.Status != PackageStatus.Active) throw new DomainException("This package was cancelled.", "package_cancelled");
@@ -260,7 +260,7 @@ public sealed class FeeService(IAppDbContext db, ICurrentUser user, AccessPolicy
 
     public async Task<Guid> RecordPaymentAsync(Guid studentId, Guid packageId, RecordPaymentRequest r, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         var package = await db.StudentPackages.Include(p => p.Payments).FirstOrDefaultAsync(p => p.Id == packageId && p.StudentId == studentId, ct)
                       ?? throw new NotFoundException("Package");
         if (package.Status != PackageStatus.Active) throw new DomainException("This package was cancelled.", "package_cancelled");
@@ -291,7 +291,7 @@ public sealed class FeeService(IAppDbContext db, ICurrentUser user, AccessPolicy
     /// </summary>
     public async Task UpdatePaymentAsync(Guid studentId, Guid paymentId, RecordPaymentRequest r, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         var payment = await db.FeePayments.FirstOrDefaultAsync(x => x.Id == paymentId && x.StudentId == studentId, ct) ?? throw new NotFoundException("Payment");
         if (payment.VoidedAtUtc is not null) throw new DomainException("This payment was removed and cannot be changed.", "payment_voided");
         if (payment.Method == PaymentMethod.Online) throw new DomainException("This payment was confirmed by the online payment service and cannot be changed. Remove it if it is wrong.", "payment_online");
@@ -313,7 +313,7 @@ public sealed class FeeService(IAppDbContext db, ICurrentUser user, AccessPolicy
     /// <summary>Marks a payment as a mistake. It stays on record (who, when, why) and no longer counts as paid.</summary>
     public async Task VoidPaymentAsync(Guid studentId, Guid paymentId, VoidPaymentRequest r, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         var payment = await db.FeePayments.FirstOrDefaultAsync(x => x.Id == paymentId && x.StudentId == studentId, ct) ?? throw new NotFoundException("Payment");
         if (payment.VoidedAtUtc is not null) throw new DomainException("This payment was already removed.", "payment_voided");
         payment.VoidReason = Text.Required(r.Reason, "reason", 300);
@@ -326,7 +326,7 @@ public sealed class FeeService(IAppDbContext db, ICurrentUser user, AccessPolicy
     /// <summary>Cancels a package recorded by mistake. Only allowed while no valid payment is on it (remove those first).</summary>
     public async Task CancelPackageAsync(Guid studentId, Guid packageId, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         var package = await db.StudentPackages.Include(p => p.Payments).FirstOrDefaultAsync(p => p.Id == packageId && p.StudentId == studentId, ct)
                       ?? throw new NotFoundException("Package");
         if (package.Status == PackageStatus.Cancelled) return;

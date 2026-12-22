@@ -297,6 +297,38 @@ internal static class ModelConfiguration
             e.HasIndex(x => x.UserId).IsUnique();
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
+        // ---------- HR & accounts: leave, commission rules, commissions ----------
+        b.Entity<StudentSync.Domain.Hr.LeaveRequest>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.FromDay });
+            e.HasIndex(x => new { x.Status, x.FromDay });
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.Reason).HasMaxLength(300);
+            e.Property(x => x.DecisionNote).HasMaxLength(300);
+            e.Ignore(x => x.Days);
+            e.ToTable(t => t.HasCheckConstraint("CK_LeaveRequests_Dates", "\"ToDay\" >= \"FromDay\""));
+        });
+        b.Entity<StudentSync.Domain.Hr.CommissionRule>(e =>
+        {
+            e.HasIndex(x => x.UserId).IsUnique();
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable(t => t.HasCheckConstraint("CK_CommissionRules_Value", "\"Value\" > 0"));
+        });
+        b.Entity<StudentSync.Domain.Hr.Commission>(e =>
+        {
+            e.HasIndex(x => new { x.Status, x.EarnedOn });
+            e.HasIndex(x => x.UserId);
+            // One automatic commission per lead, so working them out twice cannot pay twice.
+            e.HasIndex(x => x.LeadId).IsUnique().HasFilter("\"LeadId\" IS NOT NULL");
+            e.HasIndex(x => x.ExpenseId).IsUnique().HasFilter("\"ExpenseId\" IS NOT NULL");
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<StudentSync.Domain.Marketing.Lead>().WithMany().HasForeignKey(x => x.LeadId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Expense>().WithMany().HasForeignKey(x => x.ExpenseId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.CurrencyCode).HasMaxLength(3);
+            e.Property(x => x.Reason).HasMaxLength(300);
+            e.Property(x => x.CancelReason).HasMaxLength(300);
+            e.ToTable(t => t.HasCheckConstraint("CK_Commissions_Amount", "\"Amount\" >= 0"));
+        });
         b.Entity<Expense>(e =>
         {
             e.HasIndex(x => x.SpentOn);

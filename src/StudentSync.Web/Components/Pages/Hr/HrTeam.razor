@@ -1,0 +1,98 @@
+@page "/hr/team"
+@attribute [Authorize(Roles = "InstitutionAdmin")]
+@inherits AppPage
+
+@* HR & accounts ▸ Team (admin only): the sign-in accounts of the people who keep the accounts and HR records. The admin
+   creates each account and gives the one-time password to the person; they must change it at first sign-in. *@
+<AppTitle Value="HR & accounts team" />
+<PageHeader Title="HR & accounts team" Subtitle="People who can sign in to HR & accounts. They see money, payouts, attendance figures and leave — not profiles, marks, messages or settings.">
+    <Actions><button class="btn btn-primary" @onclick="New"><Icon Name="plus" /> Add team member</button></Actions>
+</PageHeader>
+
+<div class="card">
+    <DataView Loading="_items is null && _error is null" Error="_error" OnRetry="LoadAsync" IsEmpty="_items?.Count == 0"
+              EmptyTitle="No team members yet" EmptyText="Add the person who keeps your accounts and staff records. You give them a sign-in." EmptyIcon="users">
+        <div class="table-wrap"><table class="table stack-mobile">
+            <thead><tr><th>Name</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+            <tbody>@foreach (var u in _items ?? [])
+            {
+                <tr>
+                    <td data-label="Name"><strong>@u.FullName</strong><div class="caption">@u.Email</div></td>
+                    <td data-label="Status"><span class="badge @(u.IsActive ? "green" : "slate")">@(u.IsActive ? "Active" : "Switched off")</span></td>
+                    <td data-label="Last sign-in" class="small">@(u.LastLoginAtUtc is { } t ? Time.Short(t, Tz) : "Never")</td>
+                    <td class="lead-actions"><button class="btn btn-ghost btn-sm" @onclick="() => Edit(u)">Edit<span class="sr-only"> @u.FullName</span></button></td>
+                </tr>
+            }</tbody>
+        </table></div>
+    </DataView>
+</div>
+
+<Modal @bind-Open="_open" Title="@(_editId is null ? "Add team member" : "Edit team member")">
+    <div class="form-grid">
+        <div class="field full"><label for="ht-n">Full name *</label><input id="ht-n" class="input" maxlength="150" autocomplete="off" @bind="_name" /></div>
+        @if (_editId is null)
+        {
+            <div class="field full"><label for="ht-e">Email (for sign-in) *</label><input id="ht-e" class="input" type="email" autocomplete="off" @bind="_email" />
+                <span class="help">A one-time password is shown next. They choose their own at first sign-in.</span></div>
+        }
+        else
+        {
+            <div class="field full"><label class="check"><input type="checkbox" @bind="_active" /> Can sign in</label></div>
+        }
+    </div>
+    <div class="form-actions">
+        @if (_editId is not null)
+        {
+            <button class="btn btn-ghost" @onclick="ResetPassword" disabled="@Busy"><Icon Name="key" /> Reset password</button>
+            <button class="btn btn-ghost danger-text" style="margin-right:auto" @onclick="() => (_open, _deleteOpen) = (false, true)" disabled="@Busy"><Icon Name="trash" /> Delete</button>
+        }
+        <button class="btn btn-secondary" @onclick="() => _open = false">Cancel</button>
+        <button class="btn btn-primary" @onclick="Save" disabled="@(Busy || string.IsNullOrWhiteSpace(_name) || (_editId is null && string.IsNullOrWhiteSpace(_email)))">@(_editId is null ? "Add team member" : "Save")</button>
+    </div>
+</Modal>
+
+<ConfirmDialog @bind-Open="_deleteOpen" Title="@($"Delete {_name}?")" ConfirmText="Delete team member" KeepText="Keep" Busy="Busy" OnConfirm="Delete">They can no longer sign in. If they recorded payments or leave, the account is switched off instead so their name stays on those records.</ConfirmDialog>
+<TempPasswordDialog @bind-Password="_tempPassword" Title="@_tempTitle" />
+
+@code {
+    private List<HrUserDto>? _items;
+    private ApiException? _error;
+    private bool _open, _deleteOpen, _active = true;
+    private Guid? _editId;
+    private string _name = "", _email = "", _tempTitle = "Account created";
+    private string? _tempPassword;
+
+    protected override async Task LoadAsync() => (_items, _error) = await Fetch(() => Api.GetAsync<List<HrUserDto>>("hr/team"));
+
+    private void New() { (_editId, _name, _email, _active, _open) = (null, "", "", true, true); }
+    private void Edit(HrUserDto u) { (_editId, _name, _email, _active, _open) = (u.Id, u.FullName, u.Email, u.IsActive, true); }
+
+    private async Task Save()
+    {
+        var ok = await Run(async () =>
+        {
+            if (_editId is { } id) await Api.PutAsync($"hr/team/{id}", new UpdateHrUserRequest(_name, _active));
+            else
+            {
+                // The one-time password is shown once in the dialog and never stored on the client.
+                _tempTitle = "Account created";
+                _tempPassword = (await Api.PostAsync<CreatedPersonResponse>("hr/team", new CreateHrUserRequest(_name, _email))).TemporaryPassword;
+            }
+        }, _editId is null ? null : "Saved.");
+        if (ok) { _open = false; await LoadAsync(); }
+    }
+
+    private async Task ResetPassword()
+    {
+        if (await Run(async () => { _tempTitle = "Temporary password issued"; _tempPassword = (await Api.PostAsync<TemporaryPasswordResponse>($"hr/team/{_editId}/password-reset", null)).TemporaryPassword; })) _open = false;
+    }
+
+    private async Task Delete()
+    {
+        RemovePersonResponse? result = null;
+        if (!await Run(async () => result = await Api.DeleteAsync<RemovePersonResponse>($"hr/team/{_editId}"))) return;
+        Toasts.Show(result!.Message);
+        _deleteOpen = false;
+        await LoadAsync();
+    }
+}

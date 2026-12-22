@@ -53,7 +53,7 @@
             <div class="grow"></div>
             @* App bar actions as on mobile: white circle bell with the unread count and the profile photo (opens Profile).
                Messages and Sign out are desktop-only here; on phones they live in the drawer and on Profile. *@
-            @if (_me?.Role != UserRole.Marketing)
+            @if (_me?.Role is not (UserRole.Marketing or UserRole.HrAccounts))
             {
                 <a class="icon-btn circle desk-only" href="/messages" aria-label="Messages (@_unread.Messages unread)" title="Messages"><Icon Name="message" />@if (_unread.Messages > 0) { <span class="dot-count" aria-hidden="true">@_unread.Messages</span> }</a>
             }

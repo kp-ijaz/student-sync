@@ -110,7 +110,7 @@
                         <ul class="list">
                             @foreach (var u in f.RecentUsage)
                             {
-                                <li class="row-between"><span><a href="/sessions/@u.SessionId">@u.Title</a> <span class="caption">· <LocalTime Utc="u.StartUtc" Tz="@Tz" Format="d MMM yyyy, h:mm tt" />@(u.Status == AttendanceStatus.Late ? " · late" : "")</span></span><strong>@Money.Hours(u.Hours)</strong></li>
+                                <li class="row-between"><span>@if (Hr) { @u.Title } else { <a href="/sessions/@u.SessionId">@u.Title</a> } <span class="caption">· <LocalTime Utc="u.StartUtc" Tz="@Tz" Format="d MMM yyyy, h:mm tt" />@(u.Status == AttendanceStatus.Late ? " · late" : "")</span></span><strong>@Money.Hours(u.Hours)</strong></li>
                             }
                         </ul>
                     </details>
@@ -131,7 +131,7 @@
                     <button type="button" class="pick" aria-pressed="@Aria.Bool(_planId == plan.Id)" @onclick="() => UsePlan(plan)">@plan.Name · @Money.Format(plan.Price, plan.CurrencyCode)</button>
                 }
             </div>
-            <span class="help">Fills in the hours and price. You can still change them. <a href="/admin/fee-plans">Manage fee plans</a></span>
+            <span class="help">Fills in the hours and price. You can still change them. @if (!Hr) { <a href="/admin/fee-plans">Manage fee plans</a> }</span>
         </fieldset>
     }
     <fieldset class="field fee-method">
@@ -199,6 +199,8 @@
     private static readonly decimal[] HourChoices = [10, 20, 30, 50];
 
     [Parameter, EditorRequired] public Guid StudentId { get; set; }
+    // HR & accounts work with the money only: no links to class pages or to the admin's fee-plan setup.
+    private bool Hr => Me.Role == UserRole.HrAccounts;
 
     private StudentFeesDto? _f;
     private ApiException? _error;

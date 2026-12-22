@@ -1,0 +1,70 @@
+@page "/leave"
+@attribute [Authorize(Roles = "Teacher,Marketing,HrAccounts")]
+@inherits AppPage
+@using StudentSync.Web.Components.Pages.Hr
+
+@* A teacher's or staff member's own leave: ask for it here; the office (HR & accounts) answers. A request can be
+   cancelled until the leave starts. *@
+<AppTitle Value="My leave" />
+<PageHeader Title="My leave" Subtitle="Ask for leave here. The office answers, and you are told as soon as they do.">
+    <Actions><button class="btn btn-primary" @onclick="New"><Icon Name="plus" /> Ask for leave</button></Actions>
+</PageHeader>
+
+<div class="card">
+    <DataView Loading="_items is null && _error is null" Error="_error" OnRetry="LoadAsync" IsEmpty="_items?.Count == 0"
+              EmptyTitle="No leave yet" EmptyText="When you need a day off, ask for it here." EmptyIcon="calendar">
+        <div class="table-wrap"><table class="table stack-mobile">
+            <thead><tr><th>Days</th><th>Kind</th><th>Status</th><th></th></tr></thead>
+            <tbody>@foreach (var l in _items ?? [])
+            {
+                <tr>
+                    <td data-label="Days"><strong>@Range(l)</strong><div class="caption">@HrLabels.Days(l.Days)@(l.ClassesBooked > 0 ? $" · {l.ClassesBooked} class{(l.ClassesBooked == 1 ? "" : "es")} booked on these days" : "")</div></td>
+                    <td data-label="Kind">@HrLabels.Kind(l.Kind)@if (l.Reason is { } r) { <div class="caption">@r</div> }</td>
+                    <td data-label="Status"><span class="badge @Tone(l.Status)">@HrLabels.Status(l.Status)</span>@if (l.DecisionNote is { } n) { <div class="caption">@n</div> }</td>
+                    <td class="lead-actions">
+                        @if (l.Status == LeaveStatus.Pending || (l.Status == LeaveStatus.Approved && l.FromDay > DateOnly.FromDateTime(DateTime.Today)))
+                        {
+                            <button class="btn btn-ghost btn-sm" @onclick="() => (_cancelling, _cancelOpen) = (l, true)" disabled="@Busy">Cancel<span class="sr-only"> leave @Range(l)</span></button>
+                        }
+                    </td>
+                </tr>
+            }</tbody>
+        </table></div>
+    </DataView>
+</div>
+
+<Modal @bind-Open="_open" Title="Ask for leave">
+    <LeaveForm @ref="_form" ValueChanged="v => _request = v" />
+    <div class="form-actions">
+        <button class="btn btn-secondary" @onclick="() => _open = false">Cancel</button>
+        <button class="btn btn-primary" @onclick="Save" disabled="@(Busy || _request is null)">Send request</button>
+    </div>
+</Modal>
+
+<ConfirmDialog @bind-Open="_cancelOpen" Title="Cancel this leave?" ConfirmText="Cancel leave" KeepText="Keep it" Busy="Busy" OnConfirm="Cancel">@(_cancelling is { } c ? Range(c) : "") will no longer count as leave.</ConfirmDialog>
+
+@code {
+    private List<LeaveDto>? _items;
+    private ApiException? _error;
+    private bool _open, _cancelOpen;
+    private LeaveForm? _form;
+    private SaveLeaveRequest? _request;
+    private LeaveDto? _cancelling;
+
+    protected override async Task LoadAsync() => (_items, _error) = await Fetch(() => Api.GetAsync<List<LeaveDto>>("me/leave"));
+
+    private static string Range(LeaveDto l) => l.FromDay == l.ToDay ? l.FromDay.ToString("d MMM yyyy") : $"{l.FromDay:d MMM} – {l.ToDay:d MMM yyyy}";
+    private static string Tone(LeaveStatus s) => s switch { LeaveStatus.Pending => "amber", LeaveStatus.Approved => "green", LeaveStatus.Refused => "red", _ => "slate" };
+
+    private void New() { _request = null; _open = true; _form?.Reset(); }
+    private async Task Save()
+    {
+        if (_request is not { } r) return;
+        if (await Run(() => Api.PostAsync("me/leave", r), "Request sent.")) { _open = false; await LoadAsync(); }
+    }
+    private async Task Cancel()
+    {
+        if (_cancelling is not { } l) return;
+        if (await Run(() => Api.PostAsync($"me/leave/{l.Id}/cancel", null), "Leave cancelled.")) { _cancelOpen = false; await LoadAsync(); }
+    }
+}

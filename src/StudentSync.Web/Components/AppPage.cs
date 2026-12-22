@@ -18,6 +18,8 @@ public abstract class AppPage : ComponentBase
     protected bool IsTeacher => Me?.Role == UserRole.Teacher;
     protected bool IsStudent => Me?.Role == UserRole.Student;
     protected bool IsParent => Me?.Role == UserRole.Parent;
+    /// <summary>HR &amp; accounts: money and HR records only, so links to full profiles go to the money pages instead.</summary>
+    protected bool IsHr => Me?.Role == UserRole.HrAccounts;
     protected bool IsStaff => IsAdmin || IsTeacher;
     protected bool Busy { get; set; }
 

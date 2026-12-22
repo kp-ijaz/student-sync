@@ -2,6 +2,18 @@
 
 Last updated: 2026-11-04. "Verified" means exercised by an automated test that was run and passed, or checked in a real browser. Anything not listed as verified has only been built/compiled.
 
+## HR & accounts (2026-12-22)
+
+Built: fifth sign-in role `HrAccounts` (permissions `finance.manage`, `hr.manage`), team accounts (admin only), HR home,
+leave (request, answer, record, cancel, notifications), monthly attendance figures, commissions (rules, automatic per
+admitted lead, by hand, pay, undo, cancel), ad spend per campaign, money-only person pages; Fees, Salaries and Finance
+opened to the role; tables `LeaveRequests`, `CommissionRules`, `Commissions` (migration `AddHrAccounts`).
+Verified: `HrAccountsTests` (5) and `HrRulesTests` (6) passed on local PostgreSQL 16; `tests/e2e/puppeteer/hr-accounts.mjs`
+passed (43 checks at 1440 and 375: every page, menu, refused pages, leave and commission through the screens).
+Not built: payroll for office staff (fixed monthly salaries of marketing/HR people are still entered as an expense,
+"Other staff pay"), leave balances/entitlements, daily clock-in for office staff, payslips for commissions.
+Not verified: PostgreSQL 18, accessibility scan of the new pages, live site.
+
 ## Branding (2026-12-22)
 
 Built: BellMates brand (logos, Midnight Mint / Sea Glass colours, Poppins + DM Sans) as the built-in default; Admin ▸

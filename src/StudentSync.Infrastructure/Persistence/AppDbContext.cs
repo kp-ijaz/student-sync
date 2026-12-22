@@ -53,6 +53,9 @@ public sealed class AppDbContext(
     public DbSet<StudentPackage> StudentPackages => Set<StudentPackage>();
     public DbSet<FeePlan> FeePlans => Set<FeePlan>();
     public DbSet<Expense> Expenses => Set<Expense>();
+    public DbSet<StudentSync.Domain.Hr.LeaveRequest> LeaveRequests => Set<StudentSync.Domain.Hr.LeaveRequest>();
+    public DbSet<StudentSync.Domain.Hr.CommissionRule> CommissionRules => Set<StudentSync.Domain.Hr.CommissionRule>();
+    public DbSet<StudentSync.Domain.Hr.Commission> Commissions => Set<StudentSync.Domain.Hr.Commission>();
     public DbSet<StudentSync.Domain.Marketing.Lead> Leads => Set<StudentSync.Domain.Marketing.Lead>();
     public DbSet<StudentSync.Domain.Marketing.LeadActivity> LeadActivities => Set<StudentSync.Domain.Marketing.LeadActivity>();
     public DbSet<StudentSync.Domain.Marketing.Campaign> Campaigns => Set<StudentSync.Domain.Marketing.Campaign>();

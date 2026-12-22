@@ -1,0 +1,56 @@
+@* The leave fields, shared by "ask for leave" (own) and "record leave" (HR & accounts, for someone else). *@
+<div class="form-grid">
+    @if (Staff is not null)
+    {
+        <div class="field full"><label for="lv-who">Who *</label>
+            <select id="lv-who" class="select" @bind="UserId" @bind:after="Changed">
+                <option value="">Choose a person</option>
+                @foreach (var s in Staff) { <option value="@s.UserId">@s.Name · @s.Role</option> }
+            </select></div>
+    }
+    <div class="field"><label for="lv-f">First day *</label><input id="lv-f" class="input" type="date" @bind="From" @bind:after="Changed" /></div>
+    <div class="field"><label for="lv-t">Last day *</label><input id="lv-t" class="input" type="date" @bind="To" @bind:after="Changed" disabled="@HalfDay" /></div>
+    <div class="field full"><label class="check"><input type="checkbox" @bind="HalfDay" @bind:after="Changed" /> Half day only</label></div>
+</div>
+<Choice TValue="LeaveKind" Label="Kind of leave *" Options="Kinds" @bind-Value="Kind" @bind-Value:after="Changed" />
+<div class="form-grid">
+    <div class="field full"><label for="lv-r">Reason</label><input id="lv-r" class="input" maxlength="300" @bind="Reason" @bind:after="Changed" /></div>
+</div>
+@if (Problem is { } p) { <p class="fee-warn" role="alert"><Icon Name="alert" /> @p</p> }
+else if (From is { } a && To is { } b) { <p class="small">@HrLabels.Days(LeaveRequest.Count(a, HalfDay ? a : b, HalfDay)), counting every calendar day from the first to the last.</p> }
+
+@code {
+    private static readonly IReadOnlyList<Choice<LeaveKind>.Option> Kinds = Enum.GetValues<LeaveKind>().Select(k => new Choice<LeaveKind>.Option(k, HrLabels.Kind(k))).ToList();
+
+    /// <summary>People to choose from; left empty when someone asks for their own leave.</summary>
+    [Parameter] public IReadOnlyList<StaffDto>? Staff { get; set; }
+    [Parameter] public EventCallback<SaveLeaveRequest?> ValueChanged { get; set; }
+
+    private Guid? UserId { get; set; }
+    private DateOnly? From { get; set; }
+    private DateOnly? To { get; set; }
+    private bool HalfDay { get; set; }
+    private LeaveKind Kind { get; set; } = LeaveKind.Casual;
+    private string? Reason { get; set; }
+
+    private string? Problem => (From, To) switch
+    {
+        ({ } a, { } b) when !HalfDay && b < a => "The last day is before the first day.",
+        ({ } a, { } b) when !HalfDay && b.DayNumber - a.DayNumber + 1 > LeaveRequest.MaxDays => $"One leave can cover at most {LeaveRequest.MaxDays} days.",
+        _ => null,
+    };
+
+    /// <summary>Clears the form (called when the dialog opens).</summary>
+    public void Reset()
+    {
+        (UserId, From, To, HalfDay, Kind, Reason) = (null, null, null, false, LeaveKind.Casual, null);
+        _ = ValueChanged.InvokeAsync(null);
+    }
+
+    private Task Changed()
+    {
+        if (HalfDay) To = From;
+        var ready = From is not null && To is not null && Problem is null && (Staff is null || UserId is not null);
+        return ValueChanged.InvokeAsync(ready ? new SaveLeaveRequest(UserId, From!.Value, To!.Value, HalfDay, Kind, Reason) : null);
+    }
+}

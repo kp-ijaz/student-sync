@@ -535,6 +535,24 @@ classes; it reminds, alerts and prepares, and people decide.
 - **People who left** (`FormerBalances`, on Fees and Finance): totals strip (students owe / owed to teachers / teachers owe),
   then rows like `FeesDueList` with the person's status badge. Fees' main list and the dashboard card show active students only.
 
+### HR & accounts (2026-12-22)
+
+- **Menu.** HR & accounts role: Dashboard · Money in (Fees due, Finance) · Payouts (Salaries, Commissions, Ad spend) ·
+  People (Attendance, Leave, My leave). Phone tabs: Home · Fees · Salaries · Leave. Admin: a "HR & accounts" group
+  (Overview, Attendance, Leave, Commissions, Ad spend, Team). Teachers and marketing get "My leave".
+- **Home (`/hr`).** Two `MetricStrip`s: this month received and paid (fees, salaries, other expenses with ads and
+  commissions named, profit or loss) and open today (fees to collect, salaries, commissions, leave to answer); every cell
+  links to its list. Then "Away today".
+- **Shared money pages.** Fees, Salaries and Finance are the admin's pages, opened to the role; a person's name links
+  through `MoneyLinks` to the profile for admins and to the money-only page for HR & accounts (`HrPerson`: the
+  `StudentFeesPanel` or `TeacherPayPanel` under a name, code and class — nothing else).
+- **Leave.** `LeaveForm` is shared by "Ask for leave" (own) and "Record leave" (office). Status badges: Waiting amber,
+  Approved green, Refused red, Cancelled slate. A teacher's row shows how many classes are still booked on those days.
+- **Attendance.** One month, `PillTabs` Teachers / Students / Office staff, each a `table.stack-mobile` with a caption
+  that defines every column (no percentages: "attended 7 of 9").
+- **Commissions.** `MetricStrip`, `PillTabs` To pay / Waiting / Paid / All, then "Rules for admissions" per marketing
+  person. Pay opens a small dialog with `MethodPicker`; a paid commission offers "Undo payment".
+
 ### Marketing (2026-11-24)
 
 - **Menu**: admins get a "Marketing" group (Overview, Leads, Follow-ups, Campaigns, Team); the marketing role's own menu

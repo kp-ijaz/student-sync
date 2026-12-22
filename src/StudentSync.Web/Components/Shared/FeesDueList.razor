@@ -4,7 +4,7 @@
     {
         var low = i.Status == PersonStatus.Active && i.HoursLeft <= LowHoursAt;
         <li>
-            <a href="@($"/students/{i.StudentId}#fees")">
+            <a href="@MoneyLinks.Student(Role, i.StudentId)">
                 <Avatar Name="@i.StudentName" PhotoUrl="@i.PhotoUrl" Size="sm" Decorative="true" />
                 <span class="fee-who">
                     <strong>@People.ShortName(i.StudentName)</strong>
@@ -22,6 +22,8 @@
     [Parameter, EditorRequired] public IReadOnlyList<FeeDueItemDto> Items { get; set; } = [];
     [Parameter, EditorRequired] public string Currency { get; set; } = "";
     [Parameter] public decimal LowHoursAt { get; set; } = 2;
+    /// <summary>The viewer's role: HR &amp; accounts open the money-only page instead of the profile.</summary>
+    [Parameter] public UserRole? Role { get; set; }
 
     private static string DueLine(FeeDueItemDto i) => i switch
     {

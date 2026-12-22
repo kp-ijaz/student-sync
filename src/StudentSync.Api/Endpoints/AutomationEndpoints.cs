@@ -26,7 +26,7 @@ public static class AutomationEndpoints
         h.MapPost("/", (HolidayClassesRequest r, HolidayClassesService s, CancellationToken ct) => s.ApplyAsync(r, ct));
 
         // Salaries (Fees ▸ Salaries).
-        var sal = api.MapGroup("/salaries").WithTags("Fees").RequirePermission(Permissions.UsersManage);
+        var sal = api.MapGroup("/salaries").WithTags("Fees").RequirePermission(Permissions.FinanceManage);
         sal.MapGet("/", (DateOnly? month, SalaryService s, IClock clock, CancellationToken ct) =>
             s.ForMonthAsync(month ?? DateOnly.FromDateTime(clock.UtcNow).AddMonths(-1), ct));
         sal.MapPost("/{teacherId:guid}/pay", async (Guid teacherId, PaySalaryRequest r, SalaryService s, CancellationToken ct) => new IdResponse(await s.PayAsync(teacherId, r, ct)))

@@ -68,6 +68,8 @@ public static class DependencyInjection
         services.AddScoped<Marketing.PublicEnquiryService>();
         services.AddScoped<Website.WebsiteService>();
         services.AddScoped<Branding.BrandingService>();
+        services.AddScoped<Hr.CommissionService>();
+        services.AddScoped<Hr.HrService>();
         services.AddScoped<Fees.HoursBudgetService>();
         services.AddScoped<Fees.PaymentLinkService>();
         services.AddScoped<Fees.ReceiptService>();

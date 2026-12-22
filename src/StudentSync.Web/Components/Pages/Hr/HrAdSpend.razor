@@ -1,0 +1,92 @@
+@page "/hr/ad-spend"
+@attribute [Authorize(Roles = "InstitutionAdmin,HrAccounts")]
+@inherits AppPage
+@using StudentSync.Web.Components.Pages.Admin
+
+@* HR & accounts ▸ Ad spend: what each campaign cost in the period against its budget, and the leads and admissions it
+   brought. Adding an amount records one expense (Marketing) against the campaign, the same entry the marketing team
+   sees under Campaigns. Campaigns themselves are set up by the marketing team. *@
+<AppTitle Value="Ad spend" />
+<PageHeader Title="Ad spend" Subtitle="What advertising cost, campaign by campaign, and what it brought in." />
+
+<PeriodSwitcher Period="@_period" From="_from" To="_to" Changed="SetPeriod" />
+
+<DataView Loading="_d is null && _error is null" Error="_error" OnRetry="LoadAsync">
+    @if (_d is { } d)
+    {
+        <MetricStrip AriaLabel="Ad spend at a glance" Items="@([
+            new("Spent on campaigns", Money.Format(d.Spent, d.CurrencyCode), "in this period", "megaphone"),
+            new("Other marketing", Money.Format(d.OtherMarketing, d.CurrencyCode), "marketing expenses with no campaign", "wallet"),
+            new("Admissions", d.Admitted.ToString(), $"from {d.Leads} lead{(d.Leads == 1 ? "" : "s")} of these campaigns", "user-check"),
+            new("Cost per admission", d.CostPerAdmission is { } per ? Money.Format(per, d.CurrencyCode) : "—", "campaign spend ÷ admissions", "trending-up"),
+        ])" />
+        <section class="card" aria-labelledby="ad-h">
+            <div class="card-head"><h2 id="ad-h">Campaigns</h2><span class="count-pill">@d.Campaigns.Count</span></div>
+            @if (d.Campaigns.Count == 0) { <InlineEmpty Icon="megaphone" Text="No campaign ran or was paid for in this period. The marketing team adds campaigns under Marketing ▸ Campaigns." /> }
+            else
+            {
+                <div class="table-wrap"><table class="table stack-mobile">
+                    <thead><tr><th>Campaign</th><th class="num">Spent in period</th><th class="num">Budget</th><th class="num">Leads</th><th class="num">Admitted</th><th class="num">Cost per admission</th><th></th></tr></thead>
+                    <tbody>@foreach (var c in d.Campaigns)
+                    {
+                        <tr>
+                            <td data-label="Campaign"><strong>@c.Name</strong><div class="caption">@c.Channel · @c.Status</div></td>
+                            <td data-label="Spent in period" class="num">@Money.Format(c.Spent, d.CurrencyCode)</td>
+                            <td data-label="Budget" class="num">@Money.Format(c.Budget, d.CurrencyCode)</td>
+                            <td data-label="Leads" class="num">@c.Leads</td>
+                            <td data-label="Admitted" class="num">@c.Admitted</td>
+                            <td data-label="Cost per admission" class="num">@(c.CostPerAdmission is { } cpa ? Money.Format(cpa, d.CurrencyCode) : "—")</td>
+                            <td class="lead-actions"><button class="btn btn-secondary btn-sm" @onclick="() => OpenSpend(c)"><Icon Name="plus" /> Spend<span class="sr-only"> on @c.Name</span></button></td>
+                        </tr>
+                    }</tbody>
+                </table></div>
+                <p class="caption" style="margin-top:12px">Leads and admissions are those enquired in the period. Budget is for the whole campaign.</p>
+            }
+        </section>
+    }
+</DataView>
+
+<Modal @bind-Open="_spendOpen" Title="@($"Spend · {_spendFor?.Name}")">
+    <p class="small" style="margin-top:0">It is also counted under Expenses ▸ Marketing in Finance, so it is never entered twice.</p>
+    <div class="form-grid">
+        <div class="field"><label for="ad-a">Amount (@_d?.CurrencyCode) *</label><input id="ad-a" class="input" type="number" min="0" step="0.01" inputmode="decimal" @bind="_amount" /></div>
+        <div class="field"><label for="ad-d">Paid on *</label><input id="ad-d" class="input" type="date" @bind="_spentOn" /></div>
+        <div class="field full"><label for="ad-n">What for</label><input id="ad-n" class="input" maxlength="300" placeholder="e.g. Instagram ad, 1,000 flyers printed" @bind="_note" /></div>
+    </div>
+    <MethodPicker @bind-Method="_method" @bind-Reference="_reference" />
+    <div class="form-actions">
+        <button class="btn btn-secondary" @onclick="() => _spendOpen = false">Cancel</button>
+        <button class="btn btn-primary" @onclick="AddSpend" disabled="@(Busy || _amount is not > 0 || _spentOn is null)"><Icon Name="plus" /> Add spend</button>
+    </div>
+</Modal>
+
+@code {
+    private AdSpendDto? _d;
+    private ApiException? _error;
+    private string _period = "month";
+    private DateOnly _from = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateOnly _to = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(1).AddDays(-1);
+    private bool _spendOpen;
+    private AdSpendRowDto? _spendFor;
+    private decimal? _amount;
+    private DateOnly? _spentOn;
+    private string? _note, _reference;
+    private PaymentMethod _method = PaymentMethod.Cash;
+    private string _key = "";
+
+    protected override async Task LoadAsync() => (_d, _error) = await Fetch(() => Api.GetAsync<AdSpendDto>($"hr/ad-spend?from={_from:yyyy-MM-dd}&to={_to:yyyy-MM-dd}"));
+
+    private async Task SetPeriod(PeriodSwitcher.Range r) { (_period, _from, _to) = (r.Period, r.From, r.To); await LoadAsync(); }
+
+    private void OpenSpend(AdSpendRowDto c)
+    {
+        (_spendFor, _amount, _spentOn, _note, _reference, _method, _spendOpen) = (c, null, DateOnly.FromDateTime(DateTime.Today), null, null, PaymentMethod.Cash, true);
+        _key = Guid.NewGuid().ToString("N");
+    }
+
+    private async Task AddSpend()
+    {
+        if (_spendFor is not { } c) return;
+        if (await Run(() => Api.PostAsync($"hr/ad-spend/{c.CampaignId}", new AddCampaignSpendRequest(_amount ?? 0, _spentOn, _note, _method, _reference), _key), "Spend added.")) { _spendOpen = false; await LoadAsync(); }
+    }
+}

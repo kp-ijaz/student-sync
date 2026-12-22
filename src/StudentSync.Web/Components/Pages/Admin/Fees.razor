@@ -1,5 +1,5 @@
 @page "/admin/fees"
-@attribute [Authorize(Roles = "InstitutionAdmin")]
+@attribute [Authorize(Roles = "InstitutionAdmin,HrAccounts")]
 @inherits AppPage
 
 @* The front desk's money list: who owes fees (most overdue first) and who is running out of prepaid hours.
@@ -28,7 +28,7 @@
                 }
                 else
                 {
-                    <FeesDueList Items="Shown" Currency="@d.CurrencyCode" LowHoursAt="d.LowHoursAt" />
+                    <FeesDueList Items="Shown" Currency="@d.CurrencyCode" LowHoursAt="d.LowHoursAt" Role="Me?.Role" />
                 }
             </PillTabs>
             @if (d.TotalItems > d.Items.Count) { <p class="caption" style="margin-top:12px">Showing the @d.Items.Count most urgent of @d.TotalItems students.</p> }

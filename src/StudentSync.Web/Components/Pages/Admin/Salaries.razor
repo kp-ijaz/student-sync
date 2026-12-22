@@ -1,5 +1,5 @@
 @page "/admin/salaries"
-@attribute [Authorize(Roles = "InstitutionAdmin")]
+@attribute [Authorize(Roles = "InstitutionAdmin,HrAccounts")]
 @inherits AppPage
 @* Fees ▸ Salaries (owner requests 2026-11-17, 2026-11-24): every teacher's hours and earnings for a month and what is owed
    today. "Mark paid" records what is owed in one tap (a slip opens); "Pay" and "Add salary payment" record any amount
@@ -50,7 +50,7 @@
                     {
                         <li class="salary-row">
                             <div class="grow">
-                                <a href="/teachers/@t.TeacherId#pay"><strong>@t.TeacherName</strong></a>
+                                <a href="@MoneyLinks.Teacher(Me?.Role, t.TeacherId)"><strong>@t.TeacherName</strong></a>
                                 <div class="caption">@Money.Hours(t.Hours) in @t.Classes class@(t.Classes == 1 ? "" : "es") · @(t.Rate is { } r ? $"{Money.Format(r, d.CurrencyCode)}/h" : "no rate set")</div>
                                 @if (t.UnratedClasses > 0) { <div class="caption warn-text">@t.UnratedClasses class@(t.UnratedClasses == 1 ? " was" : "es were") taught before a rate was set and count as 0.</div> }
                             </div>
@@ -83,7 +83,7 @@
                         <li>
                             <span class="finance-date">@x.Date.ToString("d MMM")</span>
                             <span class="grow">
-                                <a href="/teachers/@x.PersonId#pay"><strong>@x.Title</strong></a>
+                                <a href="@MoneyLinks.Teacher(Me?.Role, x.PersonId!.Value)"><strong>@x.Title</strong></a>
                                 <span class="caption">@(x.Detail is { } det ? $"{det} · " : "")@(x.Method is { } mt ? FinanceLabels.Method(mt) : "")@(x.Reference is { } rf ? $" · {rf}" : "")</span>
                             </span>
                             <span class="finance-amount out">@Money.Format(x.Amount, d.CurrencyCode)</span>

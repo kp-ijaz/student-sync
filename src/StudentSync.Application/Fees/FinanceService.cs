@@ -22,7 +22,7 @@ public sealed class FinanceService(IAppDbContext db, ICurrentUser user, AccessPo
 
     public async Task<FinanceSummaryDto> SummaryAsync(DateOnly? fromDay, DateOnly? toDay, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         var (currency, tz) = await centre.GetAsync(ct);
         var today = DateOnly.FromDateTime(ZonedTime.ToLocal(clock.UtcNow, tz));
         var (from, to) = Range(fromDay, toDay, today);
@@ -99,7 +99,7 @@ public sealed class FinanceService(IAppDbContext db, ICurrentUser user, AccessPo
     /// <summary>Fees received, salaries paid and expenses in one list: filtered, searched, sorted and paged on the server.</summary>
     public async Task<FinanceEntriesDto> EntriesAsync(FinanceEntryQuery q, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         var (all, kinds) = await MatchingAsync(q, ct);
         var page = all.Skip((q.SafePage - 1) * q.SafePageSize).Take(q.SafePageSize).ToList();
         var moneyIn = all.Where(e => e.Kind == FinanceEntryKind.Income).Sum(e => e.Amount);
@@ -111,7 +111,7 @@ public sealed class FinanceService(IAppDbContext db, ICurrentUser user, AccessPo
     /// <summary>The same filtered, sorted lines as a CSV file (amount signed: money in positive, money out negative).</summary>
     public async Task<string> EntriesCsvAsync(FinanceEntryQuery q, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         var (all, _) = await MatchingAsync(q, ct);
         var sb = new System.Text.StringBuilder();
         sb.AppendLine(CsvText.Row("Date", "Type", "Who / what", "Detail", "Category", "Method", "Reference", "Amount"));
@@ -189,7 +189,7 @@ public sealed class FinanceService(IAppDbContext db, ICurrentUser user, AccessPo
     /// </summary>
     public async Task<FormerBalancesDto> FormerAsync(CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         var (currency, tz) = await centre.GetAsync(ct);
         var today = DateOnly.FromDateTime(ZonedTime.ToLocal(clock.UtcNow, tz));
 
@@ -225,7 +225,7 @@ public sealed class FinanceService(IAppDbContext db, ICurrentUser user, AccessPo
 
     public async Task<ExpenseDto> ExpenseAsync(Guid id, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         return await db.Expenses.Where(e => e.Id == id)
             .Select(e => new ExpenseDto(e.Id, e.SpentOn, e.Category, e.Amount, e.CurrencyCode, e.Description, e.PaidTo, e.Method, e.Reference,
                 db.Users.Where(u => u.Id == e.RecordedByUserId).Select(u => u.FullName).FirstOrDefault()))
@@ -234,10 +234,10 @@ public sealed class FinanceService(IAppDbContext db, ICurrentUser user, AccessPo
 
     public async Task<Guid> SaveExpenseAsync(Guid? id, SaveExpenseRequest r, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         try { Expense.Validate(r.Amount); }
         catch (DomainException ex) { throw RequestValidationException.For("amount", ex.Message); }
-        if (!Enum.IsDefined(r.Category)) throw RequestValidationException.For("category", "Choose a category.");
+        if (!Enum.IsDefined(r.Category) || r.Category == ExpenseCategory.Commission) throw RequestValidationException.For("category", "Choose a category.");
         if (!Enum.IsDefined(r.Method) || r.Method == PaymentMethod.Online) throw RequestValidationException.For("method", "Choose how it was paid.");
         var (currency, tz) = await centre.GetAsync(ct);
         var today = DateOnly.FromDateTime(ZonedTime.ToLocal(clock.UtcNow, tz));
@@ -249,6 +249,7 @@ public sealed class FinanceService(IAppDbContext db, ICurrentUser user, AccessPo
         if (id is { } eid)
         {
             e = await db.Expenses.FirstOrDefaultAsync(x => x.Id == eid, ct) ?? throw new NotFoundException("Expense");
+            EnsureNotCommission(e);
             before = $"{e.SpentOn:yyyy-MM-dd} {e.Category} {e.Amount:0.##}";
         }
         else db.Expenses.Add(e = new Expense { RecordedByUserId = user.UserId, CurrencyCode = currency });
@@ -267,11 +268,17 @@ public sealed class FinanceService(IAppDbContext db, ICurrentUser user, AccessPo
 
     public async Task DeleteExpenseAsync(Guid id, CancellationToken ct)
     {
-        access.Require(Permissions.UsersManage);
+        access.Require(Permissions.FinanceManage);
         var e = await db.Expenses.FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw new NotFoundException("Expense");
+        EnsureNotCommission(e);
         db.Expenses.Remove(e);
         audit.Record("finance.expense_deleted", "Expense", e.Id, $"{e.SpentOn:yyyy-MM-dd} {e.Category} {e.Amount:0.##} {e.CurrencyCode} · {e.Description}");
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>A commission payment is changed where it was made, so the commission and the money never disagree.</summary>
+    private static void EnsureNotCommission(Expense e)
+    {
+        if (e.Category == ExpenseCategory.Commission) throw new DomainException("This is a commission payment. Change it under Commissions (undo the payment there).", "commission_expense");
+    }
 }

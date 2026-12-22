@@ -1,0 +1,60 @@
+@page "/hr"
+@attribute [Authorize(Roles = "InstitutionAdmin,HrAccounts")]
+@inherits AppPage
+
+@* HR & accounts home (owner request 2026-12-22): this month's money on a cash basis (received and paid in the month),
+   what is still open today, and who is away. Every figure links to the list it is added up from. *@
+<AppTitle Value="HR & accounts" />
+<PageHeader Title="HR & accounts" Subtitle="Money in, payouts, and who is away — this month so far." />
+
+<DataView Loading="_d is null && _error is null" Error="_error" OnRetry="LoadAsync">
+    @if (_d is { } d)
+    {
+        var period = $"from={d.From:yyyy-MM-dd}&to={d.To:yyyy-MM-dd}";
+        <h2 class="former-h3">@d.From.ToString("MMMM yyyy") · received and paid</h2>
+        <MetricStrip AriaLabel="This month's money" Items="@([
+            new("Fees received", Money.Format(d.Income, d.CurrencyCode), $"{d.NewStudents} new student{(d.NewStudents == 1 ? "" : "s")} joined this month", "trending-up", $"/admin/finance?kind=Income&{period}"),
+            new("Salaries paid", Money.Format(d.Salaries, d.CurrencyCode), "to teachers", "clipboard-check", $"/admin/finance?kind=Salary&{period}"),
+            new("Other expenses", Money.Format(d.Expenses, d.CurrencyCode), $"of which ads {Money.Format(d.AdSpend, d.CurrencyCode)}, commissions {Money.Format(d.CommissionsPaid, d.CurrencyCode)}", "wallet", $"/admin/finance?kind=Expense&{period}"),
+            new(d.Profit < 0 ? "Loss" : "Profit", Money.Format(Math.Abs(d.Profit), d.CurrencyCode), "fees − salaries − expenses", d.Profit < 0 ? "alert" : "check-circle", $"/admin/finance?{period}"),
+        ])" />
+
+        <h2 class="former-h3">Open today</h2>
+        <MetricStrip AriaLabel="Open today" Items="@([
+            new("Fees to collect", Money.Format(d.FeesToCollect, d.CurrencyCode), "unpaid packages", "wallet", "/admin/fees"),
+            new("Salaries to pay", Money.Format(d.SalariesOwed, d.CurrencyCode), "earned and not yet paid", "clipboard-check", "/admin/salaries"),
+            new("Commissions to pay", Money.Format(d.CommissionsDue, d.CurrencyCode), "admissions and other", "wallet", "/hr/commissions"),
+            new("Leave to answer", d.LeavePending.ToString(), "requests waiting", "calendar-clock", "/hr/leave"),
+        ])" />
+
+        <section class="card" aria-labelledby="away-h" style="margin-top:16px">
+            <div class="card-head"><h2 id="away-h">Away today</h2><span class="count-pill">@d.AwayToday.Count</span></div>
+            @if (d.AwayToday.Count == 0) { <InlineEmpty Icon="check-circle" Text="Nobody is on leave today." /> }
+            else
+            {
+                <ul class="list">
+                    @foreach (var a in d.AwayToday)
+                    {
+                        <li class="row-between"><span><strong>@a.Name</strong> <span class="caption">· @a.Role</span></span>
+                            <span class="small">@(a.HalfDay ? "Half day" : $"until {a.ToDay:d MMM}")</span></li>
+                    }
+                </ul>
+            }
+        </section>
+
+        <QuickLinks Items="@Links" />
+    }
+</DataView>
+
+@code {
+    private HrOverviewDto? _d;
+    private ApiException? _error;
+
+    private static readonly IReadOnlyList<ShortcutItem> Links =
+    [
+        new("Attendance", "/hr/attendance", "user-check"), new("Leave", "/hr/leave", "calendar-clock"),
+        new("Ad spend", "/hr/ad-spend", "megaphone"), new("Finance", "/admin/finance", "trending-up"),
+    ];
+
+    protected override async Task LoadAsync() => (_d, _error) = await Fetch(() => Api.GetAsync<HrOverviewDto>("hr/overview"));
+}

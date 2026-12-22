@@ -1,5 +1,5 @@
 @page "/sessions"
-@attribute [Authorize]
+@attribute [Authorize(Roles = "InstitutionAdmin,Teacher,Student,Parent")]
 @inherits AppPage
 
 <PageHeader Title="@(IsStudent ? "My classes" : IsParent ? "Calendar" : "Classes")" Subtitle="@($"Times shown in your time zone ({Tz}).")">

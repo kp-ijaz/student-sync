@@ -1,0 +1,102 @@
+@page "/hr/attendance"
+@attribute [Authorize(Roles = "InstitutionAdmin,HrAccounts")]
+@inherits AppPage
+
+@* HR & accounts ▸ Attendance: one month of figures. Teachers: the classes booked for them and what happened to each.
+   Students: completed classes by the register the teacher marked. Staff: approved leave days. Names and counts only. *@
+<AppTitle Value="Attendance" />
+<PageHeader Title="Attendance" Subtitle="Classes taken by teachers, classes attended by students, and leave days — month by month." />
+
+<div class="card salary-month">
+    <button class="icon-btn" aria-label="Previous month" @onclick="() => Move(-1)"><Icon Name="chevron-left" /></button>
+    <h2 class="grow" style="text-align:center">@_month.ToString("MMMM yyyy")</h2>
+    <button class="icon-btn" aria-label="Next month" @onclick="() => Move(1)" disabled="@(_month >= ThisMonth)"><Icon Name="chevron-right" /></button>
+</div>
+
+<DataView Loading="_d is null && _error is null" Error="_error" OnRetry="LoadAsync">
+    @if (_d is { } d)
+    {
+        <PillTabs TKey="string" Tabs="Tabs" @bind-Active="_tab" Label="Whose attendance">
+            <div class="list-tools"><input class="input" type="search" placeholder="Search by name" aria-label="Search by name" @bind="_search" @bind:event="oninput" /></div>
+            @if (_tab == "teachers")
+            {
+                var rows = d.Teachers.Where(t => Matches(t.Name)).ToList();
+                @if (rows.Count == 0) { <InlineEmpty Icon="calendar" Text="@(d.Teachers.Count == 0 ? "No classes or leave for teachers in this month." : "No teacher matches.")" /> }
+                else
+                {
+                    <div class="table-wrap"><table class="table stack-mobile">
+                        <thead><tr><th>Teacher</th><th class="num">Booked</th><th class="num">Taken</th><th class="num">Still to come</th><th class="num">Cancelled</th><th class="num">Hours taught</th><th class="num">Leave</th></tr></thead>
+                        <tbody>@foreach (var t in rows)
+                        {
+                            <tr>
+                                <td data-label="Teacher"><strong>@t.Name</strong></td>
+                                <td data-label="Booked" class="num">@t.Booked</td>
+                                <td data-label="Taken" class="num">@t.Taken</td>
+                                <td data-label="Still to come" class="num">@t.Upcoming</td>
+                                <td data-label="Cancelled" class="num">@t.Cancelled@(t.CancelledTeacherAway > 0 ? $" ({t.CancelledTeacherAway} teacher away)" : "")</td>
+                                <td data-label="Hours taught" class="num">@Money.Hours(t.HoursTaught)</td>
+                                <td data-label="Leave" class="num">@(t.LeaveDays > 0 ? HrLabels.Days(t.LeaveDays) : "—")</td>
+                            </tr>
+                        }</tbody>
+                    </table></div>
+                    <p class="caption" style="margin-top:12px">Booked = every class in the month. Taken = classes marked completed. Leave = approved leave days falling in the month.</p>
+                }
+            }
+            else if (_tab == "students")
+            {
+                var rows = d.Students.Where(s => Matches(s.Name)).ToList();
+                @if (rows.Count == 0) { <InlineEmpty Icon="users" Text="@(d.Students.Count == 0 ? "No completed classes in this month yet." : "No student matches.")" /> }
+                else
+                {
+                    <div class="table-wrap"><table class="table stack-mobile">
+                        <thead><tr><th>Student</th><th class="num">Classes</th><th class="num">Present</th><th class="num">Late</th><th class="num">Absent</th><th class="num">Excused</th><th class="num">Not marked</th><th class="num">Attended</th></tr></thead>
+                        <tbody>@foreach (var s in rows)
+                        {
+                            <tr>
+                                <td data-label="Student"><strong>@s.Name</strong>@if (s.ClassName is { } c) { <div class="caption">@c</div> }</td>
+                                <td data-label="Classes" class="num">@s.Classes</td>
+                                <td data-label="Present" class="num">@s.Present</td>
+                                <td data-label="Late" class="num">@s.Late</td>
+                                <td data-label="Absent" class="num">@s.Absent</td>
+                                <td data-label="Excused" class="num">@s.Excused</td>
+                                <td data-label="Not marked" class="num">@s.NotMarked</td>
+                                <td data-label="Attended" class="num">@(s.Present + s.Late) of @s.Classes</td>
+                            </tr>
+                        }</tbody>
+                    </table></div>
+                    <p class="caption" style="margin-top:12px">Classes = completed classes in the month. Attended = present or late. Not marked = the teacher has not filled in the register.</p>
+                }
+            }
+            else
+            {
+                var rows = d.Staff.Where(s => Matches(s.Name)).ToList();
+                @if (rows.Count == 0) { <InlineEmpty Icon="users" Text="@(d.Staff.Count == 0 ? "No marketing or HR & accounts staff yet." : "Nobody matches.")" /> }
+                else
+                {
+                    <div class="table-wrap"><table class="table stack-mobile">
+                        <thead><tr><th>Name</th><th>Team</th><th class="num">Leave in the month</th></tr></thead>
+                        <tbody>@foreach (var s in rows)
+                        {
+                            <tr><td data-label="Name"><strong>@s.Name</strong></td><td data-label="Team">@s.Role</td><td data-label="Leave in the month" class="num">@(s.LeaveDays > 0 ? HrLabels.Days(s.LeaveDays) : "None")</td></tr>
+                        }</tbody>
+                    </table></div>
+                    <p class="caption" style="margin-top:12px">Office staff have no class register: their attendance is the days in the month less approved leave.</p>
+                }
+            }
+        </PillTabs>
+    }
+</DataView>
+
+@code {
+    private static DateOnly ThisMonth => new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private static readonly List<PillTabs<string>.Tab> Tabs = [new("teachers", "Teachers"), new("students", "Students"), new("staff", "Office staff")];
+    private DateOnly _month = ThisMonth;
+    private AttendanceMonthDto? _d;
+    private ApiException? _error;
+    private string _tab = "teachers", _search = "";
+
+    private bool Matches(string name) => string.IsNullOrWhiteSpace(_search) || name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    protected override async Task LoadAsync() => (_d, _error) = await Fetch(() => Api.GetAsync<AttendanceMonthDto>($"hr/attendance?month={_month:yyyy-MM-dd}"));
+    private async Task Move(int months) { _month = _month.AddMonths(months); _d = null; await LoadAsync(); }
+}

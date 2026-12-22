@@ -1,6 +1,6 @@
 @page "/messages"
 @page "/messages/{Id:guid}"
-@attribute [Authorize]
+@attribute [Authorize(Roles = "InstitutionAdmin,Teacher,Student,Parent")]
 @inherits AppPage
 @implements IDisposable
 @inject RealtimeService Realtime

@@ -28,7 +28,7 @@ public sealed class ReceiptService(IAppDbContext db, ICurrentUser user, ITenantC
             x.PackageId,
             RecordedBy = db.Users.Where(u => u.Id == x.RecordedByUserId).Select(u => u.FullName).FirstOrDefault(),
         }).FirstOrDefaultAsync(ct) ?? throw new NotFoundException("Receipt");
-        if (!user.Has(Permissions.UsersManage) && !(user.Role == UserRole.Student && user.UserId == p.StudentId)) throw new NotFoundException("Receipt");
+        if (!user.Has(Permissions.FinanceManage) && !(user.Role == UserRole.Student && user.UserId == p.StudentId)) throw new NotFoundException("Receipt");
         var pkg = await db.StudentPackages.Where(x => x.Id == p.PackageId).Select(x => new
         {
             x.Name,
@@ -46,7 +46,7 @@ public sealed class ReceiptService(IAppDbContext db, ICurrentUser user, ITenantC
 
     public async Task<SalarySlipDto> SlipAsync(Guid teacherId, Guid paymentId, CancellationToken ct)
     {
-        if (!user.Has(Permissions.UsersManage) && !(user.Role == UserRole.Teacher && user.UserId == teacherId)) throw new NotFoundException("Salary slip");
+        if (!user.Has(Permissions.FinanceManage) && !(user.Role == UserRole.Teacher && user.UserId == teacherId)) throw new NotFoundException("Salary slip");
         var p = await db.TeacherPayments.FirstOrDefaultAsync(x => x.Id == paymentId && x.TeacherId == teacherId, ct) ?? throw new NotFoundException("Salary slip");
         var name = await db.Users.Where(u => u.Id == teacherId).Select(u => u.FullName).FirstAsync(ct);
         var centre = await CentreAsync(ct);

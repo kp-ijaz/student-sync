@@ -3,7 +3,12 @@ using StudentSync.Domain.Common;
 namespace StudentSync.Domain.Fees;
 
 /// <summary>What the centre spends money on, apart from teachers' salaries (which are <see cref="TeacherPayment"/>s).</summary>
-public enum ExpenseCategory { Rent, Utilities, InternetPhone, Supplies, Marketing, Maintenance, StaffSalaries, Software, Taxes, Other }
+public enum ExpenseCategory
+{
+    Rent, Utilities, InternetPhone, Supplies, Marketing, Maintenance, StaffSalaries, Software, Taxes, Other,
+    /// <summary>A commission paid to a person; recorded only by paying a commission (HR &amp; accounts ▸ Commissions), never typed in.</summary>
+    Commission
+}
 
 /// <summary>
 /// Money the centre paid out for running costs (rent, electricity, books…). Teachers' salaries are not expenses here: they

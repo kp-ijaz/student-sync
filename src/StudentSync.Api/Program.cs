@@ -168,6 +168,7 @@ api.MapAutomations();
 api.MapMarketing();
 api.MapWebsite();
 api.MapBranding();
+api.MapHr();
 
 app.Run();
 
