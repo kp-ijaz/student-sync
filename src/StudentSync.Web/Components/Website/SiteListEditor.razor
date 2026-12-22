@@ -1,0 +1,26 @@
+@* One list of the website (highlights, steps, questions…): each entry is a short line and a longer text. *@
+<fieldset class="card site-list">
+    <legend>@Heading</legend>
+    @if (Help is not null) { <p class="caption">@Help</p> }
+    @for (var i = 0; i < Items.Count; i++)
+    {
+        var item = Items[i];
+        var n = i + 1;
+        <div class="site-list-item" @key="item">
+            <div class="field"><label for="@($"{_id}-t{n}")">@TitleLabel @n</label><input id="@($"{_id}-t{n}")" class="input" maxlength="150" @bind="item.Title" /></div>
+            <div class="field"><label for="@($"{_id}-x{n}")">@TextLabel @n</label><textarea id="@($"{_id}-x{n}")" class="textarea" rows="2" maxlength="600" @bind="item.Text"></textarea></div>
+            <button type="button" class="btn btn-ghost btn-sm danger-text" @onclick="() => Items.Remove(item)">Remove<span class="sr-only"> @Heading entry @n</span></button>
+        </div>
+    }
+    @if (Items.Count == 0) { <InlineEmpty Icon="info" Text="Nothing added. This section is not shown on the website." /> }
+    @if (Items.Count < 12) { <button type="button" class="btn btn-secondary btn-sm" @onclick="() => Items.Add(new SiteListEditorItem())"><Icon Name="plus" /> Add<span class="sr-only"> to @Heading</span></button> }
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public string Heading { get; set; } = "";
+    [Parameter] public string? Help { get; set; }
+    [Parameter] public string TitleLabel { get; set; } = "Title";
+    [Parameter] public string TextLabel { get; set; } = "Text";
+    [Parameter, EditorRequired] public List<SiteListEditorItem> Items { get; set; } = default!;
+    private readonly string _id = "sl-" + Guid.NewGuid().ToString("N")[..6];
+}

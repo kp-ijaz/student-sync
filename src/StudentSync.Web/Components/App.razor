@@ -3,19 +3,37 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0B2854" />
-    <meta name="description" content="Student Sync — your complete online tuition and learning platform." />
+    <meta name="theme-color" content="@_theme.Dark" />
+    @if (!PublicSite)
+    {
+        <meta name="description" content="@_brand.Description" />
+    }
     <base href="/" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?@(BrandTheme.FontsQuery(_brand.Content))&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Caveat:wght@600&display=swap" />
+    @if (!PublicSite)
+    {
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous" />
+    }
     <link rel="stylesheet" href="@Assets["css/app.css"]" />
-    <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
-    <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
-    <meta name="apple-mobile-web-app-title" content="Student Sync" />
+    @* The brand from Admin ▸ Branding: its colours and fonts override the defaults in app.css. *@
+    <style id="brand-theme">@((MarkupString)BrandTheme.Css(_brand.Content))</style>
+    <link rel="stylesheet" href="@Assets["css/public-site.css"]" />
+    <link rel="stylesheet" href="@Assets["css/bellmates-site.css"]" />
+    <link rel="manifest" href="manifest.webmanifest?v=@_brand.Version" />
+    @if (_brand.HasOwnAppIcon)
+    {
+        <link rel="icon" type="image/png" href="@_brand.AppIcon("icon-192.png")" />
+        <link rel="apple-touch-icon" href="@_brand.AppIcon("apple-touch-icon.png")" />
+    }
+    else
+    {
+        <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+        <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png" />
+        <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
+    }
+    <meta name="apple-mobile-web-app-title" content="@_brand.ShortName" />
     <ImportMap />
     <HeadOutlet @rendermode="PageRenderMode" />
 </head>
@@ -23,14 +41,34 @@
     <Routes @rendermode="PageRenderMode" />
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous"></script>
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+    @if (!PublicSite)
+    {
+        <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous"></script>
+        <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+    }
     <script src="@Assets["js/app.js"]"></script>
+    @if (PublicSite)
+    {
+        <script src="@Assets["js/public-site.js"]" defer></script>
+    }
 </body>
 </html>
 
 @code {
     [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [Inject] private BrandReader Brands { get; set; } = default!;
+
+    private BrandView _brand = BrandView.Default;
+    private BrandColorsDto _theme = BrandDefaults.Colors;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _brand = await Brands.GetAsync(HttpContext.User, HttpContext.RequestAborted);
+        _theme = BrandTheme.Safe(_brand.Colors);
+    }
+
+    // The public website sets its own description and does not need the maths renderer.
+    private bool PublicSite => HttpContext.Request.Path.StartsWithSegments("/tuition");
 
     // Sign-in pages render as static server-side forms so the session cookie can be issued.
     private IComponentRenderMode? PageRenderMode =>

@@ -1,11 +1,21 @@
-@* The Student Sync mark (open book and star) from docs/brand. OnDark shows it on its white tile so the dark blue page
-   keeps its contrast on navy or gradient backgrounds. *@
-<img class="brand-mark @(OnDark ? "tile" : null) @Class" src="images/brand/@(OnDark ? "mark_tile.png" : "mark.png")" alt="@Alt" />
+@inherits BrandAware
+@* The brand's symbol alone, from Admin ▸ Branding. OnDark picks the version drawn for dark backgrounds. When no symbol
+   can be shown (a new name without its own artwork yet), the first letter of the name stands in. *@
+@if (Brand.Symbol(OnDark) is { } src)
+{
+    <img class="brand-mark @Class" src="@src" alt="@(Alt ?? Brand.Name)" />
+}
+else
+{
+    <span class="brand-mark letter @Class" role="@(Alt == "" ? null : "img")" aria-label="@(Alt == "" ? null : Alt ?? Brand.Name)" aria-hidden="@(Alt == "" ? "true" : null)">@Initial</span>
+}
 
 @code {
     [Parameter] public bool OnDark { get; set; }
     [Parameter] public string? Class { get; set; }
 
-    /// <summary>Empty when the wordmark beside the mark already names the app.</summary>
-    [Parameter] public string Alt { get; set; } = "Student Sync";
+    /// <summary>Empty when text beside the symbol already names the app; left out, the brand name is used.</summary>
+    [Parameter] public string? Alt { get; set; }
+
+    private string Initial => Brand.Name.Trim() is { Length: > 0 } name ? name[..1].ToUpperInvariant() : "";
 }

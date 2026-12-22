@@ -15,7 +15,7 @@
                         <p class="caption">Class changes, assignments, results and other notifications are emailed through this server.</p></div>
                     <StatusChip Enabled="_d.Email.Enabled" Check="_d.Email.LastCheck" />
                 </div>
-                @if (!_d.Email.Enabled) { <p class="int-note">@(_d.ServerEmailConfigured ? "Off: emails go out through Student Sync's own server for now." : "Off: no email is sent until an SMTP server is switched on here.")</p> }
+                @if (!_d.Email.Enabled) { <p class="int-note">@(_d.ServerEmailConfigured ? "Off: emails go out through the app's own server for now." : "Off: no email is sent until an SMTP server is switched on here.")</p> }
                 <label class="check"><input type="checkbox" @bind="_eOn" /> Send email through our own server</label>
                 <div class="form-grid">
                     <div class="field"><label for="eh">SMTP server</label><input id="eh" class="input" placeholder="smtp.gmail.com" autocomplete="off" @bind="_eHost" /></div>
@@ -98,7 +98,7 @@
             </section>
 
             <details class="card int-platform">
-                <summary><strong>Services run by Student Sync</strong> <span class="caption">AI, push notifications, transcription and the server's own email</span></summary>
+                <summary><strong>Services run by the app</strong> <span class="caption">AI, push notifications, transcription and the server's own email</span></summary>
                 <ul class="list">@foreach (var i in Platform) { <li class="row-between"><div><strong>@i.Name</strong><div class="caption">@i.Detail</div></div><span class="badge @(i.Configured ? "green" : "slate")">@(i.Configured ? "Configured" : "Not configured")</span></li> }</ul>
             </details>
         </div>

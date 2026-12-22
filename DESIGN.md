@@ -8,36 +8,45 @@ This document is the single source of truth for web (Blazor, `src/StudentSync.We
 
 ## 1. Brand tokens
 
-| Token | Hex | Use |
-|---|---|---|
-| `--ss-navy` Deep Navy | `#0B2854` | Sidebar, headings, primary text on light surfaces |
-| `--ss-blue` Royal Blue | `#1264D8` | Primary actions, links, focus rings, selected states |
-| `--ss-orange` Vibrant Orange | `#FF9F24` | Restrained accent: "live"/"next" highlights, brand mark. Never for large fills or body text |
-| `--ss-white` | `#FFFFFF` | Cards, inputs |
-| `--ss-bg` Soft Background | `#F3F6FC` | App background |
-| `--ss-slate` Slate Grey | `#64748B` | Secondary text, icons |
-| `--ss-success` | `#16A36A` | Present, resolved, graded, success toasts |
-| `--ss-warning` | `#F59E0B` | Late, due soon, pending review |
-| `--ss-error` | `#E5484D` | Absent, failed, destructive actions, validation |
-| `--ss-info` | `#0EA5E9` | Informational badges |
-| `--ss-border` | `#E2E8F0` | Card and input borders, dividers |
-| `--ss-blue-50` Light Blue | `#EAF2FF` | Selected rows, info panels, primary-tinted backgrounds |
-| `--ss-orange-50` Light Orange | `#FFF4E5` | Accent panels (e.g. next class) |
-| `--ss-blue-deep` | `#0A4BB0` | Middle stop of the brand gradient |
-| `--ss-fill` | `#EFF3FA` | Input fill, list dividers, neutral TagPill, progress-bar track |
-| `--ss-hairline` | `rgba(11,40,84,.08)` | Card and pill-track borders |
-| `--ss-orange-deep` / `--ss-orange-text` | `#C2410C` / `#9A5B00` | AA-contrast orange for icons / text on light surfaces |
-| `--grad-brand` | navy → `#0A4BB0` (55%) → blue, 135° | See §3 for where the gradient may appear |
+**The brand is data, not code (owner request 2026-12-22).** Name, tagline, logos, six colours and two fonts are kept
+per institute and edited in **Admin ▸ Branding**; nothing below needs a code change to alter. The values shown are the
+built-in **BellMates** brand ("Together till the last bell."), which applies until the admin saves another.
+`App.razor` writes the saved brand as `<style id="brand-theme">` after `app.css`; `BrandTheme` (Web `Services/Branding.cs`)
+derives every brand token from the six colours and darkens or lightens where needed so text keeps AA contrast.
+Components must use these tokens and never a literal brand colour, the brand name or a logo path
+(use `BrandLockup`, `BrandMark`, `BrandName`, `AppTitle`).
 
-Text colours: primary `#0B2854`, body `#1E293B`, secondary text `#475569` (≥7:1 on white and on Soft Background). Slate Grey `#64748B` is used for icons, borders and large text only — it measures 4.3:1 on Soft Background, below AA for body text (found by the axe audit). Orange text is not used for body copy (insufficient contrast); orange appears as fills behind navy text or as a 3 px accent bar.
+| Admin colour | Built-in | Tokens derived from it | Use |
+|---|---|---|---|
+| Dark background | `#071F3C` Midnight | `--ss-dark` | Side menu, sign-in panel, phone status bar |
+| Text on dark | `#F1FFFA` Frost | `--ss-on-dark` | Words on the dark background |
+| Headings and text | `#021E5A` Ink | `--ss-ink`, `--ss-ink-rgb`, `--ss-hairline` | Headings, primary text, hairlines and shadows |
+| Main colour | `#009EA0` Teal | `--ss-main` (darkened to AA with white), `--ss-main-700`, `--ss-main-deep`, `--ss-main-50`, `--ss-main-100`, `--grad-brand` | Buttons, links, focus rings, selected states |
+| Bright accent | `#21D8C2` Aqua | `--ss-bright`, `--ss-on-bright`, `--ss-accent-deep`, `--ss-accent-text` | Small highlights (selected-menu marker, "live"/"next"). Never body text |
+| Soft accent | `#ACF7D6` Mint | `--ss-soft`, `--ss-soft-50`, `--ss-on-soft` | Gentle panels (next class) |
 
-**Logo** (approved 2026-11): an open book with blue and purple pages and an orange star, with the "Student Sync" wordmark (navy *Student*, purple *Sync*). Files, and where the mark appears alone or with the wordmark, are in `docs/brand/README.md`. On navy or the brand gradient the mark always sits on its white tile with the light wordmark.
+Also derived: `--ss-bg`, `--ss-fill`, `--ss-border` (neutral surfaces tinted towards the main colour).
+
+Fixed, not part of the brand (meaning must not change with the theme): `--ss-white`, `--ss-slate #64748B`,
+`--ss-success #16A36A`, `--ss-warning #F59E0B`, `--ss-error #E5484D`, `--ss-info #0EA5E9`, `--ss-text #1E293B`,
+`--ss-text-2 #475569`, and the money/warning set `--ss-warn-50 #FFF4E5`, `--ss-warn-deep #C2410C`, `--ss-warn-text #9A5B00`
+(money due, loss, warnings).
+
+Rules enforced on save (server and page): dark background and heading colour at least 7:1 against white; text on dark
+at least 4.5:1 against the dark background. Slate Grey is for icons, borders and large text only (4.3:1 on the page
+background).
+
+**Logo.** BellMates: the "bm" symbol (two mates under one arch, bell and cap) with the name in Poppins Bold — a wide
+logo and a symbol, each for light and dark backgrounds, plus an app icon. Files and usage: `docs/brand/README.md`.
+The built-in artwork is used only while the name is "BellMates"; under another name an empty slot shows the name as
+text (and its first letter as the mark), so a new brand never appears beside the old logo. The sign-in panel carries
+the logo, the service line, the tagline as headline and the "double arch" line drawing.
 
 **Dark mode** is not shipped in v1 (documented limitation); tokens are defined as CSS custom properties so a dark palette can be added without touching components.
 
 ## 2. Typography
 
-- Headings: **Plus Jakarta Sans** (600/700). Body, tables, numbers: **Inter** (400/500/600), `font-variant-numeric: tabular-nums` for statistics.
+- Headings: **Poppins** (600/700). Body, tables, numbers: **DM Sans** (400/500/600) — built-in BellMates fonts; both are chosen in Admin ▸ Branding from a fixed list (Poppins, DM Sans, Inter, Plus Jakarta Sans, Nunito, Montserrat, Lexend, Manrope) and reach CSS as `--font-head` / `--font-body`. `font-variant-numeric: tabular-nums` for statistics.
 - Scale (px / line-height): Display 28/36 · H1 24/32 · H2 20/28 · H3 16/24 · Body 14/22 · Small 13/20 · Caption 12/16.
 - Headings are never larger than 28 px inside the app shell. Sentence case everywhere ("Schedule one-to-one", not "Schedule One-To-One").
 - Arabic uses the system Arabic stack (`"Noto Sans Arabic", Tahoma`) and the page switches to `dir="rtl"`.
@@ -71,6 +80,16 @@ The top bar sits on the page background (translucent, no white strip). On deskto
 Page anatomy: `PageHeader` (title, optional subtitle, primary action on the right) → optional `FilterBar` → content cards. One primary action per page.
 
 **Phones (< 768 px), 2026-11 refresh:** `PageHeader` actions fill the width; `.form-actions` stack full-width in markup order (primary last, nearest the thumb) — visual order always equals focus order; `Modal` becomes a bottom sheet (28 px top corners, grab handle, actions sticky at the bottom, above the home indicator); toasts span the width above the tab bar. `table.stack-mobile` rows become cards: the first cell is the card title (no label), the other cells are *label | value* rows that wrap long text, and the unlabelled action cell is a row of full-size buttons at the bottom. Tables that are not stacked always sit in a `.table-wrap` so only the table scrolls, never the page. On tablets (768–1199 px) the admin dashboard's side cards sit two-up (`.dash-aside`).
+
+**Public website (`/tuition/…`, `Components/Website/SiteView.razor`, simplified 2026-11-29).** The one surface outside
+the app shell, with its own larger type scale (hero 62/68, section heading 40/48) and the same colour tokens and fonts.
+Calm and spacious: centred headings, white and one soft tint, navy hero and contact panel, orange only for the main
+action. Order: hero, short facts, **Find your class** (class pills as native radios, then subject rows naming the
+teacher), teachers, why one-to-one, how to start, testimonials, about, questions, contact panel, footer. Phones get a
+menu button and a sticky Call/WhatsApp/Free demo bar. Class, teacher and privacy pages share header and footer.
+`.site-*` classes lay out by container width, so the admin preview matches the real page.
+
+**Public website look (2026-12).** The public site (not the signed-in app) uses its own "exercise book" identity in `wwwroot/css/bellmates-site.css`: ruled blue lines, red margin, ink `#12204a`, highlighter `#ffd84a`, brass bell mascot "Belle", Bricolage Grotesque headings and Caveat handwriting. Illustrations are inline SVG symbols in `SiteView.razor`. Motion is CSS-first (word-by-word headline, floating icons, ticker, scroll-driven highlights) so the admin preview shows it too, and all of it stops under `prefers-reduced-motion`. Layout rules use `@container site` queries so the preview matches narrow screens.
 
 ## 5. Components (web: `Components/Shared`, Flutter: `lib/core/widgets`)
 
@@ -278,7 +297,7 @@ Chart rules (apply to any future chart):
   slice; `Compact` for short cards) and `MonthBars` (two bars per month on one zero-based scale, built from plain
   elements so it stretches to any width; legend above, newest month bold, screen-reader table). Ranked lists use the existing `bar-row` + `progress-bar` in one hue. No chart library.
 - Colour never carries meaning alone: every slice or bar has its label and figure in text, and a hover title.
-- Colours are tokens. Two money series: `--ss-blue` (in) and `--ss-orange-deep` (out) — brand orange `--ss-orange` is too
+- Colours are tokens. Two money series: `--ss-main` (in) and `--ss-warn-deep` (out) — the bright accent `--ss-bright` is too
   light on white for a mark. Attendance uses the status colours (present success, late warning, absent error, excused
   slate). Enquiries: open blue, admitted success, not interested orange-deep. Palettes were checked for colour-blind
   separation; the amber "late" slice is the weakest on contrast, which is why its legend row is always shown.
@@ -510,7 +529,7 @@ classes; it reminds, alerts and prepares, and people decide.
   a period card (`Segmented` Month | Year with prev/next); `MetricStrip` Income / Salaries paid / Expenses / Profit (or
   Loss, with "income − salaries − expenses · x% of income"); a caption linking today's fees to collect and salaries to pay;
   `.grid.grid-2` with "Where the money went" (`FinanceBar` rows, share of all money paid out) and "Last 12 months"
-  (`table.stack-mobile`, loss in `--ss-orange-deep`); "Money in & out" (`PillTabs` All/Income/Salaries/Expenses; date,
+  (`table.stack-mobile`, loss in `--ss-warn-deep`); "Money in & out" (`PillTabs` All/Income/Salaries/Expenses; date,
   who/what, +green/−orange amount, edit/delete icons on expenses); then "People who left".
 - **Expense dialog**: category pills, amount, date, what it was for, paid to, `MethodPicker`.
 - **People who left** (`FormerBalances`, on Fees and Finance): totals strip (students owe / owed to teachers / teachers owe),

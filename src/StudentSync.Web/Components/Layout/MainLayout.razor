@@ -106,7 +106,7 @@
     // Page title published by PageHeader, else the current tab or menu item (e.g. "Home" on the dashboards).
     /// <summary>Long page titles step down a size and may use two lines on phones, instead of being cut off with "…".</summary>
     private string TitleFit => AppBarTitle.Length switch { > 26 => "fit-long", > 15 => "fit-mid", _ => "" };
-    private string AppBarTitle => Shell.Title ?? I18n.T(Lang, _activeTab?.Label ?? _active?.Label ?? "Student Sync");
+    private string AppBarTitle => Shell.Title ?? I18n.T(Lang, _activeTab?.Label ?? _active?.Label ?? "Home");
 
     protected override async Task OnInitializedAsync()
     {

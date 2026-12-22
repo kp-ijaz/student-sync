@@ -81,7 +81,7 @@ public sealed class SmtpOptions
     public string? Username { get; set; }
     public string? Password { get; set; }
     public string FromAddress { get; set; } = "no-reply@studentsync.example.test";
-    public string FromName { get; set; } = "Student Sync";
+    public string FromName { get; set; } = "BellMates";
 }
 
 /// <summary>No push provider (e.g. Firebase Cloud Messaging) credentials are configured; nothing is sent.</summary>

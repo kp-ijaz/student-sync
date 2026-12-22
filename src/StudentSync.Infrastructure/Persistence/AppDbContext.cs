@@ -57,6 +57,8 @@ public sealed class AppDbContext(
     public DbSet<StudentSync.Domain.Marketing.LeadActivity> LeadActivities => Set<StudentSync.Domain.Marketing.LeadActivity>();
     public DbSet<StudentSync.Domain.Marketing.Campaign> Campaigns => Set<StudentSync.Domain.Marketing.Campaign>();
     public DbSet<StudentSync.Domain.Marketing.MarketingTarget> MarketingTargets => Set<StudentSync.Domain.Marketing.MarketingTarget>();
+    public DbSet<StudentSync.Domain.Website.PublicSite> PublicSites => Set<StudentSync.Domain.Website.PublicSite>();
+    public DbSet<StudentSync.Domain.Branding.BrandProfile> BrandProfiles => Set<StudentSync.Domain.Branding.BrandProfile>();
     public DbSet<FeePayment> FeePayments => Set<FeePayment>();
     public DbSet<TeacherPayRate> TeacherPayRates => Set<TeacherPayRate>();
     public DbSet<TeacherPayment> TeacherPayments => Set<TeacherPayment>();

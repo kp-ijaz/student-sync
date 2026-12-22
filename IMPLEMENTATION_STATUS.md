@@ -2,6 +2,38 @@
 
 Last updated: 2026-11-04. "Verified" means exercised by an automated test that was run and passed, or checked in a real browser. Anything not listed as verified has only been built/compiled.
 
+## Branding (2026-12-22)
+
+Built: BellMates brand (logos, Midnight Mint / Sea Glass colours, Poppins + DM Sans) as the built-in default; Admin ▸
+Branding (`/admin/branding`: name and words, five picture slots, six colours with contrast checks, two fonts, live
+preview); table `BrandProfiles` (migration `AddBranding`); public `GET /api/v1/public/brand` and brand pictures;
+dynamic `/manifest.webmanifest` and `/offline.html`; brand name in emails and SMS.
+Verified: `BrandingTests` (4) passed on local PostgreSQL 16; `tests/e2e/puppeteer/branding.mjs` passed (sign-in at
+375/768/1440, editor, change → saved everywhere, manifest, offline page, visitor/teacher refused, brand restored).
+Not verified: PostgreSQL 18, Playwright visual baselines (sign-in and offline pages changed on purpose), live site.
+Known: a removed logo stays cached by the web app for up to 6 hours; people already signed in pick up the institute's
+brand through the primary-institute lookup until they sign in again.
+
+## Public website (2026-11-27)
+
+Simplified 2026-11-29 (owner request): one class picker replaces the class card and subject tiles; comparison table,
+hours planner and separate promises list removed; student-portal section now optional and off by default.
+
+Extended 2026-11-29 (owner request: trust and SEO): teacher profile pages, privacy page, chapter list on subject pages,
+hours planner, promises, contact block, canonical/Open Graph/JSON-LD, `robots.txt`, `sitemap.xml`, real 404s, admin
+fields for all of it. No review/rating markup (search engines refuse self-published ratings) and no invented
+testimonials. Demo data holds clearly labelled sample quotes only. `/` still goes to sign-in.
+
+Redesigned 2026-11-29 (new layout, class picker, comparison and student-portal sections with admin switches, phone
+contact bar). Re-verified: .NET 382/382 on PostgreSQL 16, format check, `website.mjs` clean; class picker checked with
+sample classes injected into the page (demo data has one class).
+
+Built: `/tuition/{code}` and `/tuition/{code}/{class}/{subject}` (server-rendered), Admin ▸ Website (text, pictures,
+sections, teacher opt-in, live numbers, preview, publish), table `PublicSites` (migration `AddPublicWebsite`).
+Verified: full .NET suite 382/382 against local PostgreSQL **16** (Docker was not responding, so not run on 18);
+`tests/e2e/puppeteer/website.mjs` clean at 375/768/1440 on demo data. Not deployed. Not built: custom domain, showing
+the site at `/`, sitemap, blog/news or study-material pages. Playwright suite not run.
+
 ## Product direction change (2026-11-04) — institute operating workflow
 
 The owner supplied the institute's real operating model (admin-created students only, prepaid learning-hour packages usable across subjects, diagnostic tests / self-reported weak subjects, per-subject teacher allocation, class reports with reference videos, book PDF/PPT → AI-proposed chapters with teacher review, teacher student-360 view). It is recorded in `CLAUDE.md` addendum sections A–O and `Student_Sync_Institute_Workflow_Master_Prompt.md`.

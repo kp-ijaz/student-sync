@@ -1,0 +1,16 @@
+@* The logo as the Branding preview shows it, from the pictures chosen but not yet saved. *@
+<span class="brand-lockup @(Light ? null : "on-dark")" role="img" aria-label="@Brand.Name">
+    @if (Logo is not null) { <img class="brand-logo" src="@Logo" alt="" /> }
+    else
+    {
+        @if (Symbol is not null) { <img class="brand-mark" src="@Symbol" alt="" /> }
+        <span class="brand-wordmark" aria-hidden="true">@Brand.Name</span>
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired] public BrandView Brand { get; set; } = BrandView.Default;
+    [Parameter] public string? Logo { get; set; }
+    [Parameter] public string? Symbol { get; set; }
+    [Parameter] public bool Light { get; set; }
+}

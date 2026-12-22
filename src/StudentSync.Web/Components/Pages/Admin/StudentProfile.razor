@@ -6,7 +6,7 @@
     @if (_p is not null)
     {
         @* Profile header with the student's photo (initials when none), as on the mobile profile. *@
-        <PageTitle>@_p.Student.FullName · Student Sync</PageTitle>
+        <AppTitle Value="@_p.Student.FullName" />
         <nav class="breadcrumbs" aria-label="Breadcrumb" style="margin-bottom:12px"><a href="@(IsAdmin ? "/admin/students" : "/teacher/students")">Students</a> /</nav>
         @if (_p.Student.Status == PersonStatus.Archived)
         {

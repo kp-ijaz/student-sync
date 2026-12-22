@@ -1,0 +1,21 @@
+@inherits BrandAware
+@* The brand on the public website: the wide logo from Admin ▸ Branding when there is one for this background,
+   otherwise the symbol (or a plain mark) beside the institute's name. *@
+@if (Brand.Logo(OnDark) is { } logo)
+{
+    <img class="site-brand-logo" src="@logo" alt="" />
+}
+else
+{
+    @if (Brand.Symbol(OnDark) is { } symbol) { <img class="site-brand-mark" src="@symbol" alt="" /> }
+    else { <span class="site-brand-symbol" aria-hidden="true"><Icon Name="layers" /></span> }
+    <span class="site-brand-type"><strong>@MainName<span class="site-brand-dot">.</span></strong>@if (SubName.Length > 0) { <small>@SubName</small> }</span>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    /// <summary>On the dark footer.</summary>
+    [Parameter] public bool OnDark { get; set; }
+    private string MainName => Name.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? Name;
+    private string SubName => Name.Contains(' ') ? Name[(Name.IndexOf(' ') + 1)..].Trim() : "";
+}

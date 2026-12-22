@@ -5,7 +5,7 @@
 @* Teacher home in the shared home pattern (DESIGN.md "Home pattern", same as the admin front desk): greeting with
    Add classes, shortcut pills, four numbers, the week's classes grouped by day with a Join/Prepare bar for the next one,
    what needs the teacher (attendance, grading, doubts, AI drafts), the classes needing attendance and open doubts. *@
-<PageTitle>Home · Student Sync</PageTitle>
+<AppTitle Value="Home" />
 <HomeGreeting FullName="@Me?.FullName" PhotoUrl="@Me?.PhotoUrl" Tz="@Tz" Caption="@Me?.TenantName">
     <Actions><a class="btn btn-primary btn-pill" href="/sessions/new"><Icon Name="plus" /> Add classes</a></Actions>
 </HomeGreeting>

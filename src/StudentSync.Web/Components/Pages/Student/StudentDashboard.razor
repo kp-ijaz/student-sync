@@ -5,7 +5,7 @@
 @* Student home in the shared home pattern (DESIGN.md "Home pattern", same as the admin and teacher homes): greeting with
    Ask a doubt, shortcut pills, four progress numbers, classes grouped by day with a Join bar for the next one, what needs
    the student, their teachers (each opens their upcoming classes), due assignments and what's new in their classes. *@
-<PageTitle>Home · Student Sync</PageTitle>
+<AppTitle Value="Home" />
 <HomeGreeting FullName="@Me?.FullName" PhotoUrl="@Me?.PhotoUrl" Tz="@Tz" Caption="@($"times in {Tz}")">
     <Actions><a class="btn btn-primary btn-pill" href="/doubts/new"><Icon Name="help" /> Ask a doubt</a></Actions>
 </HomeGreeting>

@@ -93,6 +93,10 @@ builder.Services.AddRateLimiter(o =>
     // The public enquiry form is posted by the web server on the visitor's behalf, so the limit is for the whole form.
     o.AddPolicy("enquiry", _ => RateLimitPartition.GetFixedWindowLimiter("enquiry",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("RateLimits:EnquiryPerMinute", 30), Window = TimeSpan.FromMinutes(1) }));
+    // The public website. Behind the web server every visitor arrives from one address, so this is a ceiling for the
+    // whole site rather than per person; pages are also cached for a short while by the web app.
+    o.AddPolicy("site", http => RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("RateLimits:SitePerMinute", 6000), Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy("ai", http => RateLimitPartition.GetFixedWindowLimiter(http.User.FindFirst("sub")?.Value ?? "anon",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
 });
@@ -134,7 +138,7 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapOpenApi().AllowAnonymous();
-app.UseSwaggerUI(o => { o.SwaggerEndpoint("/openapi/v1.json", "Student Sync API v1"); o.DocumentTitle = "Student Sync API"; });
+app.UseSwaggerUI(o => { o.SwaggerEndpoint("/openapi/v1.json", "BellMates API v1"); o.DocumentTitle = "BellMates API"; });
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") }).AllowAnonymous();
 app.MapHub<NotificationHub>("/hubs/notifications");
@@ -162,6 +166,8 @@ api.MapAi();
 api.MapReporting();
 api.MapAutomations();
 api.MapMarketing();
+api.MapWebsite();
+api.MapBranding();
 
 app.Run();
 

@@ -7,7 +7,7 @@
    what they need; it becomes a lead for the marketing team. No sign-in. A plain form post (works without scripts); the
    hidden "website" field is left empty by people and filled by spam bots, whose posts are dropped by the API. Shown
    only while the admin has the form switched on (Marketing ▸ Team). *@
-<PageTitle>Enquiry · @(_info?.InstituteName ?? "Student Sync")</PageTitle>
+@if (_info is null) { <AppTitle Value="Enquiry" /> } else { <PageTitle>Enquiry · @_info.InstituteName</PageTitle> }
 @if (_info is null)
 {
     <StateView Page="true" Illustration="@Illustrations.NotFound" Title="This enquiry form is not available" Message="Please contact the centre directly." />

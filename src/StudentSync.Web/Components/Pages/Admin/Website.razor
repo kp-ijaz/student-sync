@@ -1,0 +1,211 @@
+@page "/admin/website"
+@attribute [Authorize(Roles = "InstitutionAdmin")]
+@inherits AppPage
+@inject IConfiguration Config
+
+<PageHeader Title="Website" Subtitle="Your public website. Teachers, classes and counts come from your records.">
+    <Actions>
+        @if (_editor?.Published == true) { <a class="btn btn-secondary" href="@Address" target="_blank" rel="noopener"><Icon Name="globe" /> Open website</a> }
+        @if (_editor is not null) { <button class="btn btn-primary" @onclick="() => Save(_published)" disabled="@Busy">Save</button> }
+    </Actions>
+</PageHeader>
+
+<DataView Loading="_editor is null && _error is null" Error="_error" OnRetry="LoadAsync">
+    @if (_editor is not null)
+    {
+        <div class="card site-status">
+            <div class="grow">
+                <span class="badge dot @(_editor.Published ? "green" : "amber")">@(_editor.Published ? "Published" : "Not published")</span>
+                <p>@(_editor.Published ? "Anyone with the address can see it:" : "Only you can see it, under Preview. When published, the address is:") <code>@Nav.ToAbsoluteUri(Address)</code></p>
+                @if (!_editor.EnquiryOpen)
+                {
+                    <p class="warn-panel">The enquiry form is switched off, so the website has no “Book a free demo class” button. <a href="/marketing/team">Switch it on under Marketing ▸ Team</a>.</p>
+                }
+            </div>
+            <button class="btn @(_editor.Published ? "btn-danger-outline" : "btn-primary")" @onclick="() => Save(!_editor.Published)" disabled="@Busy">@(_editor.Published ? "Unpublish" : "Save and publish")</button>
+        </div>
+
+        <div class="tabs" role="tablist">
+            @foreach (var (key, label) in new[] { ("content", "Text and pictures"), ("teachers", "Teachers and numbers"), ("sections", "Sections"), ("preview", "Preview") })
+            { <button role="tab" aria-selected="@Aria.Bool(_tab == key)" @onclick="() => Switch(key)">@label</button> }
+        </div>
+
+        @switch (_tab)
+        {
+            case "content":
+                <div class="card">
+                    <div class="form-grid">
+                        <div class="field full"><label for="w-h">Headline</label><input id="w-h" class="input" maxlength="120" @bind="_headline" /></div>
+                        <div class="field full"><label for="w-i">Short introduction</label><textarea id="w-i" class="textarea" rows="2" maxlength="400" @bind="_intro"></textarea></div>
+                        <div class="field full"><label for="w-a">About the institute</label><textarea id="w-a" class="textarea" rows="5" maxlength="3000" @bind="_about"></textarea><span class="help">Leave empty to hide this section.</span></div>
+                        <div class="field"><label for="w-p">Phone</label><input id="w-p" class="input" type="tel" maxlength="30" @bind="_phone" /></div>
+                        <div class="field"><label for="w-w">WhatsApp number</label><input id="w-w" class="input" type="tel" maxlength="30" @bind="_whatsApp" /><span class="help">With the country code, e.g. +91 98765 43210.</span></div>
+                        <div class="field"><label for="w-e">Email</label><input id="w-e" class="input" type="email" maxlength="256" @bind="_email" /></div>
+                        <div class="field"><label for="w-d">Address</label><input id="w-d" class="input" maxlength="300" @bind="_address" /></div>
+                        <div class="field"><label for="w-y">Year the institute started</label><input id="w-y" class="input" type="number" min="1950" @bind="_year" /></div>
+                        <div class="field"><label for="w-o">Opening hours</label><input id="w-o" class="input" maxlength="200" @bind="_hours" /></div>
+                        <div class="field full"><label for="w-pr">Privacy statement</label><textarea id="w-pr" class="textarea" rows="4" maxlength="6000" @bind="_privacy"></textarea><span class="help">Say what you collect and why. The privacy page appears only when this has text.</span></div>
+                        <div class="field full"><label for="w-st">Title in search results</label><input id="w-st" class="input" maxlength="70" @bind="_searchTitle" /><span class="help">For example: Online maths and science tuition in Kochi. Empty uses the headline.</span></div>
+                        <div class="field full"><label for="w-sd">Description in search results</label><textarea id="w-sd" class="textarea" rows="2" maxlength="170" @bind="_searchDescription"></textarea><span class="help">One or two sentences. Empty uses the introduction.</span></div>
+                    </div>
+                </div>
+                <div class="grid grid-2 site-pictures">
+                    @foreach (var (key, title, url) in new[] { ("hero", "Top picture", _heroUrl), ("about", "About picture", _aboutUrl) })
+                    {
+                        <div class="card">
+                            <h2>@title</h2>
+                            @if (url is not null) { <img src="@ApiClient.PublicUrl(url, Config["Api:PublicBaseUrl"])" alt="Current @title.ToLowerInvariant()" /> }
+                            else { <p class="caption">@(key == "hero" ? "A standard picture is used until you add one." : "No picture.")</p> }
+                            <div class="btn-group">
+                                <InputFile id="@($"w-img-{key}")" class="sr-only" accept=".jpg,.jpeg,.png,image/jpeg,image/png" OnChange="e => Upload(e, key)" disabled="@Busy" />
+                                <label class="btn btn-secondary btn-sm" for="@($"w-img-{key}")"><Icon Name="upload" /> @(url is null ? "Add picture" : "Change picture")<span class="sr-only"> (@title)</span></label>
+                                @if (url is not null) { <button class="btn btn-ghost btn-sm" @onclick="() => Clear(key)">Remove<span class="sr-only"> @title</span></button> }
+                            </div>
+                            <span class="caption">JPEG or PNG, up to 5 MB. Save to keep the change. Use only pictures you have permission to publish.</span>
+                        </div>
+                    }
+                </div>
+                break;
+            case "teachers":
+                <fieldset class="card site-list">
+                    <legend>Teachers on the website</legend>
+                    <p class="caption">Ask each teacher before showing them. Their name, photo, qualifications, experience, languages, subjects and bio are shown; never their phone or email. Edit these on the teacher's profile.</p>
+                    @if (_editor.Teachers.Count == 0) { <InlineEmpty Icon="users" Text="There are no active teachers yet." /> }
+                    @foreach (var t in _editor.Teachers)
+                    {
+                        <div class="site-teacher-row">
+                            <label class="check"><input type="checkbox" checked="@_teacherIds.Contains(t.Id)" @onchange="e => Toggle(t.Id, (bool)e.Value!)" />
+                                <span>@t.Name <span class="caption">@Missing(t)</span></span></label>
+                            <a href="@($"/teachers/{t.Id}")">Edit profile<span class="sr-only"> of @t.Name</span></a>
+                        </div>
+                    }
+                </fieldset>
+                <fieldset class="card site-list">
+                    <legend>Numbers to show</legend>
+                    <p class="caption">Counted from your records each time the page opens. A number that is zero is left out.</p>
+                    <label class="check"><input type="checkbox" @bind="_showTeachers" /> Teachers</label>
+                    <label class="check"><input type="checkbox" @bind="_showSubjects" /> Subjects</label>
+                    <label class="check"><input type="checkbox" @bind="_showStudents" /> Students (a total only, never names)</label>
+                    <label class="check"><input type="checkbox" @bind="_showClasses" /> Classes completed</label>
+                </fieldset>
+                <p class="caption">Classes and subjects on the website come from the subjects set on your teachers' profiles.</p>
+                break;
+            case "sections":
+                <fieldset class="card site-list">
+                    <legend>Ready-made sections</legend>
+                    <p class="caption">Their wording is built in. Switch one off if it does not describe how you teach.</p>
+                    <label class="check"><input type="checkbox" @bind="_showComparison" /> “1:1, one teacher, one student” badge</label>
+                    <label class="check"><input type="checkbox" @bind="_showPortal" /> What students get when they sign in</label>
+                    <label class="check"><input type="checkbox" @bind="_showSyllabus" /> Chapter list on class and subject pages</label>
+                </fieldset>
+                <SiteListEditor Heading="Why learn with us" Items="_highlights" />
+                <SiteListEditor Heading="How to start" Items="_steps" TitleLabel="Step" />
+                <SiteListEditor Heading="Common questions" Items="_faqs" TitleLabel="Question" TextLabel="Answer" />
+                <SiteListEditor Heading="Your results" Items="_results" TitleLabel="Figure" TextLabel="What it means" Help="For example “100%” and “pass rate in Class 10, 2026”. Add only figures you can back up." />
+                <SiteListEditor Heading="What families say" Items="_testimonials" TitleLabel="Name and class" TextLabel="Their words" Help="Only real words, used with the family's permission. Do not put a child's full name." />
+                break;
+            case "preview":
+                <p class="caption">This shows what is saved. Links do not work in the preview.</p>
+                <DataView Loading="_preview is null && _previewError is null" Error="_previewError" OnRetry="LoadPreview">
+                    @if (_preview is not null) { <div class="site-preview"><SiteView Site="_preview" Preview="true" /></div> }
+                </DataView>
+                break;
+        }
+        @if (_tab != "preview") { <div class="form-actions"><button class="btn btn-primary" @onclick="() => Save(_published)" disabled="@Busy">Save</button></div> }
+    }
+</DataView>
+
+@code {
+    private const long MaxBytes = 5_000_000;
+    private SiteEditorDto? _editor;
+    private PublicSiteDto? _preview;
+    private ApiException? _error, _previewError;
+    private string _tab = "content";
+    private bool _published, _showStudents, _showTeachers, _showSubjects, _showClasses, _showComparison, _showPortal, _showSyllabus;
+    private int? _year;
+    private string? _hours, _privacy, _searchTitle, _searchDescription;
+    private string? _headline, _intro, _about, _phone, _whatsApp, _email, _address, _heroUrl, _aboutUrl;
+    private Guid? _heroId, _aboutId;
+    private List<Guid> _teacherIds = [];
+    private List<SiteListEditorItem> _highlights = [], _steps = [], _faqs = [], _results = [], _testimonials = [];
+
+    private string Address => $"/tuition/{_editor?.Code}";
+
+    protected override async Task LoadAsync()
+    {
+        (_editor, _error) = await Fetch(() => Api.GetAsync<SiteEditorDto>("institution/website"));
+        if (_editor is null) return;
+        var c = _editor.Content;
+        (_published, _heroUrl, _aboutUrl, _heroId, _aboutId) = (_editor.Published, _editor.HeroImageUrl, _editor.AboutImageUrl, c.HeroImageId, c.AboutImageId);
+        (_headline, _intro, _about, _phone, _whatsApp, _email, _address) = (c.Headline, c.Intro, c.About, c.Phone, c.WhatsApp, c.Email, c.Address);
+        (_showStudents, _showTeachers, _showSubjects, _showClasses) = (c.ShowStudentCount, c.ShowTeacherCount, c.ShowSubjectCount, c.ShowClassCount);
+        (_showComparison, _showPortal) = (c.ShowComparison, c.ShowPortal);
+        (_showSyllabus, _year, _hours) = (c.ShowSyllabus, c.EstablishedYear, c.OpeningHours);
+        (_privacy, _searchTitle, _searchDescription) = (c.Privacy, c.SearchTitle, c.SearchDescription);
+        _teacherIds = c.TeacherIds.ToList();
+        (_highlights, _steps, _faqs) = (SiteListEditorItem.From(c.Highlights), SiteListEditorItem.From(c.Steps), SiteListEditorItem.From(c.Faqs));
+        (_results, _testimonials) = (SiteListEditorItem.From(c.Results), SiteListEditorItem.From(c.Testimonials));
+    }
+
+    private async Task Switch(string tab)
+    {
+        _tab = tab;
+        if (tab == "preview") await LoadPreview();
+    }
+
+    private async Task LoadPreview()
+    {
+        _preview = null;
+        (_preview, _previewError) = await Fetch(() => Api.GetAsync<PublicSiteDto>("institution/website/preview"));
+    }
+
+    private static string Missing(SiteTeacherOptionDto t) =>
+        (t.HasPhoto, t.SubjectCount) switch { (false, 0) => "· no photo, no subjects yet", (false, _) => "· no photo yet", (_, 0) => "· no subjects yet", _ => "" };
+
+    private void Toggle(Guid id, bool on)
+    {
+        _teacherIds.Remove(id);
+        if (on) _teacherIds.Add(id);
+    }
+
+    private async Task Upload(InputFileChangeEventArgs e, string slot)
+    {
+        var file = e.File;
+        if (file.ContentType is not ("image/jpeg" or "image/png")) { Toasts.Show("Choose a JPEG or PNG picture.", ToastKind.Error); return; }
+        if (file.Size > MaxBytes) { Toasts.Show("This picture is larger than 5 MB.", ToastKind.Error); return; }
+        await Run(async () =>
+        {
+            using var form = new MultipartFormDataContent();
+            var content = new StreamContent(file.OpenReadStream(MaxBytes));
+            content.Headers.ContentType = new(file.ContentType);
+            form.Add(content, "file", file.Name);
+            var image = await Api.PostFormAsync<SiteImageDto>("institution/website/images", form);
+            if (slot == "hero") (_heroId, _heroUrl) = (image.Id, image.Url);
+            else (_aboutId, _aboutUrl) = (image.Id, image.Url);
+        }, "Picture added. Save to put it on the website.");
+    }
+
+    private void Clear(string slot)
+    {
+        if (slot == "hero") (_heroId, _heroUrl) = (null, null);
+        else (_aboutId, _aboutUrl) = (null, null);
+    }
+
+    private async Task Save(bool publish)
+    {
+        var content = new SiteContentDto
+        {
+            Headline = _headline, Intro = _intro, About = _about, Phone = _phone, WhatsApp = _whatsApp, Email = _email, Address = _address,
+            HeroImageId = _heroId, AboutImageId = _aboutId, TeacherIds = _teacherIds,
+            ShowStudentCount = _showStudents, ShowTeacherCount = _showTeachers, ShowSubjectCount = _showSubjects, ShowClassCount = _showClasses,
+            ShowComparison = _showComparison, ShowPortal = _showPortal, ShowSyllabus = _showSyllabus, 
+            EstablishedYear = _year, OpeningHours = _hours, Privacy = _privacy, SearchTitle = _searchTitle, SearchDescription = _searchDescription,
+            Highlights = SiteListEditorItem.To(_highlights), Steps = SiteListEditorItem.To(_steps), Faqs = SiteListEditorItem.To(_faqs),
+            Results = SiteListEditorItem.To(_results), Testimonials = SiteListEditorItem.To(_testimonials),
+        };
+        var message = publish == _published ? "Website saved." : publish ? "Website published." : "Website unpublished.";
+        if (!await Run(() => Api.PutAsync("institution/website", new SaveSiteRequest(publish, content, _editor!.RowVersion)), message)) return;
+        await LoadAsync();
+        if (_tab == "preview") await LoadPreview();
+    }
+}

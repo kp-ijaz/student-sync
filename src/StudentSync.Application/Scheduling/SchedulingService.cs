@@ -761,7 +761,7 @@ public sealed class SchedulingService(
             .Select(s => new { s.Id, s.Title, s.StartUtc, s.EndUtc, s.Status, s.Location, s.MeetingUrl, Teacher = s.Teacher!.Status == PersonStatus.Archived ? DeletedPeople.TeacherName : s.Teacher.User!.FullName })
             .ToListAsync(ct);
         var sb = new StringBuilder();
-        sb.Append("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Student Sync//Calendar//EN\r\nCALSCALE:GREGORIAN\r\n");
+        sb.Append("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//BellMates//Calendar//EN\r\nCALSCALE:GREGORIAN\r\n");
         foreach (var s in sessions)
         {
             sb.Append("BEGIN:VEVENT\r\n");

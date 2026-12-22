@@ -16,7 +16,8 @@ using StudentSync.Domain.Tenancy;
 namespace StudentSync.Application.Jobs;
 
 /// <summary>Delivers a notification through external channels after it has been committed.</summary>
-public sealed class NotificationDeliveryJob(IAppDbContext db, IEmailSender email, IPushSender push, IClock clock, IBackgroundJobs jobs, ILogger<NotificationDeliveryJob> logger)
+public sealed class NotificationDeliveryJob(IAppDbContext db, IEmailSender email, IPushSender push, IClock clock, IBackgroundJobs jobs, ILogger<NotificationDeliveryJob> logger,
+    Branding.BrandingService branding)
 {
     private static readonly HashSet<NotificationType> EmailTypes =
     [
@@ -70,8 +71,9 @@ public sealed class NotificationDeliveryJob(IAppDbContext db, IEmailSender email
         if (delivery.Status is not DeliveryStatus.Pending) return; // idempotent
         if (skipReason is not null) { Complete(delivery, DeliveryStatus.Skipped, null, skipReason); return; }
         delivery.Attempts++;
-        var body = $"{n.Body}\n\n{(n.Link is null ? "" : $"Open Student Sync: {n.Link}\n\n")}You can change email preferences in your Student Sync profile.";
-        var result = await email.SendAsync(new EmailMessage(address, name, $"Student Sync: {n.Title}", body, n.TenantId), ct);
+        var brand = await branding.NameAsync(n.TenantId, ct);
+        var body = $"{n.Body}\n\n{(n.Link is null ? "" : $"Open {brand}: {n.Link}\n\n")}You can change email preferences in your {brand} profile.";
+        var result = await email.SendAsync(new EmailMessage(address, name, $"{brand}: {n.Title}", body, n.TenantId), ct);
         if (result.Accepted) Complete(delivery, DeliveryStatus.Accepted, result.ProviderMessageId, null);
         else if (delivery.Attempts >= 3) Complete(delivery, DeliveryStatus.Failed, null, result.Error);
         else

@@ -408,6 +408,8 @@ public static class Navigation
             NavItem.Group("Reports", "bar-chart",
                 new("Reports", "/admin/reports", "bar-chart"), new("Students by class", "/admin/student-numbers", "users"),
                 new("Progress reports", "/progress-reports", "chart-line")),
+            new("Website", "/admin/website", "globe"),
+            new("Branding", "/admin/branding", "palette"),
             new("Settings", "/admin/settings", "settings"),
         ],
         // The marketing team's own portal (owner decision 2026-11-24): enquiries, follow-ups and campaigns only.

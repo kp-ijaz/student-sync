@@ -71,7 +71,7 @@ public sealed partial class IntegrationSettingsService(IAppDbContext db, ICurren
         if (cfg.Host is null || cfg.FromAddress is null) throw RequestValidationException.For("host", "Save the SMTP server and the from address first.");
         var password = secrets.Unprotect(row.EncryptedSecrets).GetValueOrDefault("password");
         var settings = new SmtpSettings(cfg.Host, cfg.Port, cfg.UseStartTls, cfg.Username, password, cfg.FromAddress, cfg.FromName ?? await InstitutionNameAsync(ct));
-        var result = await clients.SendEmailAsync(settings, new EmailMessage(to, to, "Student Sync test email",
+        var result = await clients.SendEmailAsync(settings, new EmailMessage(to, to, "Test email",
             $"This is a test email from {settings.FromName}. If you can read it, the institute's email settings work.", user.TenantId), ct);
         return await RecordCheckAsync(row, result, $"Test email accepted by {cfg.Host} for {to}. Check the inbox (and spam).", "The email could not be sent", ct);
     }
@@ -121,7 +121,7 @@ public sealed partial class IntegrationSettingsService(IAppDbContext db, ICurren
         var secret = secrets.Unprotect(row.EncryptedSecrets).GetValueOrDefault("secret") ?? throw RequestValidationException.For("secret", "Save the provider key first.");
         var provider = Enum.Parse<SmsProvider>(row.Provider);
         var name = await InstitutionNameAsync(ct);
-        var result = await clients.SendSmsAsync(new SmsSettings(provider, cfg.AccountId, cfg.Sender, cfg.TemplateId, secret), to, $"Test message from {name} (Student Sync). SMS settings work.", ct);
+        var result = await clients.SendSmsAsync(new SmsSettings(provider, cfg.AccountId, cfg.Sender, cfg.TemplateId, secret), to, $"Test message from {name}. SMS settings work.", ct);
         return await RecordCheckAsync(row, result, $"{provider} accepted the test SMS to {to}.", $"{provider} did not accept the SMS", ct);
     }
 

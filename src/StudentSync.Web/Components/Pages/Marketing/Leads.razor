@@ -7,7 +7,7 @@
 @* Marketing ▸ Leads and ▸ Follow-ups (owner request 2026-11-24): every enquiry, with search, filters, sorting, pages and
    a CSV export. "Follow-ups" is the same list opened on what is due (today or overdue), earliest first. One page for
    admins and the marketing team; the API scopes and authorises everything. *@
-<PageTitle>@Title · Student Sync</PageTitle>
+<AppTitle Value="@Title" />
 <PageHeader Title="@Title" Subtitle="@(FollowUpsPage ? "Leads to contact today, and the ones that are overdue. Log the call and set the next day." : "Every enquiry: who asked, where they came from and what happens next.")">
     <Actions>
         <button class="btn btn-secondary" @onclick="ExportCsv" disabled="@Busy"><Icon Name="download" /> Export</button>

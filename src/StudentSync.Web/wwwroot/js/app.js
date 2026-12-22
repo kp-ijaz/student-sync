@@ -1,4 +1,4 @@
-// Student Sync browser helpers (no user data is stored here except notes the user explicitly saves for offline use).
+// Browser helpers (no user data is stored here except notes the user explicitly saves for offline use).
 window.ss = {
   openUrl: (url) => { window.open(url, "_blank", "noopener"); },
   download: (filename, content, type) => {

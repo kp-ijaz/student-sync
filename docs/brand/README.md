@@ -1,4 +1,29 @@
-# Student Sync brand kit
+# BellMates brand kit
+
+Current brand (owner decision 2026-12-22): **BellMates** — one word, capital B and M. Tagline "Together till the last
+bell."; service line "1-to-1 online tutoring". Do not promise marks or results in brand copy.
+
+The brand is edited in **Admin ▸ Branding** (name, words, logos, app icon, colours, fonts) and needs no code change.
+The files in `bellmates/` are the built-in artwork, taken from the owner's brand book; the web app's copies are in
+`src/StudentSync.Web/wwwroot/images/brand/` and are used while the name is "BellMates" and a slot is left empty.
+
+| File (`bellmates/`) | What it is |
+|---|---|
+| `logo-light.png` | Symbol and name side by side, for light backgrounds (Ink and Teal) |
+| `logo-dark.png` | The same for dark backgrounds (Frost, Aqua and Mint) |
+| `symbol-light.png` / `symbol-dark.png` | The "bm" symbol alone, for small spaces |
+| `stacked-dark.png` | Symbol above the name, for dark backgrounds (not used by the app yet) |
+| `../app-icon-1024.png` | App icon: symbol on Midnight; source of the PWA icons and favicons in `wwwroot/icons/` |
+
+Colours — dark theme "Midnight Mint": Midnight `#071F3C`, Frost `#F1FFFA`, Aqua `#21D8C2`, Mint `#ACF7D6`.
+Light theme "Sea Glass": white, Ink `#021E5A`, Teal `#009EA0`. Fonts: Poppins Bold (headlines), DM Sans (text).
+How these become design tokens: `DESIGN.md` §1.
+
+---
+
+# Earlier kit: Student Sync (retired on the web 2026-12-22)
+
+The files below are the previous logo. They are kept because the parked Flutter app still uses its own copies.
 
 All files are extracted from `logo-original.png` (the approved logo, 2026-11). Each one is a
 transparent PNG unless noted. Copies used by the apps live in

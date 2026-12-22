@@ -1,0 +1,578 @@
+@inject IConfiguration Config
+
+@* The institute's public website (owner request 2026-11-27): the public pages and the admin's preview render the same
+   component. Without Grade/Subject it is the home page; with them, the page for one class and subject. Sections with
+   nothing in them are left out. Works without scripts. In-page links carry the full path because of <base href="/">. *@
+@if ((Section is not null && PublicSitePages.Find(Section) is null) || (Grade is not null && _offering is null) || (Teacher is not null && _teacher is null) || (Privacy && C.Privacy is null))
+{
+    <StateView Page="true" Illustration="@Illustrations.NotFound" Title="We could not find that page" Message="See all the classes, subjects and teachers.">
+        <a class="btn btn-primary btn-pill" href="@Home">Go to the home page</a>
+    </StateView>
+}
+else
+{
+    var grades = Site.Offerings.GroupBy(o => (o.Grade, o.GradeSlug)).ToList();
+    <div class="site @(Preview ? "preview" : null)">
+        <a class="site-skip" href="@Link(Page + "#site-main")">Skip to content</a>
+        <div class="site-announcement"><span>Personal attention. Real understanding.</span><a href="@Link(Site.EnquiryOpen ? $"/enquire/{Site.Code}" : Home + "#classes")">@(Site.EnquiryOpen ? "Discover your free demo" : "Explore our classes") <span aria-hidden="true">↗</span></a></div>
+        <header class="site-header">
+            <div class="site-wrap">
+                <a class="site-brand" href="@Link(Home)" aria-label="@(Site.InstituteName + " home")"><SiteBrand Name="@Site.InstituteName" /></a>
+                <nav aria-label="Website">
+                    @foreach (var (label, href) in Menu.Where(m => m.Label is "Classes" or "Teachers" or "Contact")) { <a href="@Link(href)" aria-current="@(href == Page ? "page" : null)">@label</a> }
+                </nav>
+                <a class="site-login" href="@Link("/login")">Student login <Icon Name="arrow-up-right" /></a>
+                @if (CallToAction is { } cta) { <a class="btn btn-primary btn-pill btn-sm site-head-cta" href="@Link(cta.Href)" data-bm-demo="@(Site.EnquiryOpen ? "" : null)">@cta.Short <span aria-hidden="true">↗</span></a> }
+                <details class="site-menu">
+                    <summary><Icon Name="menu" /><span class="sr-only">Menu</span></summary>
+                    <nav aria-label="Website menu">
+                        @foreach (var (label, href) in Menu) { <a href="@Link(href)" aria-current="@(href == Page ? "page" : null)">@label <span aria-hidden="true">↗</span></a> }
+                        @foreach (var extra in PublicSitePages.All.Where(p => p.Slug is "parents" or "trust" or "resources" or "faq")) { <a href="@Link(Home + "/" + extra.Slug)">@extra.Label <span aria-hidden="true">↗</span></a> }
+                        <a href="@Link("/login")">Student login <span aria-hidden="true">↗</span></a>
+                        @if (CallToAction is { } mobileCta) { <a class="site-menu-cta" href="@Link(mobileCta.Href)">@mobileCta.Label <span aria-hidden="true">↗</span></a> }
+                    </nav>
+                </details>
+            </div>
+        </header>
+
+        <main id="site-main" tabindex="-1">
+        @if (PublicSitePages.Find(Section) is { } selectedInfo)
+        {
+            <SiteInformation Site="Site" Info="selectedInfo" Preview="Preview" />
+        }
+        else if (_teacher is not null)
+        {
+            var taught = Site.Offerings.Where(o => o.Teachers.Contains(_teacher.Slug)).ToList();
+            <section class="bm-hero bm-teacher-hero" aria-labelledby="bm-t-h">
+                <div class="site-wrap bm-hero-grid">
+                    <div class="bm-hero-text">
+                        <nav class="site-crumbs" aria-label="Breadcrumb"><a href="@Link(Home)">Home</a><span aria-hidden="true">/</span><a href="@Link(Home + "/teachers")">Teachers</a></nav>
+                        <h1 id="bm-t-h" tabindex="-1">@_teacher.Name</h1>
+                        @if (_teacher.Specialisations is not null) { <p class="bm-hand-role">@_teacher.Specialisations</p> }
+                        @if (_teacher.Bio is not null) { <p class="bm-lead site-pre">@_teacher.Bio</p> }
+                        <ul class="bm-stickers">
+                            @if (_teacher.ExperienceYears is > 0) { <li><Icon Name="clock" /><span><strong>@_teacher.ExperienceYears</strong> year@(_teacher.ExperienceYears == 1 ? "" : "s") teaching</span></li> }
+                            @if (_teacher.Languages is not null) { <li><Icon Name="languages" /><span>Teaches in <strong>@_teacher.Languages</strong></span></li> }
+                            @foreach (var q in _teacher.Qualifications) { <li><Icon Name="graduation" /><span>@q</span></li> }
+                        </ul>
+                        <div class="site-actions">
+                            @if (CallToAction is { } tcta) { <a class="btn btn-accent btn-pill" href="@Link(tcta.Href)" data-bm-demo="@(Site.EnquiryOpen ? "" : null)">Ask for @_teacher.Name.Split(' ')[0] in your free class</a> }
+                            <a class="btn btn-secondary btn-pill" href="@Link(Home + "/teachers")">All teachers</a>
+                        </div>
+                    </div>
+                    <div class="bm-hero-art bm-teacher-art">
+                        <figure class="bm-photo bm-portrait">
+                            @if (Src(_teacher.PhotoUrl) is { } face) { <img src="@face" alt="Photo of @_teacher.Name" /> }
+                            else { <span class="bm-monogram" aria-hidden="true">@People.Initials(_teacher.Name)</span> }
+                            <figcaption>@_teacher.Name.Split(' ')[0]</figcaption>
+                        </figure>
+                        <svg class="bm-belle bm-perch" viewBox="0 0 120 130" aria-hidden="true"><use href="#bm-belle" /></svg>
+                    </div>
+                </div>
+            </section>
+            @if (taught.Count > 0)
+            {
+                <section class="site-section" aria-labelledby="bm-t-classes">
+                    <div class="site-wrap">
+                        <div class="site-heading"><h2 id="bm-t-classes">Classes with @_teacher.Name.Split(' ')[0]</h2></div>
+                        <ul class="bm-rows">
+                            @foreach (var o in taught)
+                            {
+                                <li><a href="@Link(Url(o))"><img src="@ClassCovers.For(o.Subject, null)" alt="" loading="lazy" /><span><strong>@o.Grade @o.Subject</strong>@if (o.Syllabi.Count > 0) { <small>@string.Join(", ", o.Syllabi)</small> }</span><Icon Name="chevron-right" /></a></li>
+                            }
+                        </ul>
+                    </div>
+                </section>
+            }
+        }
+        else if (Privacy)
+        {
+            <section class="site-section">
+                <div class="site-wrap site-text">
+                    <nav class="site-crumbs" aria-label="Breadcrumb"><a href="@Link(Home)">Home</a></nav>
+                    <h1 tabindex="-1">Privacy</h1>
+                    <p class="site-pre">@C.Privacy</p>
+                </div>
+            </section>
+        }
+        else
+        {
+            @if (_offering is null)
+            {
+                <section class="bm-hero" aria-labelledby="bm-h1">
+                    <svg class="bm-dood bm-ds" viewBox="0 0 70 70" aria-hidden="true" focusable="false"><path class="bm-d1" d="M35 6l7 18 19 2-15 13 5 19-16-10-16 10 5-19L9 26l19-2z" fill="#ffd84a" stroke="#12204a" stroke-width="3" stroke-linejoin="round" /></svg>
+                    <svg class="bm-dood bm-dq" viewBox="0 0 160 40" aria-hidden="true" focusable="false"><path d="M4 22c18-26 38 26 56 0s38 26 56 0 28 12 40 0" fill="none" stroke="#dc4a4f" stroke-width="4" stroke-linecap="round" /></svg>
+                    <svg class="bm-dood bm-da" viewBox="0 0 110 80" aria-hidden="true" focusable="false"><text x="8" y="62" font-family="Caveat,cursive" font-size="72" font-weight="600" fill="#dc4a4f" transform="rotate(-8 50 50)">A+</text><ellipse cx="54" cy="44" rx="46" ry="30" fill="none" stroke="#dc4a4f" stroke-width="3" transform="rotate(-8 54 44)" /></svg>
+                    <div class="site-wrap bm-hero-grid">
+                        <div class="bm-hero-text">
+                            <h1 id="bm-h1" tabindex="-1">@foreach (var (word, wi) in HeroHead.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select((w, i) => (w, i))) { <span class="bm-w" style="--w:@wi">@(word + " ")</span> }</h1>
+                            <p class="bm-lead">@(C.Intro ?? "Personal online lessons, notes, tests and progress in one place.")</p>
+                            <div class="site-actions">
+                                @if (CallToAction is { } hero) { <a class="btn btn-accent btn-pill" href="@Link(hero.Href)" data-bm-demo="@(Site.EnquiryOpen ? "" : null)">@hero.Label</a> }
+                                @if (Site.Offerings.Count > 0) { <a class="btn btn-secondary btn-pill" href="@Link(Home + "#classes")">See the classes</a> }
+                                else if (WhatsAppHref is not null) { <a class="btn btn-secondary btn-pill" href="@Link(WhatsAppHref)" rel="noopener"><Icon Name="message" /> WhatsApp us</a> }
+                            </div>
+                            @if (Site.EnquiryOpen)
+                            {
+                                <p class="bm-margin-note" aria-hidden="true"><svg viewBox="0 0 60 40" width="46" height="32"><path d="M54 36C40 34 22 26 10 8M10 8l-1 12M10 8l12 3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>The first class is free</p>
+                            }
+                            @if (Site.Stats.Count > 0)
+                            {
+                                <ul class="site-stats bm-stats" aria-label="At a glance">@foreach (var s in Site.Stats) { <li><strong data-count="@(int.TryParse(s.Value, out var n) ? n : null)">@s.Value</strong><span>@s.Label</span></li> }</ul>
+                            }
+                        </div>
+                        <div class="bm-hero-art">
+                            <figure class="bm-photo"><img src="@(Src(Site.HeroImageUrl) ?? "images/welcome/live.jpg")" alt="Personal online teaching" /></figure>
+                            <svg class="bm-fl bm-fl1" viewBox="0 0 96 96" aria-hidden="true"><use href="#bm-i-pencil" /></svg>
+                            <svg class="bm-fl bm-fl2" viewBox="0 0 96 96" aria-hidden="true"><use href="#bm-i-book" /></svg>
+                            <svg class="bm-fl bm-fl3" viewBox="0 0 96 96" aria-hidden="true"><use href="#bm-i-chart" /></svg>
+                            <svg class="bm-fl bm-fl4" viewBox="0 0 96 96" aria-hidden="true"><use href="#bm-i-chat" /></svg>
+                            <svg class="bm-badge" viewBox="0 0 120 120" aria-hidden="true"><defs><path id="bm-circ" d="M60 60m-44 0a44 44 0 1 1 88 0a44 44 0 1 1-88 0" /></defs><circle cx="60" cy="60" r="58" fill="#ffd84a" stroke="#12204a" stroke-width="3" /><text font-family="Inter,sans-serif" font-weight="800" font-size="11.5" letter-spacing="2.2" fill="#12204a"><textPath href="#bm-circ" textLength="268" lengthAdjust="spacing">ONE TO ONE ✦ ONLINE TUITION ✦ </textPath></text><path d="M60 38l6 15 16 1-12 10 4 16-14-9-14 9 4-16-12-10 16-1z" fill="#dc4a4f" stroke="#12204a" stroke-width="3" stroke-linejoin="round" transform="translate(0 4) scale(.9) translate(6 4)" /></svg>
+                            @if (Site.Offerings.Count > 0)
+                            {
+                                <div class="bm-slip">
+                                    <div class="bm-slip-head">
+                                        <svg class="bm-belle" viewBox="0 0 120 130" role="img" aria-label="Belle the bell"><use href="#bm-belle" /></svg>
+                                        <div><strong>Your timetable</strong><span>Pick a period. We find the teacher.</span></div>
+                                    </div>
+                                    <ul>
+                                        @foreach (var o in Site.Offerings.Take(4))
+                                        {
+                                            <li><a href="@Link(Url(o))"><span>@o.Grade @o.Subject</span><small>@(TeacherNames(o) is { Length: > 0 } who ? who : "One-to-one")</small></a></li>
+                                        }
+                                    </ul>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </section>
+                @if (Site.Offerings.Count > 0)
+                {
+                    var ticker = Site.Offerings.Select(o => $"{o.Grade} {o.Subject}").Concat(Site.Offerings.SelectMany(o => o.Syllabi).Distinct()).ToList();
+                    <div class="bm-ticker" role="group" aria-label="Classes we teach">
+                        <ul>@foreach (var t in ticker) { <li>@t</li> }</ul>
+                        <ul aria-hidden="true">@foreach (var t in ticker) { <li>@t</li> }</ul>
+                    </div>
+                }
+                @if (Statement is not null)
+                {
+                    <section class="bm-band" aria-label="About us"><div class="site-wrap"><p>@foreach (var (word, si) in Statement.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select((w, i) => (w, i))) { <span class="bm-sw" style="--i:@si">@(word + " ")</span> }</p></div></section>
+                }
+            }
+            else
+            {
+                <section class="bm-hero bm-class-hero" aria-labelledby="bm-c-h">
+                    <div class="site-wrap bm-hero-grid">
+                        <div class="bm-hero-text">
+                            <nav class="site-crumbs" aria-label="Breadcrumb"><a href="@Link(Home)">Home</a><span aria-hidden="true">/</span><a href="@Link(Home + "/classes")">Classes</a><span aria-hidden="true">/</span><span>@_offering!.Grade</span></nav>
+                            <h1 id="bm-c-h" tabindex="-1">@_offering.Grade<br />@_offering.Subject</h1>
+                            <p class="bm-lead">One-to-one online tuition in @_offering.Subject for @_offering.Grade@(_offering.Syllabi.Count > 0 ? $" ({string.Join(", ", _offering.Syllabi)})" : "").</p>
+                            <ul class="bm-stickers">
+                                <li><Icon Name="user-check" /><span><strong>One teacher</strong>, one student</span></li>
+                                @foreach (var syl in _offering.Syllabi) { <li><Icon Name="notebook" /><span>@syl syllabus</span></li> }
+                                @if (Site.EnquiryOpen) { <li><Icon Name="sparkle" /><span><strong>Free</strong> demo class</span></li> }
+                            </ul>
+                            <div class="site-actions">
+                                @if (CallToAction is { } main) { <a class="btn btn-accent btn-pill" href="@Link(main.Href)" data-bm-demo="@(Site.EnquiryOpen ? "" : null)">@main.Label</a> }
+                                @if (WhatsAppHref is not null) { <a class="btn btn-secondary btn-pill" href="@Link(WhatsAppHref)" rel="noopener"><Icon Name="message" /> WhatsApp us</a> }
+                            </div>
+                        </div>
+                        <div class="bm-hero-art bm-class-art">
+                            <figure class="bm-art-card"><svg viewBox="0 0 360 300" role="img" aria-label="Drawing for @_offering.Subject"><use href="#@ArtKey(_offering.Subject)" /></svg></figure>
+                            @if (_teachers.Count > 0)
+                            {
+                                <div class="bm-slip">
+                                    <div class="bm-slip-head"><svg class="bm-belle" viewBox="0 0 120 130" aria-hidden="true"><use href="#bm-belle" /></svg><div><strong>Who teaches @_offering.Subject</strong><span>Your teacher is matched to you.</span></div></div>
+                                    <ul>@foreach (var t in _teachers) { <li><a href="@Link(TeacherUrl(t))"><span>@t.Name</span><small>@(t.Specialisations ?? "One-to-one lessons")</small></a></li> }</ul>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </section>
+            }
+
+            @if (_offering is null && Trust.Count > 0)
+            {
+                <section class="site-trust" aria-label="Learning at a glance">
+                    <ul class="site-wrap">@foreach (var item in Trust) { <li><Icon Name="check-circle" /> @item</li> }</ul>
+                </section>
+            }
+
+            @if (_offering is null && grades.Count > 0)
+            {
+                <section class="site-section" id="classes" aria-labelledby="classes-h">
+                    <div class="site-wrap">
+                        <div class="site-heading site-heading-split"><div><p class="site-eyebrow">FIND YOUR NEXT CHAPTER</p><h2 id="classes-h">A subject for every<br /><em>curious mind.</em></h2></div><p>@(grades.Count > 1 ? "Pick your class. Find your subject. Let’s turn the tricky parts into your next breakthrough." : $"Explore personalised lessons for {grades[0].Key.Grade}.")</p></div>
+                        <div class="site-catalogue-tools" hidden><label class="site-search"><Icon Name="search" /><span class="sr-only">Search subjects in the selected class</span><input type="search" placeholder="Find a subject…" aria-controls="site-catalogue" autocomplete="off" /></label><span class="site-filter-status" role="status" aria-live="polite"></span></div>
+                        <div class="site-finder-set" id="site-catalogue" role="group" aria-label="Choose your class">
+                            @foreach (var (g, i) in grades.Select((g, i) => (g, i)))
+                            {
+                                if (grades.Count > 1)
+                                {
+                                    <input class="sr-only" type="radio" name="site-grade" id="grade-@g.Key.GradeSlug" checked="@(i == 0)" />
+                                    <label for="grade-@g.Key.GradeSlug">@g.Key.Grade</label>
+                                }
+                                <ul class="site-class-list">
+                                    @foreach (var o in g)
+                                    {
+                                        <li data-subject="@o.Subject">
+                                            <a href="@Link(Url(o))">
+                                                <img src="@ClassCovers.For(o.Subject, null)" alt="" loading="lazy" />
+                                                <span class="site-course-info"><small class="site-course-kicker">@o.Grade · ONLINE TUITION</small><strong>@o.Subject<span class="sr-only"> for @o.Grade</span></strong>@if (TeacherNames(o) is { Length: > 0 } who) { <small>with @who</small> }</span>
+                                                <span class="site-course-link">Explore this class <Icon Name="chevron-right" /></span>
+                                            </a>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        </div>
+                        <div class="site-search-empty" hidden><Icon Name="search" /><h3>No matching subjects in this class</h3><p>Try another subject name or choose a different class.</p><button type="button" class="site-clear-search">Clear search</button></div>
+                    </div>
+                </section>
+            }
+
+            @if (_offering is { Chapters.Count: > 0 })
+            {
+                <section class="site-section" aria-labelledby="cover-h">
+                    <div class="site-wrap">
+                        <div class="site-heading"><h2 id="cover-h">What we cover</h2><p>Lessons follow the student's syllabus and spend the most time where help is needed.</p></div>
+                        <ul class="site-chapters">@foreach (var c in _offering.Chapters) { <li>@c</li> }</ul>
+                    </div>
+                </section>
+            }
+
+            @if (_teachers.Count > 0)
+            {
+                <section class="site-section tinted" id="teachers" aria-labelledby="teachers-h">
+                    <div class="site-wrap">
+                        <div class="site-heading"><p class="site-eyebrow">PEOPLE WHO MAKE A DIFFERENCE</p><h2 id="teachers-h">@(_offering is null ? "Meet your teachers" : $"Who teaches {_offering.Subject}")</h2><p>Get to know the people who make learning feel possible.</p></div>
+                        <ul class="site-teachers">
+                            @foreach (var t in _teachers)
+                            {
+                                <li>
+                                    @if (Src(t.PhotoUrl) is { } photo) { <img class="site-photo" src="@photo" alt="Photo of @t.Name" loading="lazy" /> }
+                                    else { <span class="site-photo monogram" aria-hidden="true">@People.Initials(t.Name)</span> }
+                                    <div>
+                                        <h3><a href="@Link(TeacherUrl(t))">@t.Name</a></h3>
+                                        @if (t.Specialisations is not null) { <p class="site-role">@t.Specialisations</p> }
+                                        @if (t.ExperienceYears is > 0) { <p class="site-teacher-experience"><Icon Name="graduation" /> @t.ExperienceYears year@(t.ExperienceYears == 1 ? "" : "s") of teaching</p> }
+                                        <a class="site-teacher-link" href="@Link(TeacherUrl(t))">Meet @t.Name.Split(' ')[0] <span aria-hidden="true">↗</span></a>
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                </section>
+            }
+
+            @if (_offering is not null)
+            {
+                var sameGrade = Site.Offerings.Where(o => o.GradeSlug == _offering.GradeSlug && o.SubjectSlug != _offering.SubjectSlug).ToList();
+                var sameSubject = Site.Offerings.Where(o => o.SubjectSlug == _offering.SubjectSlug && o.GradeSlug != _offering.GradeSlug).ToList();
+                @if (sameGrade.Count + sameSubject.Count > 0)
+                {
+                    <section class="site-section" aria-labelledby="more-h">
+                        <div class="site-wrap">
+                            <div class="site-heading"><h2 id="more-h">More classes</h2></div>
+                            <ul class="site-chips center">
+                                @foreach (var o in sameGrade.Concat(sameSubject)) { <li><a href="@Link(Url(o))">@o.Grade @o.Subject</a></li> }
+                            </ul>
+                        </div>
+                    </section>
+                }
+            }
+
+            @if (_offering is null && C.Highlights.Count > 0)
+            {
+                <section class="bm-desk" id="approach" aria-labelledby="why-h">
+                    <div class="site-wrap bm-desk-grid">
+                        <div class="bm-desk-intro">
+                            <h2 id="why-h">Lessons made for one student</h2>
+                            <p>No crowded batches. Every class, note and test is planned around how your child learns.</p>
+                        </div>
+                        <ul class="bm-bento">
+                            @foreach (var (h, i) in C.Highlights.Select((h, i) => (h, i)))
+                            {
+                                <li class="bm-tile bm-t@(i % 4)"><svg viewBox="0 0 96 96" aria-hidden="true"><use href="#@(new[] { "bm-i-pencil", "bm-i-clock", "bm-i-book", "bm-i-chart", "bm-i-chat", "bm-i-cal" }[i % 6])" /></svg><h3>@h.Title</h3><p>@h.Text</p></li>
+                            }
+                        </ul>
+                    </div>
+                </section>
+            }
+
+            @if (_offering is null && C.Steps.Count > 0)
+            {
+                <section class="site-section tinted" id="start" aria-labelledby="how-h">
+                    <div class="site-wrap">
+                        <div class="site-heading"><p class="site-eyebrow">LET’S MAKE IT SIMPLE</p><h2 id="how-h">Your next chapter starts here.</h2><p>A clear path from your first conversation to your first class.</p></div>
+                        <ol class="site-steps">@foreach (var s in C.Steps) { <li><h3>@s.Title</h3><p>@s.Text</p></li> }</ol>
+                    </div>
+                </section>
+            }
+
+            @if (_offering is null && C.ShowPortal)
+            {
+                <section class="site-section site-learning" aria-labelledby="portal-h">
+                    <div class="site-wrap">
+                        <div class="site-learning-photo"><img src="images/welcome/anywhere.jpg" alt="A student learning from home on a laptop" loading="lazy" /><span>Wherever you are.<br /><strong>Keep moving forward.</strong></span></div><div class="site-learning-content"><div class="site-heading"><p class="site-eyebrow">BEYOND THE CLASSROOM</p><h2 id="portal-h">A little more organised.<br />A lot more confident.</h2><p>Every student gets a sign-in from us. It works on a phone, tablet or computer.</p></div>
+                        <ul class="site-points">@foreach (var (icon, title, text) in PortalFeatures) { <li><Icon Name="@icon" /><h3>@title</h3><p>@text</p></li> }</ul></div>
+                    </div>
+                </section>
+            }
+
+            @if (_offering is null && C.Results.Count > 0)
+            {
+                <section class="site-section" aria-labelledby="results-h">
+                    <div class="site-wrap">
+                        <div class="site-heading"><p class="site-eyebrow">PROGRESS THAT MATTERS</p><h2 id="results-h">Our results</h2></div>
+                        <ul class="site-results">@foreach (var r in C.Results) { <li><strong>@r.Title</strong><span>@r.Text</span></li> }</ul>
+                    </div>
+                </section>
+            }
+
+            @if (C.Testimonials.Count > 0)
+            {
+                <section class="site-section" aria-labelledby="said-h">
+                    <div class="site-wrap">
+                        <div class="site-heading"><p class="site-eyebrow">IN THEIR OWN WORDS</p><h2 id="said-h">A part of their learning story.</h2></div>
+                        <ul class="site-quotes">@foreach (var q in C.Testimonials) { <li><figure><span class="site-quote-mark" aria-hidden="true">“</span><blockquote><p>@q.Text</p></blockquote><figcaption><span class="avatar" aria-hidden="true">@People.Initials(q.Title)</span> @q.Title</figcaption></figure></li> }</ul>
+                    </div>
+                </section>
+            }
+
+            @if (_offering is null && C.About is not null)
+            {
+                <section class="site-section tinted" id="about" aria-labelledby="about-h">
+                    <div class="site-wrap site-about">
+                        <img src="@(Src(Site.AboutImageUrl) ?? "images/welcome/grow.jpg")" alt="A space for learning and discovery" loading="lazy" />
+                        <div><p class="site-eyebrow">ROOTED IN LEARNING</p><h2 id="about-h">About @Site.InstituteName</h2><p class="site-pre">@C.About</p></div>
+                    </div>
+                </section>
+            }
+
+            @if (C.Faqs.Count > 0)
+            {
+                <section class="site-section" id="faq" aria-labelledby="faq-h">
+                    <div class="site-wrap site-faq-layout">
+                        <div class="site-heading"><p class="site-eyebrow">A LITTLE CLARITY</p><h2 id="faq-h">Good questions.<br />Clear answers.</h2><p>Everything you need to take the next step.</p><a class="site-text-link" href="@Link(Home + "#contact")">Still curious? Talk to us <span aria-hidden="true">↗</span></a></div>
+                        <div class="site-faq-list">@foreach (var (f, i) in C.Faqs.Select((f, i) => (f, i))) { <details name="site-faq" open="@(i == 0)"><summary>@f.Title</summary><p class="site-pre">@f.Text</p></details> }</div>
+                    </div>
+                </section>
+            }
+        }
+
+        @if (!Privacy && (CallToAction is not null || HasContact))
+        {
+            <section class="site-contact" id="contact" aria-labelledby="contact-h">
+                <div class="site-wrap">
+                    <div class="site-panel">
+                        <p class="site-eyebrow">YOUR NEXT CHAPTER</p><h2 id="contact-h">Let’s bring out<br />your best.</h2>
+                        <p>Tell us the class and subjects, and we will help you choose.</p>
+                        <div class="site-actions">
+                            @if (CallToAction is { } last) { <a class="btn btn-accent btn-pill" href="@Link(last.Href)">@last.Label</a> }
+                            @if (WhatsAppHref is not null) { <a class="btn btn-secondary btn-pill" href="@Link(WhatsAppHref)" rel="noopener"><Icon Name="message" /> WhatsApp us</a> }
+                        </div>
+                        @if (HasContact)
+                        {
+                            <ul>
+                                @if (C.Phone is not null) { <li><Icon Name="phone" /><a href="@Link(PhoneHref)">@C.Phone</a></li> }
+                                @if (C.Email is not null) { <li><Icon Name="mail" /><a href="@Link("mailto:" + C.Email)">@C.Email</a></li> }
+                                @if (C.OpeningHours is not null) { <li><Icon Name="clock" /><span class="site-pre">@C.OpeningHours</span></li> }
+                                @if (C.Address is not null) { <li><Icon Name="map-pin" /><a href="@Link("https://www.google.com/maps/search/?api=1&query=" + Uri.EscapeDataString(C.Address))" rel="noopener">@C.Address</a></li> }
+                            </ul>
+                        }
+                    </div>
+                </div>
+            </section>
+        }
+        @if (Section is null && _offering is null && _teacher is null && !Privacy)
+        {
+            <section class="site-section site-discover"><div class="site-wrap">
+                <div class="site-heading"><p class="site-eyebrow">GET TO KNOW US</p><h2>A confident start.<br /><em>An informed choice.</em></h2><p>Explore how lessons work, what to ask before joining and how to support learning at home.</p></div>
+                <div class="site-info-grid">@foreach (var info in PublicSitePages.All.Where(p => p.Slug is "classes" or "teachers" or "study-planner"))
+                { <a class="site-info-card" href="@Link(Home + "/" + info.Slug)"><img class="site-discover-image" src="@(info.Slug == "classes" ? "/images/covers/study.jpg" : info.Slug == "teachers" ? "/images/welcome/live.jpg" : "/images/welcome/anywhere.jpg")" alt="" width="480" height="300" loading="lazy" /><span class="site-eyebrow">@info.Eyebrow</span><h3>@info.Label</h3><p>@info.Description</p><span class="site-info-arrow">Explore <span aria-hidden="true">↗</span></span></a> }</div>
+            </div></section>
+        }
+        </main>
+
+        @if (true)
+        {
+            <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+            <symbol id="bm-i-pencil" viewBox="0 0 96 96"><g stroke="#12204a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M16 80l6-20L66 16l14 14-44 44z" fill="#ffd84a" /><path d="M16 80l20-6-14-14z" fill="#f4d9b0" /><path d="M58 24l14 14" fill="none" /><path d="M16 80l4-12" fill="none" /></g></symbol>
+            <symbol id="bm-i-clock" viewBox="0 0 96 96"><g stroke="#12204a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><circle cx="48" cy="50" r="32" fill="#fff" /><path d="M48 30v20l14 8" fill="none" /><path d="M24 20l-8 8M72 20l8 8" fill="none" stroke="#dc4a4f" /></g></symbol>
+            <symbol id="bm-i-book" viewBox="0 0 96 96"><g stroke="#12204a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M48 24c-10-8-24-8-34-4v52c10-4 24-4 34 4 10-8 24-8 34-4V20c-10-4-24-4-34 4z" fill="#fff" /><path d="M48 24v52" fill="none" /><path d="M24 36h14M24 48h14M58 36h14M58 48h14" fill="none" stroke="#2457c5" /></g><path d="M60 62l6 6 12-14" fill="none" stroke="#17935a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+            <symbol id="bm-i-chart" viewBox="0 0 96 96"><g stroke="#12204a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M14 82h70" fill="none" /><rect x="20" y="56" width="14" height="26" fill="#fff" /><rect x="41" y="40" width="14" height="42" fill="#ffd84a" /><rect x="62" y="20" width="14" height="62" fill="#17935a" /><path d="M20 38l22-14 14 8 22-18M70 14h8v8" fill="none" stroke="#dc4a4f" /></g></symbol>
+            <symbol id="bm-i-chat" viewBox="0 0 96 96"><g stroke="#12204a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M16 22h56a6 6 0 016 6v30a6 6 0 01-6 6H44L28 80V64h-12a6 6 0 01-6-6V28a6 6 0 016-6z" fill="#fff" /><path d="M24 38h40M24 50h26" fill="none" stroke="#2457c5" /></g><circle cx="74" cy="26" r="9" fill="#dc4a4f" stroke="#12204a" stroke-width="3" /></symbol>
+            <symbol id="bm-i-cal" viewBox="0 0 96 96"><g stroke="#12204a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><rect x="14" y="22" width="68" height="58" rx="6" fill="#fff" /><path d="M14 40h68" fill="none" /><path d="M30 14v14M66 14v14" fill="none" /><rect x="24" y="50" width="12" height="10" fill="#ffd84a" /><rect x="42" y="50" width="12" height="10" fill="#fff" /><rect x="60" y="50" width="12" height="10" fill="#fff" /><rect x="24" y="66" width="12" height="8" fill="#fff" /><rect x="42" y="66" width="12" height="8" fill="#17935a" /></g></symbol>
+            <symbol id="bm-art-maths" viewBox="0 0 360 300"><g stroke="#12204a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M36 262V102l160 160z" fill="#ffd84a" /><path d="M68 236v-74l74 74z" fill="#fbfcff" /><path d="M206 262a74 74 0 0 1 148 0z" fill="#dcebff" /><path d="M280 262v-74M228 210l12 14M332 210l-12 14" fill="none" /><circle cx="280" cy="262" r="5" fill="#12204a" /><path d="M96 70h40M116 50v40" stroke="#17935a" /></g><text x="150" y="86" font-family="Caveat,cursive" font-size="46" font-weight="600" fill="#dc4a4f" transform="rotate(-6 150 86)">x² + y² = r²</text></symbol>
+            <symbol id="bm-art-physics" viewBox="0 0 360 300"><g stroke="#12204a" stroke-width="4" fill="none" stroke-linecap="round"><ellipse cx="120" cy="150" rx="92" ry="34" /><ellipse cx="120" cy="150" rx="92" ry="34" transform="rotate(60 120 150)" /><ellipse cx="120" cy="150" rx="92" ry="34" transform="rotate(-60 120 150)" /><circle cx="120" cy="150" r="14" fill="#ffd84a" /><path d="M262 214c-30-20-44-44-44-72a60 60 0 1 1 120 0c0 28-14 52-44 72z" fill="#fff" stroke-linejoin="round" /><path d="M280 214v28h-36v-28" fill="#dcebff" stroke-linejoin="round" /><path d="M254 142l10 20 10-20 10 20" stroke="#dc4a4f" /></g><path d="M300 36v26M334 52l-16 18M266 52l16 18" stroke="#ffd84a" stroke-width="6" stroke-linecap="round" /></symbol>
+            <symbol id="bm-art-chemistry" viewBox="0 0 360 300"><g stroke="#12204a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M104 40h52v70l56 104a18 18 0 0 1-16 26H64a18 18 0 0 1-16-26l56-104z" fill="#fff" /><path d="M72 188l-20 34a18 18 0 0 0 16 20h120a18 18 0 0 0 16-20l-20-34z" fill="#58d68d" /><path d="M96 40h68" fill="none" /><rect x="236" y="76" width="40" height="150" rx="20" fill="#fff" /><path d="M236 170h40v36a20 20 0 0 1-40 0z" fill="#ff8a7a" /><rect x="296" y="110" width="40" height="116" rx="20" fill="#fff" /><path d="M296 180h40v26a20 20 0 0 1-40 0z" fill="#ffd84a" /></g><g fill="#fff" stroke="#12204a" stroke-width="3"><circle cx="118" cy="150" r="8" /><circle cx="142" cy="124" r="5" /><circle cx="130" cy="92" r="6" /></g></symbol>
+            <symbol id="bm-art-science" viewBox="0 0 360 300"><g stroke="#12204a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M60 250c-10-80 20-150 110-170 20 70-10 150-110 170z" fill="#58d68d" /><path d="M60 250c40-60 70-100 110-170" fill="none" /><circle cx="262" cy="120" r="54" fill="#ffd84a" /><ellipse cx="262" cy="120" rx="92" ry="22" transform="rotate(-18 262 120)" fill="none" /><path d="M300 250c-24-30-24-56 0-86 24 30 24 56 0 86z" fill="#9fd0ff" /></g><g fill="#12204a"><circle cx="248" cy="108" r="6" /><circle cx="280" cy="132" r="4" /></g></symbol>
+            <symbol id="bm-art-english" viewBox="0 0 360 300"><g stroke="#12204a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M180 90c-34-24-84-24-130-8v150c46-16 96-16 130 8 34-24 84-24 130-8V82c-46-16-96-16-130 8z" fill="#fff" /><path d="M180 90v150" fill="none" /><path d="M76 120h70M76 148h70M76 176h50M214 120h70M214 148h70" stroke="#2457c5" fill="none" /><path d="M262 40l44 44-62 62-52 8 8-52z" fill="#ffd84a" /></g><text x="64" y="68" font-family="Caveat,cursive" font-size="58" font-weight="600" fill="#dc4a4f">Aa</text></symbol>
+            <symbol id="bm-art-languages" viewBox="0 0 360 300"><g stroke="#12204a" stroke-width="4" stroke-linejoin="round"><path d="M36 50h130a12 12 0 0 1 12 12v70a12 12 0 0 1-12 12H90l-34 28v-28H36a12 12 0 0 1-12-12V62a12 12 0 0 1 12-12z" fill="#ffd84a" /><path d="M190 120h134a12 12 0 0 1 12 12v70a12 12 0 0 1-12 12h-20v28l-34-28h-80a12 12 0 0 1-12-12v-70a12 12 0 0 1 12-12z" fill="#dcebff" /></g><g font-family="Inter,sans-serif" font-weight="800" fill="#12204a" text-anchor="middle"><text x="94" y="116" font-size="56">A</text><text x="262" y="196" font-size="52">अ</text></g><text x="300" y="70" font-family="Inter,sans-serif" font-weight="800" font-size="46" fill="#dc4a4f">ع</text></symbol>
+            <symbol id="bm-art-social" viewBox="0 0 360 300"><g stroke="#12204a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><circle cx="124" cy="150" r="86" fill="#9fd0ff" /><path d="M124 64c-30 28-30 144 0 172M124 64c30 28 30 144 0 172M38 150h172M52 108h144M52 192h144" fill="none" /><path d="M92 104c18-8 26 6 40 2s14 18 0 24-26-2-30 14-26 0-24-20z" fill="#58d68d" /><path d="M286 40c-28 0-44 20-44 44 0 34 44 80 44 80s44-46 44-80c0-24-16-44-44-44z" fill="#dc4a4f" /><circle cx="286" cy="84" r="16" fill="#fff" /><rect x="234" y="204" width="98" height="64" rx="6" fill="#fff4c9" /><path d="M250 224h66M250 242h44" fill="none" stroke="#2457c5" /></g></symbol>
+            <symbol id="bm-art-commerce" viewBox="0 0 360 300"><g stroke="#12204a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="108" cy="232" rx="64" ry="20" fill="#ffd84a" /><path d="M44 232v-30c0 11 28 20 64 20s64-9 64-20v30" fill="#f2b01e" /><ellipse cx="108" cy="202" rx="64" ry="20" fill="#ffd84a" /><path d="M44 202v-30c0 11 28 20 64 20s64-9 64-20v30" fill="#f2b01e" /><ellipse cx="108" cy="172" rx="64" ry="20" fill="#ffd84a" /><rect x="214" y="150" width="30" height="110" fill="#fff" /><rect x="256" y="100" width="30" height="160" fill="#58d68d" /><rect x="298" y="50" width="30" height="210" fill="#2457c5" /><path d="M200 262h140" fill="none" /></g><text x="86" y="182" font-family="Inter,sans-serif" font-weight="800" font-size="34" fill="#12204a">₹</text></symbol>
+            <symbol id="bm-art-default" viewBox="0 0 360 300"><use href="#bm-i-book" x="20" y="40" width="190" height="190" /><use href="#bm-i-pencil" x="190" y="20" width="150" height="150" /><use href="#bm-i-chart" x="210" y="160" width="130" height="130" /><path d="M60 270l8 16 18 2-13 12 3 18-16-9-16 9 3-18-13-12 18-2z" fill="#ffd84a" stroke="#12204a" stroke-width="3" transform="translate(0 -40)" /></symbol>
+            <symbol id="bm-belle" viewBox="0 0 120 130">
+                <ellipse cx="60" cy="122" rx="30" ry="5" fill="#12204a" opacity=".12" />
+                <path d="M60 12c-22 0-36 18-36 42v26l-10 16h92l-10-16V54c0-24-14-42-36-42Z" fill="#f2b01e" />
+                <path d="M60 12c-22 0-36 18-36 42v26l-10 16h20c-6-8-8-20-8-34 0-26 12-44 34-50Z" fill="#ffd56a" />
+                <circle cx="60" cy="8" r="7" fill="#dc4a4f" />
+                <path d="M46 108c2 10 8 14 14 14s12-4 14-14Z" fill="#dc4a4f" />
+                <g class="bm-eyes"><ellipse cx="47" cy="62" rx="6" ry="8" fill="#12204a" /><ellipse cx="73" cy="62" rx="6" ry="8" fill="#12204a" /><circle cx="49" cy="59" r="2" fill="#fff" /><circle cx="75" cy="59" r="2" fill="#fff" /></g>
+                <path d="M49 79q11 11 22 0" stroke="#12204a" stroke-width="4" fill="none" stroke-linecap="round" />
+                <circle cx="38" cy="76" r="5" fill="#ff8a7a" opacity=".5" /><circle cx="82" cy="76" r="5" fill="#ff8a7a" opacity=".5" />
+            </symbol></svg>
+        }
+        @if (!Preview && Site.EnquiryOpen)
+        {
+            <dialog class="bm-modal" id="bm-demo" aria-labelledby="bm-demo-h" data-code="@Site.Code">
+                <form method="post" action="@($"/enquire/{Site.Code}/send")" data-enhance="false">
+                    <AntiforgeryToken />
+                    <button type="button" class="bm-modal-x" data-bm-close aria-label="Close"><Icon Name="x" /></button>
+                    <svg class="bm-modal-belle" viewBox="0 0 120 130" aria-hidden="true"><use href="#bm-belle" /></svg>
+                    <h2 id="bm-demo-h">Book a free demo class</h2>
+                    <p class="bm-modal-lead">Tell us a little and we will call you back. No payment needed.</p>
+                    <div class="bm-modal-fields">
+                        <label>Student's name<input name="studentName" maxlength="150" required autocomplete="name" /></label>
+                        <label>Phone / WhatsApp number<input name="phone" type="tel" inputmode="tel" maxlength="30" required autocomplete="tel" /></label>
+                        <label>Class and subject (optional)
+                            <select name="interest"><option value="">Choose…</option>@foreach (var o in Site.Offerings) { <option value="@(o.Grade + " " + o.Subject)">@o.Grade @o.Subject</option> }</select></label>
+                        <div class="hp-field" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off" /></label></div>
+                    </div>
+                    <p class="bm-modal-status" role="status" aria-live="polite" hidden></p>
+                    <button type="submit" class="btn btn-accent btn-pill bm-modal-submit">Book my free class <span aria-hidden="true">↗</span></button>
+                    <p class="bm-modal-fine">We only use your number to contact you about this class.</p>
+                </form>
+            </dialog>
+        }
+        @if (!Preview)
+        {
+            <a class="bm-top" href="@Link(Page + "#site-main")" aria-label="Back to top"><svg viewBox="0 0 120 130" aria-hidden="true"><use href="#bm-belle" /></svg></a>
+        }
+        @if (!Preview && WhatsAppHref is not null)
+        {
+            <a class="bm-float" href="@WhatsAppHref" rel="noopener" aria-label="Chat with us on WhatsApp"><Icon Name="message" /><span>Chat with us</span></a>
+        }
+
+        <footer class="site-footer">
+            <div class="site-wrap">
+                <div class="site-footer-intro"><a class="site-brand" href="@Link(Home)" aria-label="@(Site.InstituteName + " home")"><SiteBrand Name="@Site.InstituteName" OnDark="true" /></a><p>Personal learning.<br />Extraordinary possibilities.</p></div>
+                <div><h2>Explore</h2><ul>@foreach (var (label, href) in Menu) { <li><a href="@Link(href)" aria-current="@(href == Page ? "page" : null)">@label</a></li> }</ul></div>
+                <div><h2>Helpful information</h2><ul>@foreach (var info in PublicSitePages.All.Where(p => p.Slug is "parents" or "trust" or "resources" or "faq" or "study-planner")) { <li><a href="@Link(Home + "/" + info.Slug)">@info.Label</a></li> }</ul></div>
+                <div><h2>Your next step</h2><ul>
+                    @if (CallToAction is { } footerCta) { <li><a href="@Link(footerCta.Href)">@footerCta.Label <span aria-hidden="true">↗</span></a></li> }
+                    <li><a href="@Link("/login")">Student &amp; teacher login</a></li>
+                    @if (C.Privacy is not null) { <li><a href="@Link(Home + "/privacy")">Privacy policy</a></li> }
+                </ul></div>
+                <div class="bm-giant" aria-hidden="true">@Site.InstituteName</div>
+                <div class="site-footer-bottom"><p>© @DateTime.UtcNow.Year @Site.InstituteName. All rights reserved.</p><a href="@Link(Page + "#site-main")">Back to top <span aria-hidden="true">↑</span></a></div>
+            </div>
+        </footer>
+
+        @if (C.Phone is not null || WhatsAppHref is not null || Site.EnquiryOpen)
+        {
+            <nav class="site-bar" aria-label="Contact us">
+                @if (C.Phone is not null) { <a href="@Link(PhoneHref)"><Icon Name="phone" /> Call</a> }
+                @if (WhatsAppHref is not null) { <a href="@Link(WhatsAppHref)" rel="noopener"><Icon Name="message" /> WhatsApp</a> }
+                @if (Site.EnquiryOpen) { <a class="main" href="@Link($"/enquire/{Site.Code}")">Free demo</a> }
+            </nav>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public PublicSiteDto Site { get; set; } = default!;
+    [Parameter] public string? Grade { get; set; }
+    [Parameter] public string? Subject { get; set; }
+    /// <summary>A teacher's own page.</summary>
+    [Parameter] public string? Teacher { get; set; }
+    [Parameter] public string? Section { get; set; }
+    [Parameter] public bool Privacy { get; set; }
+    /// <summary>Inside the admin editor: links are shown but lead nowhere.</summary>
+    [Parameter] public bool Preview { get; set; }
+
+    private SiteOfferingDto? _offering;
+    private SiteTeacherDto? _teacher;
+    private List<string> Trust => new[]
+    {
+        C.ShowComparison ? "One-to-one lessons" : null,
+        Site.Offerings.SelectMany(o => o.Syllabi).Distinct().Order().ToList() is { Count: > 0 } s ? string.Join(", ", s) + (s.Count == 1 ? " syllabus" : " syllabuses") : null,
+        C.EstablishedYear is { } year ? $"Teaching since {year}" : null,
+        Site.EnquiryOpen ? "Free demo class" : null,
+    }.OfType<string>().ToList();
+    private static string ArtKey(string subject)
+    {
+        var name = subject.ToLowerInvariant();
+        bool Has(params string[] words) => words.Any(name.Contains);
+        return Has("social", "history", "geograph", "politic", "civics") ? "bm-art-social"
+            : Has("account", "business", "economic", "commerce", "finance") ? "bm-art-commerce"
+            : Has("math", "algebra", "geometry", "calculus", "trigonometr", "statistic") ? "bm-art-maths"
+            : Has("physic", "mechanic", "optic") ? "bm-art-physics"
+            : Has("chemi") ? "bm-art-chemistry"
+            : Has("hindi", "malayalam", "arabic", "french", "sanskrit", "tamil", "urdu", "language") ? "bm-art-languages"
+            : Has("english", "ielts", "literature", "writing", "reading", "grammar") ? "bm-art-english"
+            : Has("science", "biology", "evs", "environment") ? "bm-art-science"
+            : "bm-art-default";
+    }
+    private string TeacherUrl(SiteTeacherDto t) => $"{Home}/teachers/{t.Slug}";
+    private List<SiteTeacherDto> _teachers = [];
+
+    private SiteContentDto C => Site.Content;
+    // The headline's last two words get the underline. A one- or two-word headline is marked whole.
+    private (string Head, string Mark) HeroSplit
+    {
+        get
+        {
+            var text = C.Headline is null || C.Headline == "One-to-one online tuition" ? "One teacher. One student. Real progress." : C.Headline;
+            var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return (text, "");
+        }
+    }
+    private string HeroHead => HeroSplit.Head;
+    private string HeroMark => HeroSplit.Mark;
+    // The first paragraph of "About" becomes the statement band; it is trimmed to one short passage.
+    private string? Statement => C.About?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() is { Length: > 0 } t ? (t.Length > 240 ? t[..240].TrimEnd() + "…" : t) : null;
+    private string TeacherNames(SiteOfferingDto o) => string.Join(", ", Site.Teachers.Where(t => o.Teachers.Contains(t.Slug)).Select(t => t.Name));
+    private IEnumerable<(string Label, string Href)> Menu => new[]
+    {
+        ("Classes", Home + "/classes"),
+        ("Teachers", Home + "/teachers"),
+        ("About us", Home + "/about"),
+        ("How it works", Home + "/how-it-works"),
+        ("Study planner", Home + "/study-planner"),
+        ("Contact", Home + "/contact"),
+    };
+    private bool HasContact => C.Phone is not null || C.WhatsApp is not null || C.Email is not null || C.Address is not null || C.OpeningHours is not null;
+    private string Home => $"/tuition/{Site.Code}";
+    private string Page => Section is not null ? Home + "/" + Section : _teacher is not null ? TeacherUrl(_teacher) : Privacy ? Home + "/privacy" : _offering is null ? Home : Url(_offering);
+    private string Url(SiteOfferingDto o) => $"{Home}/{o.GradeSlug}/{o.SubjectSlug}";
+    private string? Link(string href) => Preview ? null : href;
+    private string? Src(string? url) => url is null ? null : ApiClient.PublicUrl(url, Config["Api:PublicBaseUrl"]);
+    private string Headline => _offering is not null ? $"{_offering.Grade} {_offering.Subject} tuition" : C.Headline ?? Site.InstituteName;
+    private static string Digits(string phone, bool keepPlus = false) => new(phone.Where(c => char.IsDigit(c) || (keepPlus && c == '+')).ToArray());
+    private string? WhatsAppHref => C.WhatsApp is null ? null : "https://wa.me/" + Digits(C.WhatsApp);
+
+    // The enquiry form when it is switched on; otherwise a phone call; otherwise no button at all.
+    private (string Href, string Label, string Short)? CallToAction =>
+        Site.EnquiryOpen ? ($"/enquire/{Site.Code}", "Book a free demo class", "Free demo")
+        : C.Phone is not null ? ($"tel:{Digits(C.Phone, keepPlus: true)}", "Call us", "Call us")
+        : null;
+
+    private string PhoneHref => "tel:" + Digits(C.Phone ?? "", keepPlus: true);
+
+    private static readonly (string Icon, string Title, string Text)[] PortalFeatures =
+    [
+        ("calendar-clock", "Timetable", "See every upcoming class in one place."),
+        ("notebook", "Notes and videos", "Go back over what your teacher shared after a lesson."),
+        ("clipboard-check", "Assignments and tests", "Submit work online and read your teacher's feedback."),
+        ("chart-line", "Progress and hours", "Follow attendance, results and the learning hours you have left."),
+    ];
+
+    protected override void OnParametersSet()
+    {
+        _offering = Grade is null ? null : Site.Offerings.FirstOrDefault(o => o.GradeSlug == Grade.ToLowerInvariant() && o.SubjectSlug == Subject?.ToLowerInvariant());
+        _teacher = Teacher is null ? null : Site.Teachers.FirstOrDefault(t => t.Slug == Teacher.ToLowerInvariant());
+        _teachers = (_offering is null ? Site.Teachers : Site.Teachers.Where(t => _offering.Teachers.Contains(t.Slug))).ToList();
+    }
+}

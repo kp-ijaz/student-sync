@@ -9,7 +9,7 @@
     @if (_d is { } d)
     {
         var l = d.Lead;
-        <PageTitle>@l.StudentName · Student Sync</PageTitle>
+        <AppTitle Value="@l.StudentName" />
         <PageHeader Title="@l.StudentName" Subtitle="@string.Join(" · ", new[] { l.GradeLevelName, l.CurriculumName, MarketingLabels.Source(l.Source), l.CampaignName }.Where(x => !string.IsNullOrWhiteSpace(x)))">
             <Breadcrumb><a href="/marketing/leads">Leads</a> /</Breadcrumb>
             <Actions>

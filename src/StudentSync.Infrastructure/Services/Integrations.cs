@@ -101,7 +101,7 @@ public sealed class InstitutionEmailSender(IAppDbContext db, IIntegrationSecrets
         if (host is null || from is null) return null;
         var port = c.TryGetProperty("port", out var p) && p.TryGetInt32(out var n) ? n : 587;
         var startTls = c.TryGetProperty("useStartTls", out var t) && t.ValueKind == JsonValueKind.True;
-        var name = Str("fromName") ?? await db.Tenants.IgnoreQueryFilters().Where(x => x.Id == tenantId).Select(x => x.Name).FirstOrDefaultAsync(ct) ?? "Student Sync";
+        var name = Str("fromName") ?? await db.Tenants.IgnoreQueryFilters().Where(x => x.Id == tenantId).Select(x => x.Name).FirstOrDefaultAsync(ct) ?? StudentSync.Contracts.BrandDefaults.Name;
         return new SmtpSettings(host, port, startTls, Str("username"), secrets.Unprotect(row.EncryptedSecrets).GetValueOrDefault("password"), from, name);
     }
 }

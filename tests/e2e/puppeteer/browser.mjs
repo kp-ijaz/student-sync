@@ -1,4 +1,4 @@
-// Puppeteer launch helper for Student Sync browser checks (CLAUDE.md section O4).
+// Puppeteer launch helper for BellMates browser checks (CLAUDE.md section O4).
 // Uses the system Chrome through puppeteer-core: no browser download, nothing added to production.
 import fs from "node:fs";
 import path from "node:path";

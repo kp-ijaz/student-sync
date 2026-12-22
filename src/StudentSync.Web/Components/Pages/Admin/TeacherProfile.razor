@@ -10,7 +10,7 @@
     @if (_o is { } o)
     {
         var t = o.Teacher;
-        <PageTitle>@t.FullName · Student Sync</PageTitle>
+        <AppTitle Value="@t.FullName" />
         @if (IsAdmin) { <nav class="breadcrumbs" aria-label="Breadcrumb" style="margin-bottom:12px"><a href="/admin/teachers">Teachers</a> /</nav> }
         @if (t.Status == PersonStatus.Archived)
         {

@@ -1,4 +1,4 @@
-# CLAUDE.md — Student Sync
+# CLAUDE.md — BellMates (code name: Student Sync)
 
 > Permanent working instructions for AI coding agents contributing to Student Sync.
 > The companion `Student_Sync_Master_Prompt.md` is the detailed product, architecture,
@@ -89,6 +89,17 @@ First verify compatibility with the existing repository and the master specifica
   sign-in. It creates a lead only (never an account), is off until the admin switches it on, and must stay narrow:
   a few fields, honeypot, rate limit, daily cap, nothing revealed but the centre's name and class list. This does not
   change the rule that students never self-register.
+- **Public website (owner request 2026-11-27):** `/tuition/{code}` (plus a page per class and subject) showcases the
+  institute without sign-in. Off until the admin publishes it (Admin ▸ Website). Text and pictures are the admin's;
+  teachers, classes, subjects and counts are read live. A teacher appears only if the admin chooses them, never with
+  phone or email; students appear only as a total. Only published pictures are served publicly. The site has its own
+  header (the one exception to "never top navigation"). It accepts no data: enquiries still go through `/enquire/{code}`.
+  Covered by `WebsiteTests`.
+- **Branding (owner request 2026-12-22):** the product is branded **BellMates** ("Together till the last bell."), and the
+  brand is data: name, tagline, logos, app icon, six colours and two fonts are edited in Admin ▸ Branding (admin only,
+  audited) and apply everywhere — app, sign-in, public website, emails, receipts, installable app — with no code change.
+  Never hard-code the brand name, a logo path or a brand colour; use the brand tokens and components in `DESIGN.md` §1.
+  Only pictures that are part of a brand are served publicly. Covered by `BrandingTests`.
 - **Student status "On hold" (owner decision 2026-11-24):** a paused student keeps their sign-in and stays on the fee
   lists, but cannot be booked into new classes until set Active again.
 - **Deleted students and teachers (owner decision 2026-11-24):** deleting someone with records sets them to "Deleted"

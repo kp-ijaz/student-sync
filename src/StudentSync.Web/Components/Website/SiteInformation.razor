@@ -1,0 +1,189 @@
+@inject IConfiguration Config
+<section class="site-info-hero">
+    <div class="site-wrap">
+        <nav class="site-crumbs" aria-label="Breadcrumb"><a href="@Link(Home)">Home</a><span aria-hidden="true">/</span><span aria-current="page">@Info.Label</span></nav>
+        <div class="site-editorial-hero">
+            <div><p class="site-eyebrow">@Info.Eyebrow</p><h1>@Info.Heading</h1><p class="site-lead">@Info.Description</p>
+                <div class="site-info-tags"><span>Personal online learning</span><span>@Site.InstituteName</span></div>
+                <a class="site-text-link" href="@Link(Home + "/" + Info.Slug + "#page-content")">@(Info.Slug == "classes" ? "Find your subject" : Info.Slug == "teachers" ? "Explore our teachers" : "Take a closer look") <span aria-hidden="true">↓</span></a>
+            </div>
+            <figure class="site-editorial-image"><img src="@HeroImage" alt="@HeroAlt" width="640" height="480" fetchpriority="high" /><figcaption><span class="site-eyebrow">SPACE TO LEARN</span><strong>Your pace.<br />Your possibilities.</strong></figcaption><span class="site-image-spark" aria-hidden="true">✳</span></figure>
+        </div>
+    </div>
+</section>
+<section class="site-section">
+<div class="site-wrap site-info-layout">
+    <aside class="site-info-nav"><p class="site-eyebrow">EXPLORE THE CENTRE</p><nav aria-label="Helpful information">
+        @foreach (var item in PublicSitePages.All)
+        { <a href="@Link(Home + "/" + item.Slug)" aria-current="@(item.Slug == Info.Slug ? "page" : null)">@item.Label <span aria-hidden="true">↗</span></a> }
+    </nav></aside>
+    <div class="site-info-body" id="page-content" tabindex="-1">
+    @switch (Info.Slug)
+    {
+        case "classes":
+            <h2>Find a little help with the tricky parts.</h2>
+            <p>Browse the centre's published classes. Open a subject to see the syllabus and teaching details.</p>
+            <div data-directory="classes">
+                <div class="site-directory-tools" hidden>
+                    <label>Search subjects<input type="search" data-directory-search placeholder="Try mathematics…" /></label>
+                    <label>Class<select data-directory-filter><option value="">All classes</option>@foreach (var grade in Site.Offerings.Select(o => o.Grade).Distinct()) { <option value="@grade">@grade</option> }</select></label>
+                    <button class="site-reset" type="button" data-directory-reset>Reset filters</button>
+                </div>
+                <p class="site-directory-count" role="status" aria-live="polite" data-directory-count></p>
+                <div class="site-directory-grid">
+                    @foreach (var offering in Site.Offerings)
+                    {
+                        <article class="site-course-card" data-directory-item data-search="@(offering.Subject + " " + offering.Grade + " " + string.Join(" ", offering.Syllabi))" data-filter="@offering.Grade">
+                            <a href="@Link(Home + "/" + offering.GradeSlug + "/" + offering.SubjectSlug)"><div class="site-card-image"><img src="@ClassCovers.For(offering.Subject, null)" alt="" loading="lazy" width="480" height="300" /><span>@offering.Grade</span></div><div class="site-card-copy"><p class="site-eyebrow">ONLINE TUITION</p><h3>@offering.Subject</h3><p>@(offering.Syllabi.Count > 0 ? string.Join(" · ", offering.Syllabi) : "Discuss your syllabus with the centre")</p><span class="site-info-arrow">Explore this subject <span aria-hidden="true">↗</span></span></div></a>
+                        </article>
+                    }
+                </div>
+                <div class="site-directory-empty" data-directory-empty hidden><Icon Name="search" /><h3>No classes match those filters</h3><p>Try another subject or choose all classes.</p><button type="button" class="site-reset" data-directory-reset>Show all classes</button></div>
+                @if (Site.Offerings.Count == 0) { <p class="site-info-note">Classes have not been published yet. <a href="@Link(Home + "/contact")">Ask the centre about current availability.</a></p> }
+            </div>
+            break;
+        case "teachers":
+            <h2>Find out who you could learn with.</h2>
+            <p>Read the information published by the centre and ask about the right teacher for your subject and schedule.</p>
+            <div data-directory="teachers">
+                <div class="site-directory-tools" hidden><label>Find a teacher<input type="search" data-directory-search placeholder="Search by name, subject or language…" /></label><button class="site-reset" type="button" data-directory-reset>Clear search</button></div>
+                <p class="site-directory-count" role="status" aria-live="polite" data-directory-count></p>
+                <div class="site-directory-grid">
+                @foreach (var teacher in Site.Teachers)
+                {
+                    <article class="site-directory-teacher" data-directory-item data-search="@(teacher.Name + " " + teacher.Specialisations + " " + teacher.Languages + " " + string.Join(" ", teacher.Subjects))">
+                        <div class="site-teacher-portrait">@if (teacher.PhotoUrl is { } photo) { <img src="@ApiClient.PublicUrl(photo, Config["Api:PublicBaseUrl"])" alt="Photo of @teacher.Name" width="400" height="320" loading="lazy" /> } else { <span class="site-teacher-initials" aria-hidden="true">@People.Initials(teacher.Name)</span> }</div>
+                        <div class="site-card-copy"><p class="site-eyebrow">MEET YOUR TEACHER</p><h3>@teacher.Name</h3><p>@(teacher.Specialisations ?? string.Join(" · ", teacher.Subjects))</p>@if (teacher.Languages is not null) { <p class="site-teacher-detail"><Icon Name="languages" /> @teacher.Languages</p> }@if (teacher.ExperienceYears is > 0) { <p class="site-teacher-detail"><Icon Name="graduation" /> @teacher.ExperienceYears years of teaching</p> }<a class="site-text-link" href="@Link(Home + "/teachers/" + teacher.Slug)">Read profile <span aria-hidden="true">↗</span></a></div>
+                    </article>
+                }
+                </div>
+                <div class="site-directory-empty" data-directory-empty hidden><h3>No teachers match your search</h3><p>Try another name, subject or language.</p><button type="button" class="site-reset" data-directory-reset>Show all teachers</button></div>
+                @if (Site.Teachers.Count == 0) { <p class="site-info-note">Teacher profiles have not been published yet. <a href="@Link(Home + "/contact")">Contact the centre to discuss your subject.</a></p> }
+            </div>
+            break;
+        case "study-planner":
+            <h2>Turn a good intention into a small routine.</h2>
+            <p>Choose up to five subjects and the days you have time to study. This planner creates a starting point for independent practice; it does not book tuition or change your class timetable.</p>
+            <div class="site-planner" data-study-planner hidden>
+                <form class="site-planner-form">
+                    <label for="planner-subjects">What would you like to practise?</label><input id="planner-subjects" name="subjects" required maxlength="200" placeholder="Mathematics, English, Science" /><small>Separate subjects with commas. Use up to five subjects.</small>
+                    <fieldset><legend>Choose your study days</legend><div class="site-day-options">@foreach (var day in new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" }) { <label><input type="checkbox" name="day" value="@day" checked="@(day is "Monday" or "Wednesday" or "Friday")" /><span>@day[..3]</span></label> }</div></fieldset>
+                    <label for="planner-minutes">Time available each day</label><select id="planner-minutes" name="minutes"><option value="15">15 minutes</option><option value="30" selected>30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select>
+                    <p data-planner-error role="alert"></p><button type="submit" class="btn btn-primary btn-pill">Build my study plan <span aria-hidden="true">↗</span></button>
+                </form>
+                <div class="site-plan-result" data-plan-result hidden><p class="site-eyebrow">A LITTLE PROGRESS, EVERY WEEK</p><h3>Your weekly study plan</h3><p data-plan-summary role="status" aria-live="polite"></p><div data-plan-days></div><p class="site-plan-disclaimer">A suggested practice routine, not a booked lesson schedule. Adjust it around school, rest and your teacher's guidance.</p><button class="btn btn-secondary btn-pill" type="button" data-plan-print>Print my plan</button></div>
+                <p class="site-planner-privacy">Your entries stay in this page. Nothing is submitted or saved; refreshing clears the plan.</p>
+            </div>
+            <div class="site-planner-fallback"><h3>A simple routine to start with</h3><ol><li>Choose one subject and one topic to practise.</li><li>Set aside a short slot on days that suit you.</li><li>Recall what you know, try a question and review the answer.</li><li>Keep a list of questions for your next lesson.</li></ol><noscript><p>Enable JavaScript to create and print a personalised plan.</p></noscript></div>
+            break;
+        case "about":
+            <h2>Personal attention, with a clear purpose.</h2>
+            <p class="site-pre">@(C.About ?? $"At {Site.InstituteName}, online tuition begins with the learner: their subjects, the topics they find difficult and the goals they want to work towards. Explore our available classes and speak with the centre about the support that fits your needs.")</p>
+            @if (C.EstablishedYear is { } year) { <p class="site-info-note">Teaching since @year, as published by the centre.</p> }
+            <div class="site-info-grid two"><article class="site-info-card"><h3>Start with the subject</h3><p>Browse the classes and syllabuses currently listed by the centre. Each subject page brings together its published teaching information.</p><a href="@Link(Home + "#classes")">Explore available classes →</a></article><article class="site-info-card"><h3>Get to know the teacher</h3><p>Read the profiles below and discuss your learning goals with the centre before deciding on a lesson plan.</p><a href="@Link(Home + "/trust")">What to ask before joining →</a></article></div>
+            @if (Site.Teachers.Count > 0)
+            {
+                <h2>Meet the people behind the lessons</h2>
+                <div class="site-info-grid two">@foreach (var teacher in Site.Teachers) { <article class="site-info-card"><h3>@teacher.Name</h3><p>@(teacher.Specialisations ?? string.Join(", ", teacher.Subjects))</p>@if (teacher.Qualifications.Count > 0) { <p>@string.Join(" · ", teacher.Qualifications)</p> }<a href="@Link(Home + "/teachers/" + teacher.Slug)">Read teacher profile →</a></article> }</div>
+            }
+            break;
+        case "how-it-works":
+            <h2>A clear path to your first lesson</h2>
+            <ol class="site-info-steps">
+                <li><h3>Tell us what you need</h3><p>Share the student's class, syllabus, subjects and the topics they want help with. Include preferred days and times so the centre can check availability.</p></li>
+                <li><h3>Discuss the right fit</h3><p>Ask about the teacher, lesson format and learning goals. Confirm available slots, lesson duration and fees directly with the centre.</p></li>
+                <li><h3>Confirm your plan</h3><p>Before enrolling, request the agreed schedule, payment terms and cancellation or rescheduling policy. Keep a copy for reference.</p></li>
+                <li><h3>Prepare, learn and review</h3><p>Have the textbook, notebook and questions ready. After each lesson, revisit the topic and note anything to discuss next time.</p></li>
+            </ol>
+            @if (C.Steps.Count > 0) { <h2>From the centre</h2>@foreach (var step in C.Steps) { <h3>@step.Title</h3><p>@step.Text</p> } }
+            break;
+        case "parents":
+            <h2>Stay involved without taking over.</h2>
+            <p>A useful starting point is a short conversation with your child: which topics feel comfortable, which feel confusing, and what would they like to improve? Share these observations when you contact the centre.</p>
+            <div class="site-info-grid two">
+                <article class="site-info-card"><span class="site-eyebrow">BEFORE A LESSON</span><h3>Make space to focus</h3><p>Choose a quiet spot, check the internet connection and have books and materials nearby. Help younger learners join the session.</p></article>
+                <article class="site-info-card"><span class="site-eyebrow">AFTER A LESSON</span><h3>Ask about understanding</h3><p>Try “What can you explain now?” or “What would you like to practise?” A specific question can be more useful than asking whether the class was good.</p></article>
+                <article class="site-info-card"><span class="site-eyebrow">DURING THE WEEK</span><h3>Keep practice manageable</h3><p>Agree on short practice sessions around school and rest. Write down recurring difficulties to share with the teacher.</p></article>
+                <article class="site-info-card"><span class="site-eyebrow">AT A REVIEW</span><h3>Look beyond the mark</h3><p>Discuss confidence, independent problem solving and feedback as well as results. Ask the centre how and when progress updates are shared.</p></article>
+            </div>
+            <p class="site-info-note">For younger learners, use a parent or guardian's contact details for enquiries. Confirm communication arrangements with the centre.</p>
+            break;
+        case "trust":
+            <h2>Know who is teaching. Know what to expect.</h2>
+            <p>Choosing tuition is a personal decision. Use the information published here to start a conversation, then confirm the details that matter to your family before enrolling.</p>
+            <div class="site-info-grid two">
+                <article class="site-info-card"><h3>Visible teacher information</h3><p>Published profiles can include teaching subjects, qualifications, experience and languages. Ask the centre about anything you would like to verify.</p><a href="@Link(Home + "/about")">Explore the teaching team →</a></article>
+                <article class="site-info-card"><h3>Clear course information</h3><p>Browse the listed classes and subjects, then confirm the syllabus, learning goals and availability for your child.</p><a href="@Link(Home + "#classes")">Browse classes →</a></article>
+                <article class="site-info-card"><h3>A direct conversation</h3><p>Use the centre's published contact channels to ask about lessons, raise a concern or clarify an enrolment detail.</p><a href="@Link(Home + "/contact")">Contact the centre →</a></article>
+                <article class="site-info-card"><h3>Privacy matters</h3><p>Ask how student information and lesson materials are handled, who can access them and how to request changes.</p>@if (C.Privacy is not null) { <a href="@Link(Home + "/privacy")">Read the privacy policy →</a> }</article>
+            </div>
+            <h2>Your before-you-join checklist</h2>
+            <ul class="site-info-checks"><li>Teacher, subject and syllabus fit</li><li>Lesson duration, frequency and time zone</li><li>Total fees, payment dates and any additional charges</li><li>Cancellation, rescheduling and refund terms</li><li>Progress updates and the right contact for concerns</li><li>Whether lessons are recorded and what consent is required</li></ul>
+            <p class="site-info-note">Teacher details and centre information are published by the institute. Learning outcomes vary with the student's needs, attendance and practice; no particular result is guaranteed.</p>
+            break;
+        case "resources":
+            <h2>A practical toolkit for learning at home</h2>
+            <p>Use these short guides before and after tuition. Adapt them to your schoolwork and the advice of your teacher.</p>
+            <article class="site-resource" id="first-lesson"><span class="site-eyebrow">01 · GETTING STARTED</span><h2>Prepare for your first online lesson</h2><p>Test your microphone and internet connection. Keep your textbook, recent schoolwork and a notebook nearby. Choose two or three questions you want to discuss, including an example of a problem you found difficult.</p><p>Tell the teacher what you have already tried. This gives the lesson a useful starting point and helps identify where understanding breaks down.</p></article>
+            <article class="site-resource" id="revision"><span class="site-eyebrow">02 · EVERYDAY STUDY</span><h2>Build a revision routine you can keep</h2><p>Pick one small topic. Close your notes and explain it in your own words, then check what you missed. Work through a few questions and keep an error list: the mistake, why it happened and how to approach it next time.</p><p>Return to difficult topics on another day. Bring unresolved questions to your next lesson so revision connects with your tuition.</p></article>
+            <article class="site-resource" id="exam-preparation"><span class="site-eyebrow">03 · EXAM PREPARATION</span><h2>Turn the syllabus into a study plan</h2><p>List the topics your school has confirmed for the exam. Mark each as comfortable, needs practice or needs help. Prioritise the topics that need attention, while leaving time to revisit familiar ones.</p><p>Use practice questions suited to your syllabus. Review mistakes with your teacher and ask how to show your working clearly. Allow time for rest as well as preparation.</p></article>
+            <h3>Find support for your subject</h3>
+            <ul class="site-chips">@foreach (var offering in Site.Offerings) { <li><a href="@Link(Home + "/" + offering.GradeSlug + "/" + offering.SubjectSlug)">@offering.Grade @offering.Subject</a></li> }</ul>
+            @if (Site.Offerings.Count == 0) { <p>Contact the centre for current subject availability.</p> }
+            break;
+        case "faq":
+            <h2>Before you get started</h2>
+            <div class="site-faqs">
+                @foreach (var faq in Faqs) { <details><summary>@faq.Title</summary><p>@faq.Text</p></details> }
+            </div>
+            <p>Have a question about your own situation? <a href="@Link(Home + "/contact")">Speak with the centre →</a></p>
+            break;
+        case "contact":
+            <h2>Tell us about your learning goals</h2>
+            <p>Share the student's class, syllabus, subjects and preferred lesson times. The centre can help you check availability and discuss the next step.</p>
+            <div class="site-info-grid two">
+                @if (C.Phone is not null) { <article class="site-info-card"><h3>Call us</h3><a href="@Link("tel:" + Digits(C.Phone, true))">@C.Phone</a></article> }
+                @if (C.WhatsApp is not null) { <article class="site-info-card"><h3>WhatsApp</h3><a href="@Link("https://wa.me/" + Digits(C.WhatsApp))" rel="noopener">Message the centre →</a></article> }
+                @if (C.Email is not null) { <article class="site-info-card"><h3>Email</h3><a href="@Link("mailto:" + C.Email)">@C.Email</a></article> }
+                @if (C.Address is not null) { <article class="site-info-card"><h3>Address</h3><p class="site-pre">@C.Address</p></article> }
+                @if (C.OpeningHours is not null) { <article class="site-info-card"><h3>Opening hours</h3><p class="site-pre">@C.OpeningHours</p></article> }
+            </div>
+            @if (!Site.EnquiryOpen && C.Phone is null && C.Email is null && C.WhatsApp is null) { <p class="site-info-note">Online enquiries and direct contact details are not currently available here. Existing students can sign in to use their usual centre communication channel.</p> }
+            <h3>Already learning with us?</h3><p>Use your existing account to access your learning area. <a href="@Link("/login")">Student and teacher sign-in →</a></p>
+            break;
+    }
+    <div class="site-info-cta"><div><p class="site-eyebrow">YOUR NEXT CHAPTER</p><h2>Let's find your next step.</h2><p>@(Site.EnquiryOpen ? "Tell us what you need help with and request a free demo class." : "Explore the published classes and learn more about the centre.")</p></div><a class="btn btn-primary btn-pill" href="@Link(Site.EnquiryOpen ? "/enquire/" + Site.Code : Home)">@(Site.EnquiryOpen ? "Request a free demo ↗" : "Explore the centre ↗")</a></div>
+    </div>
+</div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public PublicSiteDto Site { get; set; } = default!;
+    [Parameter, EditorRequired] public PublicSitePage Info { get; set; } = default!;
+    [Parameter] public bool Preview { get; set; }
+    private string HeroImage => Info.Slug switch
+    {
+        "classes" or "resources" => "/images/covers/study.jpg",
+        "teachers" or "about" or "contact" => "/images/welcome/live.jpg",
+        "parents" or "trust" => "/images/welcome/grow.jpg",
+        _ => "/images/welcome/anywhere.jpg"
+    };
+    private string HeroAlt => Info.Slug switch
+    {
+        "classes" or "resources" => "Books and materials for focused study",
+        "teachers" or "about" or "contact" => "An online teaching session",
+        "parents" or "trust" => "Learning and growing together",
+        _ => "A student studying at home"
+    };
+    private SiteContentDto C => Site.Content;
+    private string Home => $"/tuition/{Site.Code}";
+    private string? Link(string path) => Preview ? null : path;
+    private static string Digits(string value, bool plus = false) => new(value.Where(c => char.IsDigit(c) || (plus && c == '+')).ToArray());
+    private IEnumerable<SiteItemDto> Faqs => C.Faqs.Concat(new[] {
+        new SiteItemDto("Which classes and subjects are available?", "Browse the classes on our home page for the current published subjects and syllabuses. Contact the centre to confirm teacher availability and lesson times."),
+        new SiteItemDto("What should I prepare for an online lesson?", "Have a stable internet connection, a device with a microphone, your textbook and a notebook ready. Bring recent schoolwork and questions you want to discuss."),
+        new SiteItemDto("How do I confirm fees and schedules?", "Ask the centre for lesson duration, available slots, total fees and payment terms before enrolling. Confirm the time zone and any rescheduling or refund conditions."),
+        new SiteItemDto("How can parents follow progress?", "Ask the centre how feedback and progress updates are shared. Discuss learning goals with the teacher and agree when to review them."),
+        new SiteItemDto("How do existing students sign in?", "Use the student login link with the account provided by your centre. If you need help accessing the account, contact the centre directly.")
+    }).DistinctBy(f => f.Title, StringComparer.OrdinalIgnoreCase);
+}

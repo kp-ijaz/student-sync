@@ -3,7 +3,7 @@
 import { BASE_URL, launch, newPage, screenshot, viewports } from "./browser.mjs";
 
 const target = BASE_URL === "none"
-  ? "data:text/html,<title>Student Sync smoke</title><h1>Puppeteer is working</h1>"
+  ? "data:text/html,<title>BellMates smoke</title><h1>Puppeteer is working</h1>"
   : BASE_URL;
 
 const browser = await launch();

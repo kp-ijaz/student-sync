@@ -1,9 +1,9 @@
-// Student Sync service worker.
+// Service worker.
 // Caches only public static assets (styles, scripts, icons, offline page). API responses, pages with user data
 // and files are never cached here. Notes saved for offline reading live in the signed-in user's localStorage and
 // are cleared on sign-out.
-const CACHE = "ss-static-v4";
-const PRECACHE = ["/offline.html", "/css/app.css", "/js/app.js", "/icons/favicon-32.png", "/images/brand/mark.png", "/icons/icon-192.png", "/manifest.webmanifest"];
+const CACHE = "ss-static-v5";
+const PRECACHE = ["/offline.html", "/css/app.css", "/js/app.js", "/icons/favicon-32.png", "/icons/icon-192.png", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));

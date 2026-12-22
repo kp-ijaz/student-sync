@@ -8,7 +8,7 @@
     </div>
     @if (Actions is not null) { <div class="btn-group">@Actions</div> }
 </header>
-<PageTitle>@Title · Student Sync</PageTitle>
+<AppTitle Value="@Title" />
 
 @code {
     [Parameter, EditorRequired] public string Title { get; set; } = "";

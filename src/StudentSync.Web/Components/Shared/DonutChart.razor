@@ -35,7 +35,7 @@ else
 }
 
 @code {
-    /// <summary>One part. <c>Color</c> is a CSS colour, normally a design token such as <c>var(--ss-blue)</c>; <c>Text</c> replaces the number (e.g. money).</summary>
+    /// <summary>One part. <c>Color</c> is a CSS colour, normally a design token such as <c>var(--ss-main)</c>; <c>Text</c> replaces the number (e.g. money).</summary>
     public sealed record Slice(string Label, decimal Value, string Color, string? Href = null, string? Text = null);
 
     private const double R = 44, Circumference = 2 * Math.PI * R, Gap = 2;

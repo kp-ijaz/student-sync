@@ -1,0 +1,7 @@
+@inherits BrandAware
+@* The browser-tab title: the page's own title, then the brand name from Admin ▸ Branding. *@
+<PageTitle>@(string.IsNullOrWhiteSpace(Value) ? Brand.Name : $"{Value} · {Brand.Name}")</PageTitle>
+
+@code {
+    [Parameter] public string? Value { get; set; }
+}

@@ -1,0 +1,256 @@
+@page "/admin/branding"
+@attribute [Authorize(Roles = "InstitutionAdmin")]
+@inherits AppPage
+@inject IConfiguration Config
+@inject BrandReader Brands
+
+@* The brand of the whole app (owner request 2026-12-22): name, words, logos, colours and fonts. Saving changes every
+   screen, the sign-in page, emails and the home-screen icon; nothing here needs a developer. *@
+<HeadContent>
+    @* Every font on offer, so the preview can show a choice before it is saved. *@
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?@(string.Join("&", BrandDefaults.Fonts.Select(f => $"family={f.Replace(' ', '+')}:wght@400;600;700")))&display=swap" />
+</HeadContent>
+
+<PageHeader Title="Branding" Subtitle="The name, logos, colours and fonts of the app. Saving changes them everywhere.">
+    <Actions>
+        @if (_loaded) { <button class="btn btn-primary" @onclick="Save" disabled="@Busy">Save</button> }
+    </Actions>
+</PageHeader>
+
+<DataView Loading="!_loaded && _error is null" Error="_error" OnRetry="LoadAsync">
+    @if (_loaded)
+    {
+        @if (Saved) { <p class="ok-panel" role="status">Saved. The new brand is now on every screen. People who are signed in see it when they next open a page.</p> }
+        <div class="brand-editor">
+            <div class="brand-form">
+                <section class="card" aria-labelledby="b-words">
+                    <h2 id="b-words">Name and words</h2>
+                    <div class="form-grid">
+                        <div class="field"><label for="b-name">Name</label><input id="b-name" class="input" maxlength="40" @bind="_name" @bind:event="oninput" /><span class="help">Shown in the browser tab, in emails and wherever the logo is not.</span></div>
+                        <div class="field"><label for="b-short">Short name</label><input id="b-short" class="input" maxlength="12" @bind="_shortName" /><span class="help">Under the app icon on a phone. Up to 12 letters.</span></div>
+                        <div class="field full"><label for="b-tag">Tagline</label><input id="b-tag" class="input" maxlength="80" @bind="_tagline" @bind:event="oninput" /><span class="help">The big line on the sign-in page.</span></div>
+                        <div class="field full"><label for="b-service">What you do, in one line</label><input id="b-service" class="input" maxlength="60" @bind="_serviceLine" @bind:event="oninput" /><span class="help">Shown under the logo on the sign-in page.</span></div>
+                    </div>
+                </section>
+
+                <section class="card" aria-labelledby="b-logos">
+                    <h2 id="b-logos">Logos</h2>
+                    <p class="caption">PNG with a see-through background works best (JPEG is also accepted), up to 2 MB each. A slot left empty uses the built-in @BrandDefaults.Name artwork.</p>
+                    @if (_name?.Trim() != BrandDefaults.Name && Slots.Any(s => s.Id is null))
+                    {
+                        <p class="warn-panel">The built-in pictures spell “@BrandDefaults.Name”. Under another name, an empty logo slot shows your name as text instead, and the app icon stays the built-in one until you add your own.</p>
+                    }
+                    <div class="brand-slots">
+                        @foreach (var slot in Slots)
+                        {
+                            <div class="brand-slot">
+                                <div class="brand-slot-view @(slot.Dark ? "dark" : null) @(slot.Key == "icon" ? "icon" : null)" style="@(slot.Dark ? $"background:{Preview.Colors.Dark}" : null)">
+                                    @if (slot.Url is { } url) { <img src="@url" alt="Current @slot.Title.ToLowerInvariant()" /> }
+                                    else { <span class="caption">Your name as text</span> }
+                                </div>
+                                <div class="brand-slot-text">
+                                    <strong>@slot.Title</strong>
+                                    <span class="caption">@slot.Help</span>
+                                    <div class="btn-group">
+                                        <InputFile id="@($"b-img-{slot.Key}")" class="sr-only" accept=".png,.jpg,.jpeg,image/png,image/jpeg" OnChange="e => Upload(e, slot.Key)" disabled="@Busy" />
+                                        <label class="btn btn-secondary btn-sm" for="@($"b-img-{slot.Key}")"><Icon Name="upload" /> @(slot.Id is null ? "Upload" : "Change")<span class="sr-only"> @slot.Title.ToLowerInvariant()</span></label>
+                                        @if (slot.Id is not null) { <button type="button" class="btn btn-ghost btn-sm" @onclick="() => Set(slot.Key, null, null)">Use built-in<span class="sr-only"> @slot.Title.ToLowerInvariant()</span></button> }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </section>
+
+                <section class="card" aria-labelledby="b-colours">
+                    <div class="row-between">
+                        <h2 id="b-colours">Colours</h2>
+                        <button type="button" class="btn btn-ghost btn-sm" @onclick="ResetColours"><Icon Name="refresh" /> @BrandDefaults.Name colours</button>
+                    </div>
+                    <p class="caption">Six colours. Every other colour on screen is worked out from them, and adjusted where needed so text stays easy to read.</p>
+                    <div class="brand-colours">
+                        @foreach (var c in Colours)
+                        {
+                            <div class="field">
+                                <label for="@($"b-c-{c.Key}")">@c.Title</label>
+                                <div class="brand-colour">
+                                    <input type="color" aria-label="@c.Title: pick a colour" value="@Hex(c.Key)" @oninput="e => SetColour(c.Key, e.Value?.ToString())" />
+                                    <input id="@($"b-c-{c.Key}")" class="input" maxlength="7" spellcheck="false" autocapitalize="characters" value="@_colours[c.Key]" @onchange="e => SetColour(c.Key, e.Value?.ToString())" />
+                                </div>
+                                <span class="help">@c.Help</span>
+                                @if (Problem(c.Key) is { } problem) { <span class="error" role="alert">@problem</span> }
+                            </div>
+                        }
+                    </div>
+                </section>
+
+                <section class="card" aria-labelledby="b-fonts">
+                    <h2 id="b-fonts">Fonts</h2>
+                    <div class="form-grid">
+                        <div class="field"><label for="b-fh">Headings</label><select id="b-fh" class="select" @bind="_headingFont">@foreach (var f in BrandDefaults.Fonts) { <option value="@f">@f</option> }</select></div>
+                        <div class="field"><label for="b-fb">Everything else</label><select id="b-fb" class="select" @bind="_bodyFont">@foreach (var f in BrandDefaults.Fonts) { <option value="@f">@f</option> }</select></div>
+                    </div>
+                </section>
+            </div>
+
+            <aside class="brand-preview" aria-label="Preview" style="@BrandTheme.Declarations(Preview.Content)">
+                <p class="label">Preview</p>
+                <div class="brand-preview-dark">
+                    <PreviewLockup Brand="Preview" Logo="@SlotUrl("logoDark")" Symbol="@SlotUrl("symbolDark")" />
+                    @if (!string.IsNullOrWhiteSpace(_serviceLine)) { <p class="auth-service">@_serviceLine</p> }
+                    <p class="brand-preview-headline">@(string.IsNullOrWhiteSpace(_tagline) ? "Your classes and teachers, all in one place." : _tagline)</p>
+                    <span class="brand-preview-nav">Selected menu item</span>
+                </div>
+                <div class="brand-preview-light">
+                    <PreviewLockup Brand="Preview" Logo="@SlotUrl("logoLight")" Symbol="@SlotUrl("symbolLight")" Light="true" />
+                    <h3>A heading looks like this</h3>
+                    <p>And this is ordinary text, with <a href="/admin/branding" @onclick:preventDefault="true">a link</a> in it.</p>
+                    <div class="row">
+                        <span class="btn btn-primary btn-sm">Main button</span>
+                        <span class="btn btn-secondary btn-sm">Second button</span>
+                        <span class="badge blue">Selected</span>
+                        <span class="brand-preview-soft">Next class</span>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    }
+</DataView>
+
+@code {
+    private const long MaxBytes = 2_000_000;
+
+    private sealed record Slot(string Key, string Title, string Help, bool Dark, Guid? Id, string? Url);
+    private sealed record Colour(string Key, string Title, string Help);
+
+    private static readonly Colour[] Colours =
+    [
+        new("dark", "Dark background", "The side menu, the sign-in panel and the phone's status bar."),
+        new("onDark", "Text on dark", "Words on the dark background."),
+        new("ink", "Headings and text", "Headings and important words on white."),
+        new("main", "Main colour", "Buttons, links and whatever is selected."),
+        new("bright", "Bright accent", "Small highlights, such as the marker beside the selected menu item."),
+        new("soft", "Soft accent", "Gentle panels, such as the next class."),
+    ];
+
+    [SupplyParameterFromQuery(Name = "saved")] private string? SavedFlag { get; set; }
+    private bool Saved => SavedFlag == "1";
+
+    private bool _loaded;
+    private ApiException? _error;
+    private string? _rowVersion;
+    private string? _name, _shortName, _tagline, _serviceLine;
+    private string _headingFont = BrandDefaults.HeadingFont, _bodyFont = BrandDefaults.BodyFont;
+    private Dictionary<string, string> _colours = [];
+    // For each picture slot: the uploaded file, and an address this admin can view it at before it is saved.
+    private readonly Dictionary<string, (Guid Id, string Url)> _images = [];
+
+    protected override async Task LoadAsync()
+    {
+        var (editor, error) = await Fetch(() => Api.GetAsync<BrandEditorDto>("institution/branding"));
+        _error = error;
+        if (editor is null) return;
+        var c = editor.Content;
+        (_rowVersion, _name, _shortName, _tagline, _serviceLine) = (editor.RowVersion, c.Name, c.ShortName, c.Tagline, c.ServiceLine);
+        (_headingFont, _bodyFont) = (c.HeadingFont, c.BodyFont);
+        SetColours(BrandTheme.Safe(c.Colors));
+        _images.Clear();
+        foreach (var (key, id) in new[] { ("logoLight", c.LogoLightId), ("logoDark", c.LogoDarkId), ("symbolLight", c.SymbolLightId), ("symbolDark", c.SymbolDarkId), ("icon", c.AppIconId) })
+            if (id is { } saved) _images[key] = (saved, BrandView.ImageUrl(saved));
+        _loaded = true;
+    }
+
+    private void SetColours(BrandColorsDto c) => _colours = new()
+    {
+        ["dark"] = c.Dark, ["onDark"] = c.OnDark, ["ink"] = c.Ink, ["main"] = c.Main, ["bright"] = c.Bright, ["soft"] = c.Soft,
+    };
+
+    private void ResetColours() => SetColours(BrandDefaults.Colors);
+
+    private BrandColorsDto ColoursDto => new(_colours["dark"], _colours["ink"], _colours["main"], _colours["bright"], _colours["soft"], _colours["onDark"]);
+
+    // The colour for the picker, which only accepts a full #RRGGBB value.
+    private string Hex(string key) => BrandPalette.IsHex(_colours[key]) ? _colours[key] : "#000000";
+
+    private void SetColour(string key, string? value)
+    {
+        var v = (value ?? "").Trim().ToUpperInvariant();
+        _colours[key] = v.Length > 0 && v[0] != '#' ? "#" + v : v;
+    }
+
+    // The same checks the server makes on saving, shown while choosing.
+    private string? Problem(string key)
+    {
+        if (!BrandPalette.IsHex(_colours[key])) return "Write the colour as # and six letters or digits, for example #009EA0.";
+        var c = BrandTheme.Safe(ColoursDto);
+        return key switch
+        {
+            "dark" when BrandPalette.Contrast(c.Dark, "#FFFFFF") < 7 => "Too light: white words on it would be hard to read. Choose a darker colour.",
+            "ink" when BrandPalette.Contrast(c.Ink, "#FFFFFF") < 7 => "Too light to read on white. Choose a darker colour.",
+            "onDark" when BrandPalette.Contrast(c.OnDark, c.Dark) < 4.5 => "Hard to read on the dark background. Choose a lighter colour.",
+            _ => null,
+        };
+    }
+
+    private BrandContentDto Content => new()
+    {
+        Name = _name ?? "", ShortName = _shortName ?? "", Tagline = _tagline, ServiceLine = _serviceLine,
+        Colors = ColoursDto, HeadingFont = _headingFont, BodyFont = _bodyFont,
+        LogoLightId = Image("logoLight"), LogoDarkId = Image("logoDark"), SymbolLightId = Image("symbolLight"),
+        SymbolDarkId = Image("symbolDark"), AppIconId = Image("icon"),
+    };
+
+    private BrandView Preview => new(Content with { Colors = BrandTheme.Safe(ColoursDto), Name = string.IsNullOrWhiteSpace(_name) ? BrandDefaults.Name : _name.Trim() }, "preview");
+
+    private Guid? Image(string key) => _images.TryGetValue(key, out var image) ? image.Id : null;
+
+    // What a slot shows now: the uploaded picture, else the built-in one while the name is still the built-in name.
+    private string? SlotUrl(string key) => _images.TryGetValue(key, out var image) ? image.Url : key switch
+    {
+        "logoLight" => Preview.Logo(false), "logoDark" => Preview.Logo(true),
+        "symbolLight" => Preview.Symbol(false), "symbolDark" => Preview.Symbol(true),
+        _ => Preview.AppIcon("icon-192.png"),
+    };
+
+    private IEnumerable<Slot> Slots =>
+    [
+        new("logoLight", "Logo for light backgrounds", "Symbol and name side by side. Used on white pages and printed receipts.", false, Image("logoLight"), SlotUrl("logoLight")),
+        new("logoDark", "Logo for dark backgrounds", "The same logo in light colours. Used in the side menu and on the sign-in page.", true, Image("logoDark"), SlotUrl("logoDark")),
+        new("symbolLight", "Symbol for light backgrounds", "The symbol alone, for small spaces.", false, Image("symbolLight"), SlotUrl("symbolLight")),
+        new("symbolDark", "Symbol for dark backgrounds", "The symbol alone, in light colours.", true, Image("symbolDark"), SlotUrl("symbolDark")),
+        new("icon", "App icon", "Square PNG with its own background, at least 512 × 512. Used on the phone's home screen and the browser tab.", false, Image("icon"), SlotUrl("icon")),
+    ];
+
+    private void Set(string key, Guid? id, string? url)
+    {
+        if (id is { } file && url is not null) _images[key] = (file, url);
+        else _images.Remove(key);
+    }
+
+    private async Task Upload(InputFileChangeEventArgs e, string key)
+    {
+        var file = e.File;
+        if (file.ContentType is not ("image/png" or "image/jpeg")) { Toasts.Show("Choose a PNG or JPEG picture.", ToastKind.Error); return; }
+        if (key == "icon" && file.ContentType != "image/png") { Toasts.Show("The app icon must be a PNG picture.", ToastKind.Error); return; }
+        if (file.Size > MaxBytes) { Toasts.Show("This picture is larger than 2 MB.", ToastKind.Error); return; }
+        await Run(async () =>
+        {
+            using var form = new MultipartFormDataContent();
+            var content = new StreamContent(file.OpenReadStream(MaxBytes));
+            content.Headers.ContentType = new(file.ContentType);
+            form.Add(content, "file", file.Name);
+            var image = await Api.PostFormAsync<BrandImageDto>("institution/branding/images", form);
+            // Not part of the brand until saved, so it is shown through this admin's own short-lived link.
+            Set(key, image.Id, await Api.FileUrlAsync(image.Id, Config["Api:PublicBaseUrl"]!));
+        }, "Picture added. Save to use it.");
+    }
+
+    private async Task Save()
+    {
+        if (Colours.Select(c => Problem(c.Key)).FirstOrDefault(p => p is not null) is { } problem) { Toasts.Show(problem, ToastKind.Error); return; }
+        if (!await Run(() => Api.PutAsync("institution/branding", new SaveBrandRequest(Content, _rowVersion)))) return;
+        Brands.Forget();
+        // Colours and fonts live in the page head, which only a full load rewrites.
+        Nav.NavigateTo("/admin/branding?saved=1", forceLoad: true);
+    }
+}

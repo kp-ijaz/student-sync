@@ -1,0 +1,132 @@
+@page "/tuition/{Code}"
+@page "/tuition/{Code}/privacy"
+@page "/tuition/{Code}/{Section}"
+@page "/tuition/{Code}/teachers/{Teacher}"
+@page "/tuition/{Code}/{Grade}/{Subject}"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout StudentSync.Web.Components.Layout.SiteLayout
+@inject PublicSiteReader Reader
+@inject NavigationManager Nav
+@inject IConfiguration Config
+@* The public website. Rendered on the server with no sign-in and no live connection, so search engines can read it. *@
+@if (_site is null || !Found)
+{
+    <PageTitle>Page not found</PageTitle>
+    <HeadContent><meta name="robots" content="noindex" /></HeadContent>
+}
+else
+{
+    <PageTitle>@Title</PageTitle>
+    <HeadContent>
+        <meta name="description" content="@Description" />
+        <link rel="canonical" href="@Canonical" />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="@_site.InstituteName" />
+        <meta property="og:title" content="@Title" />
+        <meta property="og:description" content="@Description" />
+        <meta property="og:url" content="@Canonical" />
+        <meta property="og:image" content="@ShareImage" />
+        <meta name="twitter:card" content="summary_large_image" />
+        @((MarkupString)StructuredData)
+    </HeadContent>
+}
+@if (_site is null)
+{
+    <StateView Page="true" Illustration="@Illustrations.NotFound" Title="@(_failed ? "This page could not be loaded" : "This website is not available")"
+               Message="@(_failed ? "Please try again in a moment." : "Please contact the centre directly.")">
+        <a class="btn btn-secondary btn-pill" href="/login">Sign in</a>
+    </StateView>
+}
+else
+{
+    <SiteView Site="_site" Grade="@Grade" Subject="@Subject" Teacher="@Teacher" Privacy="IsPrivacy" Section="@Section" />
+}
+
+@code {
+    [Parameter] public string Code { get; set; } = "";
+    [Parameter] public string? Section { get; set; }
+    private PublicSitePage? InfoPage => PublicSitePages.Find(Section);
+    [Parameter] public string? Grade { get; set; }
+    [Parameter] public string? Subject { get; set; }
+    [Parameter] public string? Teacher { get; set; }
+    [CascadingParameter] private HttpContext? Http { get; set; }
+    private PublicSiteDto? _site;
+    private bool _failed;
+
+    private bool IsPrivacy => new Uri(Nav.Uri).AbsolutePath.TrimEnd('/').EndsWith("/privacy", StringComparison.OrdinalIgnoreCase) && Grade is null && Teacher is null;
+    private SiteOfferingDto? Offering => _site?.Offerings.FirstOrDefault(o => o.GradeSlug == Grade?.ToLowerInvariant() && o.SubjectSlug == Subject?.ToLowerInvariant());
+    private SiteTeacherDto? Person => _site?.Teachers.FirstOrDefault(t => t.Slug == Teacher?.ToLowerInvariant());
+    private bool Found => (Section is null || InfoPage is not null) && (Grade is null || Offering is not null) && (Teacher is null || Person is not null) && (!IsPrivacy || _site?.Content.Privacy is not null);
+
+    private string Origin => Nav.BaseUri.TrimEnd('/');
+    private string Home => $"{Origin}/tuition/{_site!.Code}";
+    private string Canonical => InfoPage is { } info ? $"{Home}/{info.Slug}" : Offering is { } o ? $"{Home}/{o.GradeSlug}/{o.SubjectSlug}" : Person is { } t ? $"{Home}/teachers/{t.Slug}" : IsPrivacy ? $"{Home}/privacy" : Home;
+    private string ShareImage => _site!.HeroImageUrl is { } url ? ApiClient.PublicUrl(url, Config["Api:PublicBaseUrl"])! : $"{Origin}/images/welcome/live.jpg";
+
+    private string Title => InfoPage is { } info ? $"{info.Label} | {_site!.InstituteName}" : Offering is { } o ? $"{o.Grade} {o.Subject} Online Tuition{(o.Syllabi.Count > 0 ? $" ({string.Join(", ", o.Syllabi)})" : "")} | {_site!.InstituteName}"
+        : Person is { } t ? $"{t.Name}{(t.Specialisations is null ? "" : $", {t.Specialisations} tutor")} | {_site!.InstituteName}"
+        : IsPrivacy ? $"Privacy | {_site!.InstituteName}"
+        : _site!.Content.SearchTitle ?? $"{_site.Content.Headline ?? "Online tuition"} | {_site.InstituteName}";
+
+    private string Description => InfoPage is { } info ? $"{info.Description} {_site!.InstituteName}." : IsPrivacy ? $"Read the privacy information published by {_site!.InstituteName}." : Offering is { } o ? $"One-to-one online {o.Subject} tuition for {o.Grade} at {_site!.InstituteName}.{(o.Chapters.Count > 0 ? " Covers " + string.Join(", ", o.Chapters.Take(3)) + " and more." : "")}"
+        : Person is { } t ? $"{t.Name} teaches {(t.Subjects.Count > 0 ? string.Join(", ", t.Subjects) : t.Specialisations ?? "online")} at {_site!.InstituteName}."
+        : _site!.Content.SearchDescription ?? _site.Content.Intro ?? $"Online tuition at {_site.InstituteName}.";
+
+    // schema.org data. No ratings or reviews: search engines do not accept them when a business publishes its own.
+    // The default JSON encoder escapes <, > and &, so text typed by the admin cannot end the script element.
+    private string StructuredData
+    {
+        get
+        {
+            var c = _site!.Content;
+            var graph = new List<object?>
+            {
+                Node("EducationalOrganization", ("@id", $"{Home}#organization"), ("name", _site.InstituteName), ("url", Home), ("description", c.Intro),
+                    ("telephone", c.Phone), ("email", c.Email), ("address", c.Address), ("foundingDate", c.EstablishedYear?.ToString()), ("image", ShareImage)),
+            };
+            var crumbs = new List<(string Name, string Url)> { (_site.InstituteName, Home) };
+            if (Offering is { } o)
+            {
+                graph.Add(Node("Service", ("name", $"{o.Grade} {o.Subject} online tuition"), ("serviceType", "Online tuition"), ("provider", Node(null, ("@id", $"{Home}#organization"))), ("url", Canonical)));
+                crumbs.Add(($"{o.Grade} {o.Subject}", Canonical));
+            }
+            if (Person is { } t)
+            {
+                graph.Add(Node("Person", ("name", t.Name), ("jobTitle", "Teacher"), ("description", t.Bio), ("worksFor", Node(null, ("@id", $"{Home}#organization"))), ("url", Canonical)));
+                crumbs.Add((t.Name, Canonical));
+            }
+            if (InfoPage is { } info)
+            {
+                graph.Add(Node(info.Slug == "about" ? "AboutPage" : info.Slug == "contact" ? "ContactPage" : "WebPage", ("name", Title), ("description", Description), ("url", Canonical), ("isPartOf", Node(null, ("@id", $"{Home}#website")))));
+                crumbs.Add((info.Label, Canonical));
+            }
+            graph.Add(Node("WebSite", ("@id", $"{Home}#website"), ("url", Home), ("name", _site.InstituteName)));
+            if (IsPrivacy) crumbs.Add(("Privacy", Canonical));
+            if (crumbs.Count > 1)
+                graph.Add(Node("BreadcrumbList", ("itemListElement", crumbs.Select((x, i) => Node("ListItem", ("position", i + 1), ("name", x.Name), ("item", x.Url))).ToList())));
+            var json = System.Text.Json.JsonSerializer.Serialize(Node(null, ("@context", "https://schema.org"), ("@graph", graph)));
+            return $"<script type=\"application/ld+json\">{json}</script>";
+        }
+    }
+
+    private static Dictionary<string, object> Node(string? type, params (string Key, object? Value)[] values)
+    {
+        var node = values.Where(v => v.Value is not null).ToDictionary(v => v.Key, v => v.Value!);
+        if (type is not null) node["@type"] = type;
+        return node;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        (_site, _failed) = await Reader.ReadAsync(Code);
+
+        // The status is set as the response starts: set earlier, the page body is dropped and the app's own
+        // "not found" page (which needs a sign-in) would take its place.
+        if (Http is { Response.HasStarted: false } && (_site is null || !Found))
+        {
+            var status = _failed ? 503 : 404;
+            Http.Response.OnStarting(() => { Http.Response.StatusCode = status; return Task.CompletedTask; });
+        }
+    }
+}

@@ -43,7 +43,7 @@ Pair with `frontend-design` for page composition and `visual-regression-qa` for 
   shadows and fonts come from `:root` / `tokens.dart`. A new value needs a new token in **both** platforms
   and a row in DESIGN.md §1/§3 in the same change.
 - **Contrast-safe text:** body `#1E293B`, secondary `#475569`; Slate `#64748B` only for icons/borders/large
-  text; orange never as body text (use `--ss-orange-text`/`--ss-orange-deep` on light surfaces).
+  text; orange never as body text (use `--ss-accent-text`/`--ss-accent-deep` on light surfaces; brand tokens are `--ss-dark/-ink/-main/-bright/-soft`, set from Admin ▸ Branding — see DESIGN.md §1).
 - **Gradient placement is fixed** (sign-in hero, `HeroCard`, selected pill of `Segmented`/`PillTabs`/
   `.segmented`/`.tabs`, initials avatar). Nowhere else.
 - **Status colours have one source** (`StatusStyles` / `status_styles.dart`). Add new statuses (e.g. hour

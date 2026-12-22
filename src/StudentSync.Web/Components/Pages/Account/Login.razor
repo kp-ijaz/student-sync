@@ -3,7 +3,7 @@
 @attribute [ExcludeFromInteractiveRouting]
 @layout AuthLayout
 
-<PageTitle>Sign in · Student Sync</PageTitle>
+<AppTitle Value="Sign in" />
 <form method="post" action="/account/login" data-enhance="false" novalidate>
     <AntiforgeryToken />
     <input type="hidden" name="returnUrl" value="@ReturnUrl" />
@@ -32,7 +32,7 @@
             <span class="caption" id="remember-hint">Untick this on a shared or public computer.</span>
         </div>
         <button class="btn btn-primary btn-pill btn-block" type="submit">Sign in</button>
-        <p class="caption" style="text-align:center;margin:0">New students receive their sign-in details from the institute office. Forgot your password? Ask the office to reset it. Student Sync never asks for your password by email or message.</p>
+        <p class="caption" style="text-align:center;margin:0">New students receive their sign-in details from the institute office. Forgot your password? Ask the office to reset it. We never ask for your password by email or message.</p>
     </div>
 </form>
 
@@ -50,7 +50,7 @@
         "parent_access_disabled" => "Parent accounts are not used at this institute. Please contact the institute office.",
         "locked_out" => "Too many failed attempts. Try again in 15 minutes.",
         "tenant_inactive" => "Sign-in is currently disabled. Contact the institute office.",
-        "unavailable" => "Student Sync is temporarily unreachable. Please try again shortly.",
+        "unavailable" => "The app is temporarily unreachable. Please try again shortly.",
         _ => "We couldn't sign you in. Please try again.",
     };
 }

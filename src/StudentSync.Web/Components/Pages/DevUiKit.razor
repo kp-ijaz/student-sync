@@ -123,7 +123,7 @@ else
     private readonly IReadOnlyList<PillTabs<string>.Tab> _tabs = [new("assignments", "Assignments", 2), new("exams", "Exams"), new("videos", "Videos", 5)];
     private readonly IReadOnlyList<ShortcutItem> _shortcuts =
         [new("Timetable", "/timetable", "calendar"), new("Videos", "/videos", "video", "violet"), new("Homework", "/learning", "clipboard", "green"), new("My progress", "/progress", "chart-line", "orange")];
-    private readonly ApiException _offline = new(503, "unavailable", "The Student Sync service is unreachable. Check your connection and try again.", null, null);
+    private readonly ApiException _offline = new(503, "unavailable", "The service is unreachable. Check your connection and try again.", null, null);
     private readonly ApiException _forbidden = new(403, "forbidden", "You do not have permission to do that.", null, null);
     private readonly MetricDto _metric = new("Attendance", "82%", "Present or late ÷ marked sessions in the last 90 days.", 82);
 }

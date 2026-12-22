@@ -23,6 +23,10 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
         [FilePurpose.Recording] = (2_000_000_000, ["video/mp4", "video/quicktime", "video/webm", "audio/mpeg", "audio/mp4", "audio/webm", "audio/wav"]),
         // video/quicktime: iPhone camera-roll videos are QuickTime .mov files.
         [FilePurpose.PrerecordedVideo] = (2_000_000_000, ["video/mp4", "video/quicktime", "video/webm"]),
+        // Website pictures: JPEG/PNG only, so their metadata can be removed before anyone on the internet sees them.
+        [FilePurpose.SiteImage] = (5_000_000, ["image/png", "image/jpeg"]),
+        // Logos and the app icon: shown to everyone, signed in or not, so the same two formats and no metadata.
+        [FilePurpose.BrandImage] = (2_000_000, ["image/png", "image/jpeg"]),
         [FilePurpose.Transcript] = (5_000_000, ["text/vtt", "application/x-subrip", "text/plain"]),
         [FilePurpose.AssignmentAttachment] = (25_000_000, ["application/pdf", "image/png", "image/jpeg", "image/webp", "text/plain", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]),
         [FilePurpose.Submission] = (25_000_000, ["application/pdf", "image/png", "image/jpeg", "image/webp", "text/plain", "audio/mpeg", "audio/mp4", "audio/webm", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]),
@@ -87,7 +91,7 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
                 var read = await fs.ReadAsync(head, ct);
                 if (!SignatureMatches(contentType, head.AsSpan(0, read))) throw RequestValidationException.For("file", "The file contents do not match its type.");
             }
-            if (purpose == FilePurpose.Avatar)
+            if (purpose is FilePurpose.Avatar or FilePurpose.SiteImage or FilePurpose.BrandImage)
             {
                 // Privacy: phone photos carry GPS position and device details. Drop metadata before the file is stored.
                 byte[] stripped;
@@ -186,6 +190,9 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
                     var studentId = await db.StudentSchoolReports.Where(r => r.FileId == id).Select(r => (Guid?)r.StudentId).FirstOrDefaultAsync(ct);
                     return studentId is { } sid && await (await access.VisibleStudentIdsAsync(ct)).AnyAsync(x => x == sid, ct);
                 }
+            case FilePurpose.SiteImage:
+            case FilePurpose.BrandImage:
+                return access.IsAdmin;
             case FilePurpose.Transcript:
                 return staff && await db.Transcripts.AnyAsync(t => sessions.Any(s => s.Id == t.SessionId && (access.IsAdmin || s.TeacherId == user.UserId)), ct);
             case FilePurpose.AssignmentAttachment:

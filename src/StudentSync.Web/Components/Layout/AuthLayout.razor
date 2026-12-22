@@ -1,13 +1,17 @@
 @inherits LayoutComponentBase
-@* Sign-in: a brand-gradient hero with the welcome photos (desktop), or a compact gradient header
-   that the form card overlaps (phones/tablets), as in the mobile app. *@
+@inject BrandState Brands
+@* Sign-in: a dark brand panel with the logo, the brand's tagline and the double arch (desktop), or a compact dark
+   header that the form card overlaps (phones/tablets). Every word and picture of the brand comes from Admin ▸ Branding. *@
 <div class="auth">
     <InstallBanner />
-    <section class="auth-hero" aria-label="About Student Sync">
-        <BrandLockup OnDark="true" Class="auth-lockup" />
+    <section class="auth-hero" aria-label="About @_brand.Name">
+        <div class="auth-brand">
+            <BrandLockup OnDark="true" Class="auth-lockup" />
+            @if (_brand.ServiceLine is { Length: > 0 } service) { <p class="auth-service">@service</p> }
+        </div>
         <div>
-            <p class="auth-headline">Your classes, videos and teachers — all in one place</p>
-            <p class="lead">Batch classes, group sessions and one-to-one tuition, with every lesson's notes, recordings and homework together.</p>
+            <p class="auth-headline">@Headline</p>
+            <p class="lead">Your classes, notes, class videos and homework, together in one place.</p>
         </div>
         <div class="auth-photos" aria-hidden="true">
             <img src="images/welcome/live.jpg" alt="" />
@@ -18,10 +22,23 @@
             <li>Class videos unlock automatically around each live class</li>
             <li>Times are shown in each person's own time zone</li>
         </ul>
+        @* The double arch: two curves that echo the letter m, running off the corner. *@
+        <svg class="auth-arch" viewBox="0 0 510 300" aria-hidden="true" focusable="false">
+            <path d="M0 300V150a150 150 0 0 1 300 0v150h-90V150a60 60 0 0 0-120 0v150z" />
+            <path d="M210 300V150a150 150 0 0 1 300 0v150h-90V150a60 60 0 0 0-120 0v150z" />
+        </svg>
     </section>
     <div class="auth-mobile-head">
         <BrandLockup OnDark="true" Class="auth-lockup" />
-        <p>Your classes, videos and teachers — all in one place.</p>
+        <p>@Headline</p>
     </div>
     <main class="auth-form"><div class="auth-card">@Body</div></main>
 </div>
+
+@code {
+    private BrandView _brand = BrandView.Default;
+
+    protected override async Task OnInitializedAsync() => _brand = await Brands.GetAsync();
+
+    private string Headline => _brand.Tagline is { Length: > 0 } tagline ? tagline : "Your classes and teachers, all in one place.";
+}

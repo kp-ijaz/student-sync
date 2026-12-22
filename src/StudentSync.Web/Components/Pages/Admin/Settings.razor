@@ -83,7 +83,7 @@
         {
             <div class="card">
                 <div class="card-head"><h2>@_sub.PlanName plan</h2><span class="badge @(_sub.Status is SubscriptionStatus.Active or SubscriptionStatus.Trialing ? "green" : "amber")">@_sub.Status</span></div>
-                <p class="small">@(_sub.CurrentPeriodEndUtc is { } e ? $"Current period ends {Time.Date(e, Tz)}." : "") @(_sub.BillingProviderConfigured ? "" : "Billing is managed by the Student Sync team; no card payments are taken in the app.")</p>
+                <p class="small">@(_sub.CurrentPeriodEndUtc is { } e ? $"Current period ends {Time.Date(e, Tz)}." : "") @(_sub.BillingProviderConfigured ? "" : "Billing is managed by the team that runs this app; no card payments are taken in the app.")</p>
                 <div class="stack-sm">
                     <Usage Label="Active students" Used="_sub.Usage.Students" Limit="_sub.Usage.MaxStudents" />
                     <Usage Label="Active teachers" Used="_sub.Usage.Teachers" Limit="_sub.Usage.MaxTeachers" />

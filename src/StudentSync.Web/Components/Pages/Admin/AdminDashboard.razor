@@ -7,7 +7,7 @@
    compared with last month) → one grid of cards: money in and out, attendance, enquiries, students by class, what
    needs the admin, coming classes and fees due. The grid follows the width the page really has (container queries),
    so it is right with the side menu docked or hidden. Every tile and card opens the page that owns its figures. *@
-<PageTitle>Home · Student Sync</PageTitle>
+<AppTitle Value="Home" />
 <HomeGreeting FullName="@Me?.FullName" PhotoUrl="@Me?.PhotoUrl" Tz="@Tz" Caption="@Me?.TenantName">
     <Actions>
         <a class="btn btn-secondary btn-pill" href="/admin/students/new"><Icon Name="user-plus" /> Admit student</a>
@@ -41,8 +41,8 @@
                     else
                     {
                         <dl class="dash-trio" aria-label="This month">
-                            <div><dt><span class="donut-swatch" style="background:var(--ss-blue)" aria-hidden="true"></span> Received</dt><dd>@Money.Format(_money.Income, _money.CurrencyCode)</dd></div>
-                            <div><dt><span class="donut-swatch" style="background:var(--ss-orange-deep)" aria-hidden="true"></span> Paid out</dt><dd>@Money.Format(_money.Salaries + _money.Expenses, _money.CurrencyCode)</dd></div>
+                            <div><dt><span class="donut-swatch" style="background:var(--ss-main)" aria-hidden="true"></span> Received</dt><dd>@Money.Format(_money.Income, _money.CurrencyCode)</dd></div>
+                            <div><dt><span class="donut-swatch" style="background:var(--ss-warn-deep)" aria-hidden="true"></span> Paid out</dt><dd>@Money.Format(_money.Salaries + _money.Expenses, _money.CurrencyCode)</dd></div>
                             <div><dt>@(_money.Profit < 0 ? "Loss" : "Profit")</dt><dd class="@(_money.Profit < 0 ? "neg" : "pos")">@Money.Format(Math.Abs(_money.Profit), _money.CurrencyCode)</dd></div>
                         </dl>
                         <MonthBars Months="MoneyPoints" FirstLabel="Fees received" SecondLabel="Salaries and expenses paid" Format="@(v => Money.Format(v, _money.CurrencyCode))" EmptyText="No payments recorded in the last six months." />
@@ -163,9 +163,9 @@
             var open = m.Leads - m.Admitted - m.Lost;
             return
             [
-                new("Still open", open, "var(--ss-blue)", "/marketing/leads?status=open"),
+                new("Still open", open, "var(--ss-main)", "/marketing/leads?status=open"),
                 new("Admitted", m.Admitted, "var(--ss-success)", "/marketing/leads?status=Admitted"),
-                new("Not interested", m.Lost, "var(--ss-orange-deep)", "/marketing/leads?status=NotInterested"),
+                new("Not interested", m.Lost, "var(--ss-warn-deep)", "/marketing/leads?status=NotInterested"),
             ];
         }
     }

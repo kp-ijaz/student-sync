@@ -62,7 +62,7 @@ public sealed class SessionStore(IDistributedCache cache, IDataProtectionProvide
     private static string Key(string sid) => "ss-session:" + sid;
 }
 
-/// <summary>Typed client for the Student Sync API. Refreshes the access token transparently (one refresh at a time per session).</summary>
+/// <summary>Typed client for the API. Refreshes the access token transparently (one refresh at a time per session).</summary>
 public sealed class ApiClient(HttpClient http, SessionStore store, AuthenticationStateProvider auth)
 {
     public static readonly JsonSerializerOptions Json = SessionStore.Json;
@@ -132,7 +132,7 @@ public sealed class ApiClient(HttpClient http, SessionStore store, Authenticatio
         if (idempotencyKey is not null) request.Headers.Add("Idempotency-Key", idempotencyKey);
         HttpResponseMessage response;
         try { response = await http.SendAsync(request, ct); }
-        catch (HttpRequestException) { throw new ApiException(503, "unavailable", "The Student Sync service is unreachable. Check your connection and try again.", null, null); }
+        catch (HttpRequestException) { throw new ApiException(503, "unavailable", "The service is unreachable. Check your connection and try again.", null, null); }
         if (response.IsSuccessStatusCode) return response;
         throw await ToExceptionAsync(response);
     }

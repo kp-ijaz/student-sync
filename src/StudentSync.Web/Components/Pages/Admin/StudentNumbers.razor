@@ -3,7 +3,7 @@
 @inherits AppPage
 @* Reports ▸ Students by class (admins only, owner request 2026-11-17): how many active students are in each class,
    each syllabus and each academic year, with a class × syllabus grid. *@
-<PageTitle>Students by class · Student Sync</PageTitle>
+<AppTitle Value="Students by class" />
 <PageHeader Title="Students by class" Subtitle="Active students in each class, syllabus and academic year." />
 
 <DataView Loading="_d is null && _error is null" Error="_error" OnRetry="LoadAsync">

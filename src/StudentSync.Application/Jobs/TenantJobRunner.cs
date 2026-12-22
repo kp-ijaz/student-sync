@@ -55,7 +55,7 @@ public sealed class TenantJobRunner(IServiceScopeFactory scopes, ILogger<TenantJ
             var today = scope.ServiceProvider.GetRequiredService<IClock>().UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
             await scope.ServiceProvider.GetRequiredService<NotificationService>().NotifyAsync(admins, NotificationType.AutomationFailed,
                 $"An automatic task did not finish: {JobLabel(job)}",
-                "Student Sync will try again automatically. If this keeps happening, check Settings ▸ Integrations (email, SMS, payments) or contact support.",
+                "It will be tried again automatically. If this keeps happening, check Settings ▸ Integrations (email, SMS, payments) or contact support.",
                 "/admin/settings?tab=automations", $"job-failed:{job}:{today}", ct);
             await db.SaveChangesAsync(ct);
         }

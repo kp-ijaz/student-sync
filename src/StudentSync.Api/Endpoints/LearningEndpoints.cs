@@ -121,7 +121,7 @@ public static class LearningEndpoints
         var f = api.MapGroup("/files").WithTags("Files");
         f.MapPost("/", async (IFormFile file, [FromForm] FilePurpose purpose, FileService s, CancellationToken ct) =>
         {
-            if (purpose is FilePurpose.Recording or FilePurpose.PrerecordedVideo or FilePurpose.Material or FilePurpose.AssignmentAttachment or FilePurpose.Avatar)
+            if (purpose is FilePurpose.Recording or FilePurpose.PrerecordedVideo or FilePurpose.Material or FilePurpose.AssignmentAttachment or FilePurpose.Avatar or FilePurpose.SiteImage or FilePurpose.BrandImage)
                 throw RequestValidationException.For("purpose", "Use the dedicated upload endpoint for this file type.");
             var (stream, name, type, length) = await Read(file);
             await using (stream) return await s.UploadAsync(stream, name, type, length, purpose, ct);

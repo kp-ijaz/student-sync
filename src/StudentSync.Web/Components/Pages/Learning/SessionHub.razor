@@ -6,7 +6,7 @@
     @if (_s is not null && Me is not null && IsStudent)
     {
         @* Students: one scrolling page with the class's notes, assignments, videos and the rest (no tabs). *@
-        <PageTitle>@_s.Title · Student Sync</PageTitle>
+        <AppTitle Value="@_s.Title" />
         <StudentClassView @key="_s.Id" Me="Me" Session="_s" Section="@TabParam" />
     }
     else if (_s is not null && Me is not null)

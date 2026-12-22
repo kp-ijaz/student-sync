@@ -61,6 +61,10 @@ builder.Services.AddSingleton<SessionStore>();
 builder.Services.AddSingleton<MarkdownRenderer>();
 builder.Services.AddHttpClient<ApiClient>(c => c.BaseAddress = new Uri(builder.Configuration["Api:BaseUrl"] ?? "http://localhost:5080/"));
 builder.Services.AddHttpClient("api-anon", c => c.BaseAddress = new Uri(builder.Configuration["Api:BaseUrl"] ?? "http://localhost:5080/"));
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<PublicSiteReader>();
+builder.Services.AddSingleton<BrandReader>();
+builder.Services.AddScoped<BrandState>();
 builder.Services.AddScoped<ToastService>();
 builder.Services.AddScoped<ShellState>();
 builder.Services.AddScoped<RealtimeService>();
@@ -90,6 +94,35 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapHealthChecks("/health/live");
+app.MapBrand();
+
+// ---------- Public website: what search engines may read ----------
+app.MapGet("/robots.txt", (HttpContext http) => Results.Text(
+    $"User-agent: *\nAllow: /tuition/\nAllow: /enquire/\nAllow: /css/\nAllow: /images/\nDisallow: /\nSitemap: {http.Request.Scheme}://{http.Request.Host}/sitemap.xml\n",
+    "text/plain")).AllowAnonymous();
+
+app.MapGet("/sitemap.xml", async (HttpContext http, PublicSiteReader reader, CancellationToken ct) =>
+{
+    var origin = $"{http.Request.Scheme}://{http.Request.Host}";
+    var pages = new List<string>();
+    // A partial list would tell search engines pages had gone, so any failure asks them to come back later.
+    if (await reader.PublishedCodesAsync(ct) is not { } codes) return Results.StatusCode(503);
+    foreach (var code in codes)
+    {
+        var (site, failed) = await reader.ReadAsync(code, ct);
+        if (failed) return Results.StatusCode(503);
+        if (site is null) continue;
+        var home = $"{origin}/tuition/{site.Code}";
+        pages.Add(home);
+        pages.AddRange(PublicSitePages.All.Select(p => $"{home}/{p.Slug}"));
+        pages.AddRange(site.Offerings.Select(o => $"{home}/{o.GradeSlug}/{o.SubjectSlug}"));
+        pages.AddRange(site.Teachers.Select(t => $"{home}/teachers/{t.Slug}"));
+        if (site.Content.Privacy is not null) pages.Add($"{home}/privacy");
+    }
+    System.Xml.Linq.XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
+    var xml = new System.Xml.Linq.XElement(ns + "urlset", pages.Select(p => new System.Xml.Linq.XElement(ns + "url", new System.Xml.Linq.XElement(ns + "loc", new Uri(p).AbsoluteUri))));
+    return Results.Text(xml.ToString(), "application/xml");
+}).AllowAnonymous();
 
 // ---------- Public enquiry form (no sign-in): a plain form post, forwarded to the API ----------
 app.MapPost("/enquire/{code}/send", async (string code, [FromForm] string? studentName, [FromForm] string? phone, [FromForm] string? guardianName,
@@ -134,7 +167,9 @@ app.MapPost("/account/login", async ([FromForm] string email, [FromForm] string 
     var sid = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
     await store.SaveAsync(sid, new SessionTokens(auth.AccessToken, auth.AccessTokenExpiresAtUtc, auth.RefreshToken, auth.RefreshTokenExpiresAtUtc, auth.User));
     var identity = new ClaimsIdentity([new Claim("sid", sid), new Claim(ClaimTypes.Name, auth.User.FullName), new Claim(ClaimTypes.Role, auth.User.Role.ToString()),
-        new Claim(ClaimTypes.NameIdentifier, auth.User.Id.ToString())], CookieAuthenticationDefaults.AuthenticationScheme);
+        new Claim(ClaimTypes.NameIdentifier, auth.User.Id.ToString()),
+        // Which institute's brand to show (Admin ▸ Branding).
+        new Claim("tenant", auth.User.TenantId?.ToString() ?? "")], CookieAuthenticationDefaults.AuthenticationScheme);
     // Kept: a persistent cookie that survives closing the browser or app and slides for persistentSession (the
     // handler keeps the issued-to-expiry span when it renews). Not kept: a browser-session cookie (ExpireTimeSpan).
     await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity),

@@ -256,6 +256,11 @@ internal static class ModelConfiguration
                 t.HasCheckConstraint("CK_Campaigns_Dates", "\"EndsOn\" IS NULL OR \"EndsOn\" >= \"StartsOn\"");
             });
         });
+        // One public website per institute.
+        b.Entity<StudentSync.Domain.Website.PublicSite>(e => e.HasIndex(x => x.TenantId).IsUnique());
+        Max<StudentSync.Domain.Website.PublicSite>(b, x => x.ContentJson);
+        b.Entity<StudentSync.Domain.Branding.BrandProfile>(e => e.HasIndex(x => x.TenantId).IsUnique());
+        Max<StudentSync.Domain.Branding.BrandProfile>(b, x => x.ContentJson);
         b.Entity<StudentSync.Domain.Marketing.Lead>(e =>
         {
             e.HasIndex(x => new { x.Status, x.NextFollowUpOn });

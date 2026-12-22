@@ -9,7 +9,7 @@
     {
         var media = Syllabus.Media(s.Chapters);
         var (upcoming, past) = Syllabus.Classes(s.Chapters, DateTime.UtcNow);
-        <PageTitle>@s.Name · Student Sync</PageTitle>
+        <AppTitle Value="@s.Name" />
         <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/subjects">My subjects</a> ›</nav>
         <ClassCover Subject="@s.Name" Title="@s.CourseName" Height="clamp(170px, 20vw, 230px)" Class="st-subject-hero">
             <div class="row-between" style="flex-wrap:nowrap">
