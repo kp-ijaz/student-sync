@@ -158,6 +158,34 @@ for (const [name, viewport] of Object.entries(viewports)) {
       await page.click('label[for="tour-both"]');
     }
   }
+  if (await page.$("#callback-form")) {
+    // Never create a lead during layout tests. Exercise the real markup with a local form response.
+    await page.evaluate(() => {
+      const original = window.fetch;
+      const form = document.getElementById("callback-form");
+      window.fetch = async (url, options) => {
+        if (url !== form.action) return original(url, options);
+        const data = options.body;
+        if (options.method !== "POST" || data.get("topic") !== "Fees" || data.get("studentName") !== "Example"
+            || data.get("guardianName") !== "Parent" || !data.get("__RequestVerificationToken"))
+          return { ok: false, url: url + "?error=invalid" };
+        return { ok: true, url: url + "?sent=1" };
+      };
+    });
+    await page.evaluate(() => document.querySelector("[data-callback-link]").click());
+    await page.waitForSelector("#callback-h:focus");
+    await page.click('#callback-form [value="Fees"] + span');
+    await page.type('#callback-form [name="studentName"]', "Example");
+    await page.type('#callback-form [name="guardianName"]', "Parent");
+    await page.type('#callback-form [name="phone"]', "123");
+    await page.click("#callback-form button[type=submit]");
+    if (!await page.$('#callback-form [name="phone"]:invalid')) problems.push(name + ": short callback number accepted");
+    await page.type('#callback-form [name="phone"]', "456789");
+    await page.click("#callback-form button[type=submit]");
+    await page.waitForSelector(".bm-call-success:not([hidden])");
+    await page.click("[data-new-enquiry]");
+    if (await page.$eval('#callback-form [name="phone"]', input => input.value)) problems.push(name + ": callback did not reset");
+  }
   const subject = await page.$eval("#classes .site-class-list a", (a) => a.getAttribute("href"));
   await page.goto(`${BASE_URL}${subject}`, { waitUntil: "networkidle0" });
   await page.waitForSelector(".site h1");

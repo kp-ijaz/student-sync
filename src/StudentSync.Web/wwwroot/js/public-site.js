@@ -326,7 +326,7 @@
             animation.addEventListener('cancel', done, { once: true });
         }
     }, { threshold: 0, rootMargin: '0px 0px -30px 0px' });
-    const targets = [...site.querySelectorAll('.site-heading, .bm-benefits li, .bm-tour-layout, .site-faq-list details, .bm-desk-intro, .bm-bento > li, .bm-rows > li, .site-learning-photo, .site-about, .site-panel, .site-info-card, .site-course-card, .site-directory-teacher, .site-resource, .site-info-cta, .site-class-list > li, .site-teachers > li, .site-points > li, .site-steps > li, .site-quotes > li, .site-results > li')];
+    const targets = [...site.querySelectorAll('.site-heading, .bm-call-intro, .bm-call-form, .bm-benefits li, .bm-tour-layout, .site-faq-list details, .bm-desk-intro, .bm-bento > li, .bm-rows > li, .site-learning-photo, .site-about, .site-panel, .site-info-card, .site-course-card, .site-directory-teacher, .site-resource, .site-info-cta, .site-class-list > li, .site-teachers > li, .site-points > li, .site-steps > li, .site-quotes > li, .site-results > li')];
     // Avoid nested animations; stagger neighbouring cards, never an entire long page.
     targets.filter(element => !targets.some(parent => parent !== element && parent.contains(element))).forEach(element => {
         element.dataset.motionOrder = [...element.parentElement.children].indexOf(element) % 3;
@@ -458,9 +458,98 @@
     document.querySelectorAll('[data-count]').forEach(el => { if (el.dataset.count) counters.observe(el); });
   }
 
+  // Keep the normal POST as the fallback for both enquiries. Only the form itself
+  // is sent, including its antiforgery token. Never put contact details in a URL.
+  const callback = site.querySelector('#callback-form');
+  if (callback) {
+    for (const link of site.querySelectorAll('[data-callback-link]')) {
+      link.addEventListener('click', event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        const target = callback.querySelector('.bm-call-success:not([hidden])') || callback.querySelector('#callback-h');
+        target.focus({preventScroll:true});
+        callback.scrollIntoView({block:'start'});
+      });
+    }
+  }
+
   const dialog = document.getElementById('bm-demo');
+  const messages = {
+    studentName: 'Please enter the student’s name.',
+    phone: 'Enter a phone number with at least six digits, including your country code.',
+    gradeLevelId: 'Please choose a class from the list or leave it blank.',
+    busy: 'We couldn’t accept your request just now. Please try again later or contact the centre directly.',
+    closed: 'Online enquiries are closed. Please contact the centre directly.'
+  };
+
+  async function sendEnquiry(form) {
+    const response = await fetch(form.action, { method:'POST', body:new FormData(form), redirect:'follow' });
+    const params = new URL(response.url).searchParams;
+    if (response.ok && params.get('sent') === '1') return null;
+    if (response.status === 400) return 'Please refresh this page and try again.';
+    return messages[params.get('error')] || 'We couldn’t confirm your request. Please check the details and try again.';
+  }
+
+  for (const form of site.querySelectorAll('form[data-enquiry]')) {
+    const submit = form.querySelector('.bm-modal-submit');
+    const status = form.querySelector('.bm-modal-status');
+    const student = form.elements.namedItem('studentName');
+    const phone = form.elements.namedItem('phone');
+    const success = form.querySelector('.bm-call-success');
+    const fields = form.querySelector('.bm-call-content');
+    const resetError = () => {
+      student.setCustomValidity('');
+      phone.setCustomValidity('');
+      status.hidden = true;
+    };
+    form.addEventListener('input', resetError);
+    form.querySelector('[data-new-enquiry]')?.addEventListener('click', () => {
+      success.hidden = true;
+      fields.hidden = false;
+      student.focus();
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      resetError();
+      if (!student.value.trim()) student.setCustomValidity(messages.studentName);
+      if (!/^[+\d ()-]+$/.test(phone.value.trim()) || phone.value.replace(/\D/g,'').length < 6)
+        phone.setCustomValidity(messages.phone);
+      if (!form.reportValidity()) return;
+
+      submit.disabled = true;
+      submit.setAttribute('aria-busy','true');
+      status.classList.remove('ok');
+      let error;
+      try {
+        error = await sendEnquiry(form);
+      } catch {
+        error = 'We couldn’t confirm your request. Check your connection and try again.';
+      }
+      submit.removeAttribute('aria-busy');
+      submit.disabled = false;
+      if (error) {
+        status.textContent = error;
+        status.hidden = false;
+        status.scrollIntoView({block:'nearest'});
+        return;
+      }
+      form.reset();
+      if (success) {
+        fields.hidden = true;
+        success.hidden = false;
+        success.focus();
+      } else if (dialog?.open) {
+        status.textContent = 'Thank you! We’ll call you to arrange your demo.';
+        status.classList.add('ok');
+        status.hidden = false;
+        const close = setTimeout(() => dialog.close(), 2800);
+        dialog.addEventListener('close', () => clearTimeout(close), {once:true});
+      }
+    });
+  }
+
   if (!dialog || typeof dialog.showModal !== 'function') return;
-  const form = dialog.querySelector('form');
   const status = dialog.querySelector('.bm-modal-status');
   const open = () => { if (!dialog.open) { status.hidden = true; dialog.showModal(); dialog.querySelector('[name=studentName]')?.focus(); } };
   document.addEventListener('click', e => {
@@ -469,6 +558,8 @@
     if (trigger) { e.preventDefault(); e.stopImmediatePropagation(); open(); }
     if (e.target.closest('[data-bm-close]') || e.target === dialog) dialog.close();
   }, true);
+  // Leave visitors filling in the inline form in control of when to open the demo.
+  if (callback) return;
   dialog.addEventListener('close', () => sessionStorage.setItem('bm-demo-seen', '1'));
   // One gentle prompt per visit, only after the visitor has had time to read, and never while they are typing elsewhere.
   if (!sessionStorage.getItem('bm-demo-seen') && !calm) {
@@ -482,25 +573,4 @@
     site.querySelector('.bm-sample')?.addEventListener('click', () => clearTimeout(prompt), { once: true });
     dialog.addEventListener('close', () => clearTimeout(prompt), { once: true });
   }
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-    const button = form.querySelector('.bm-modal-submit');
-    button.disabled = true;
-    button.setAttribute('aria-busy', 'true');
-    status.hidden = true; status.classList.remove('ok');
-    try {
-      const response = await fetch(form.action, { method: 'POST', body: new FormData(form), redirect: 'follow' });
-      if (response.ok && new URL(response.url).searchParams.get('sent') === '1') {
-        status.textContent = 'Thank you! We will call you back soon.';
-        status.classList.add('ok'); status.hidden = false;
-        form.reset();
-        setTimeout(() => dialog.close(), 2800);
-      } else {
-        status.textContent = 'We could not send that just now. Please check the details or try again in a moment.';
-        status.hidden = false;
-      }
-    } catch { status.textContent = 'No connection. Please try again.'; status.hidden = false; }
-    button.removeAttribute('aria-busy');
-    button.disabled = false;
-  });
 })();

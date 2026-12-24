@@ -13,6 +13,7 @@ else
 {
     var grades = Site.Offerings.GroupBy(o => (o.Grade, o.GradeSlug)).ToList();
     var isHome = Section is null && _offering is null && _teacher is null && !Privacy;
+    var hasCallback = Site.EnquiryOpen && (isHome || Section == "contact");
     <div class="site @(Preview ? "preview" : null) @(isHome ? "bm-landing" : null)">
         <a class="site-skip" href="@Link(Page + "#site-main")">Skip to content</a>
         <header class="site-header">
@@ -22,7 +23,8 @@ else
                     @foreach (var (label, href) in Menu.Where(m => m.Label != "Study planner")) { <a href="@Link(href)" aria-current="@(href == Page ? "page" : null)">@label</a> }
                 </nav>
                 <a class="site-login" href="@Link("/login")"><Icon Name="user" /> Student login</a>
-                @if (CallToAction is { } cta) { <a class="btn btn-primary btn-pill btn-sm site-head-cta" href="@Link(cta.Href)" data-bm-demo="@(Site.EnquiryOpen ? "" : null)">@cta.Short <Icon Name="arrow-up-right" /></a> }
+                @if (hasCallback) { <a class="btn btn-primary btn-pill btn-sm site-head-cta" href="@Link(Page + "#callback-form")" data-callback-link>Request a call <Icon Name="phone" /></a> }
+                else if (CallToAction is { } cta) { <a class="btn btn-primary btn-pill btn-sm site-head-cta" href="@Link(cta.Href)" data-bm-demo="@(Site.EnquiryOpen ? "" : null)">@cta.Short <Icon Name="arrow-up-right" /></a> }
                 <details class="site-menu">
                     <summary><Icon Name="menu" /><span class="sr-only">Menu</span></summary>
                     <nav aria-label="Website menu">
@@ -400,7 +402,11 @@ else
             }
         }
 
-        @if (!Privacy && (CallToAction is not null || HasContact))
+        @if (isHome && hasCallback)
+        {
+            <CallbackSection Site="Site" Preview="Preview" />
+        }
+        else if (!Privacy && !hasCallback && (CallToAction is not null || HasContact))
         {
             <section class="site-contact" id="contact" aria-labelledby="contact-h">
                 <div class="site-wrap">
@@ -464,7 +470,8 @@ else
         @if (!Preview && Site.EnquiryOpen)
         {
             <dialog class="bm-modal" id="bm-demo" aria-labelledby="bm-demo-h" data-code="@Site.Code">
-                <form method="post" action="@($"/enquire/{Site.Code}/send")" data-enhance="false">
+                <form method="post" action="@($"/enquire/{Site.Code}/send")" data-enhance="false" data-enquiry>
+                    <input type="hidden" name="topic" value="Free demo" />
                     <AntiforgeryToken />
                     <button type="button" class="bm-modal-x" data-bm-close aria-label="Close"><Icon Name="x" /></button>
                     <Icon Name="calendar-plus" Class="bm-modal-icon" />
@@ -494,6 +501,7 @@ else
                 <div><h2>Explore</h2><ul>@foreach (var (label, href) in Menu) { <li><a href="@Link(href)" aria-current="@(href == Page ? "page" : null)">@label</a></li> }</ul></div>
                 <div><h2>Helpful information</h2><ul>@foreach (var info in PublicSitePages.All.Where(p => p.Slug is "parents" or "trust" or "resources" or "faq" or "study-planner")) { <li><a href="@Link(Home + "/" + info.Slug)">@info.Label</a></li> }</ul></div>
                 <div><h2>Your next step</h2><ul>
+                    @if (hasCallback) { <li><a href="@Link(Page + "#callback-form")" data-callback-link>Request a callback</a></li> }
                     @if (C.ShowPlatformTour) { <li><a href="@Link(Home + "#platform")">Student portal tour</a></li> }
                     @if (CallToAction is { } footerCta) { <li><a href="@Link(footerCta.Href)">@footerCta.Label <span aria-hidden="true">↗</span></a></li> }
                     <li><a href="@Link("/login")">Student &amp; teacher login</a></li>
@@ -508,7 +516,8 @@ else
             <nav class="site-bar" aria-label="Contact us">
                 @if (C.Phone is not null) { <a href="@Link(PhoneHref)"><Icon Name="phone" /> Call</a> }
                 @if (WhatsAppHref is not null) { <a href="@Link(WhatsAppHref)" rel="noopener"><Icon Name="message" /> WhatsApp</a> }
-                @if (Site.EnquiryOpen) { <a class="main" href="@Link($"/enquire/{Site.Code}")" data-bm-demo>Free demo</a> }
+                @if (hasCallback) { <a class="main" href="@Link(Page + "#callback-form")" data-callback-link>Request a call</a> }
+                else if (Site.EnquiryOpen) { <a class="main" href="@Link($"/enquire/{Site.Code}")" data-bm-demo>Free demo</a> }
             </nav>
         }
     </div>

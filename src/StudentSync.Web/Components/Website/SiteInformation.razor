@@ -1,16 +1,23 @@
 @inject IConfiguration Config
-<section class="site-info-hero">
-    <div class="site-wrap">
-        <nav class="site-crumbs" aria-label="Breadcrumb"><a href="@Link(Home)">Home</a><span aria-hidden="true">/</span><span aria-current="page">@Info.Label</span></nav>
-        <div class="site-editorial-hero">
-            <div><p class="site-eyebrow">@Info.Eyebrow</p><h1>@Info.Heading</h1><p class="site-lead">@Info.Description</p>
-                <div class="site-info-tags"><span>Personal online learning</span><span>@Site.InstituteName</span></div>
-                <a class="site-text-link" href="@Link(Home + "/" + Info.Slug + "#page-content")">@(Info.Slug == "classes" ? "Find your subject" : Info.Slug == "teachers" ? "Explore our teachers" : "Take a closer look") <span aria-hidden="true">↓</span></a>
+@if (Info.Slug == "contact" && Site.EnquiryOpen)
+{
+    <CallbackSection Site="Site" Preview="Preview" ContactPage="true" />
+}
+else
+{
+    <section class="site-info-hero">
+        <div class="site-wrap">
+            <nav class="site-crumbs" aria-label="Breadcrumb"><a href="@Link(Home)">Home</a><span aria-hidden="true">/</span><span aria-current="page">@Info.Label</span></nav>
+            <div class="site-editorial-hero">
+                <div><p class="site-eyebrow">@Info.Eyebrow</p><h1>@Info.Heading</h1><p class="site-lead">@Info.Description</p>
+                    <div class="site-info-tags"><span>Personal online learning</span><span>@Site.InstituteName</span></div>
+                    <a class="site-text-link" href="@Link(Home + "/" + Info.Slug + "#page-content")">@(Info.Slug == "classes" ? "Find your subject" : Info.Slug == "teachers" ? "Explore our teachers" : "Take a closer look") <span aria-hidden="true">↓</span></a>
+                </div>
+                <figure class="site-editorial-image"><img src="@HeroImage" alt="@HeroAlt" width="640" height="480" fetchpriority="high" /><figcaption><span class="site-eyebrow">SPACE TO LEARN</span><strong>Your pace.<br />Your possibilities.</strong></figcaption><span class="site-image-spark" aria-hidden="true">✳</span></figure>
             </div>
-            <figure class="site-editorial-image"><img src="@HeroImage" alt="@HeroAlt" width="640" height="480" fetchpriority="high" /><figcaption><span class="site-eyebrow">SPACE TO LEARN</span><strong>Your pace.<br />Your possibilities.</strong></figcaption><span class="site-image-spark" aria-hidden="true">✳</span></figure>
         </div>
-    </div>
-</section>
+    </section>
+}
 <section class="site-section">
 <div class="site-wrap site-info-layout">
     <aside class="site-info-nav"><p class="site-eyebrow">EXPLORE THE CENTRE</p><nav aria-label="Helpful information">
@@ -138,6 +145,11 @@
             </div>
             <p>Have a question about your own situation? <a href="@Link(Home + "/contact")">Speak with the centre →</a></p>
             break;
+        case "contact" when Site.EnquiryOpen:
+            <h2>Already learning with us?</h2>
+            <p>Sign in to check your timetable or send your teacher a message.</p>
+            <a class="site-text-link" href="@Link("/login")">Student and teacher sign-in →</a>
+            break;
         case "contact":
             <h2>Tell us about your learning goals</h2>
             <p>Share the student's class, syllabus, subjects and preferred lesson times. The centre can help you check availability and discuss the next step.</p>
@@ -152,7 +164,10 @@
             <h3>Already learning with us?</h3><p>Use your existing account to access your learning area. <a href="@Link("/login")">Student and teacher sign-in →</a></p>
             break;
     }
-    <div class="site-info-cta"><div><p class="site-eyebrow">YOUR NEXT CHAPTER</p><h2>Let's find your next step.</h2><p>@(Site.EnquiryOpen ? "Tell us what you need help with and request a free demo class." : "Explore the published classes and learn more about the centre.")</p></div><a class="btn btn-primary btn-pill" href="@Link(Site.EnquiryOpen ? "/enquire/" + Site.Code : Home)">@(Site.EnquiryOpen ? "Request a free demo ↗" : "Explore the centre ↗")</a></div>
+    @if (Info.Slug != "contact" || !Site.EnquiryOpen)
+    {
+        <div class="site-info-cta"><div><p class="site-eyebrow">YOUR NEXT CHAPTER</p><h2>Let's find your next step.</h2><p>@(Site.EnquiryOpen ? "Tell us what you need help with and request a free demo class." : "Explore the published classes and learn more about the centre.")</p></div><a class="btn btn-primary btn-pill" href="@Link(Site.EnquiryOpen ? "/enquire/" + Site.Code : Home)">@(Site.EnquiryOpen ? "Request a free demo ↗" : "Explore the centre ↗")</a></div>
+    }
     </div>
 </div>
 </section>

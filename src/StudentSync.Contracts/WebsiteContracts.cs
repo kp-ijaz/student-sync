@@ -58,7 +58,10 @@ public record SiteOfferingDto(string Grade, string GradeSlug, string Subject, st
     IReadOnlyList<string> Chapters);
 
 public record PublicSiteDto(string Code, string InstituteName, SiteContentDto Content, string? HeroImageUrl, string? AboutImageUrl,
-    IReadOnlyList<SiteStatDto> Stats, IReadOnlyList<SiteTeacherDto> Teachers, IReadOnlyList<SiteOfferingDto> Offerings, bool EnquiryOpen);
+    IReadOnlyList<SiteStatDto> Stats, IReadOnlyList<SiteTeacherDto> Teachers, IReadOnlyList<SiteOfferingDto> Offerings, bool EnquiryOpen)
+{
+    public IReadOnlyList<LookupItem> EnquiryGrades { get; init; } = [];
+}
 
 public record SiteTeacherOptionDto(Guid Id, string Name, string? Specialisations, int SubjectCount, bool HasPhoto);
 

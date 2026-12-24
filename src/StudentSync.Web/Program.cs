@@ -126,9 +126,12 @@ app.MapGet("/sitemap.xml", async (HttpContext http, PublicSiteReader reader, Can
 
 // ---------- Public enquiry form (no sign-in): a plain form post, forwarded to the API ----------
 app.MapPost("/enquire/{code}/send", async (string code, [FromForm] string? studentName, [FromForm] string? phone, [FromForm] string? guardianName,
-    [FromForm] string? gradeLevelId, [FromForm] string? interest, [FromForm] string? website, IHttpClientFactory factory) =>
+    [FromForm] string? gradeLevelId, [FromForm] string? interest, [FromForm] string? website, [FromForm] string? topic, IHttpClientFactory factory) =>
 {
     var safeCode = Uri.EscapeDataString(code);
+    // Keep the request type visible in the lead's "Asked about" field, including on a plain HTML post.
+    if (topic is "Admissions" or "Fees" or "Other" or "Free demo")
+        interest = string.IsNullOrWhiteSpace(interest) ? topic : $"{topic} — {interest.Trim()}";
     var request = new PublicEnquiryRequest(studentName ?? "", phone ?? "", guardianName, Guid.TryParse(gradeLevelId, out var g) ? g : null, interest, website);
     try
     {
@@ -140,6 +143,7 @@ app.MapPost("/enquire/{code}/send", async (string code, [FromForm] string? stude
         return Results.Redirect($"/enquire/{safeCode}?error={Uri.EscapeDataString(reason)}");
     }
     catch (HttpRequestException) { return Results.Redirect($"/enquire/{safeCode}?error=failed"); }
+    catch (TaskCanceledException) { return Results.Redirect($"/enquire/{safeCode}?error=busy"); }
 }).AllowAnonymous();
 
 // ---------- Sign-in / sign-out (plain form posts so the session cookie can be set) ----------

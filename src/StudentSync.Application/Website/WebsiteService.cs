@@ -193,7 +193,12 @@ public sealed class WebsiteService(IAppDbContext db, ICurrentUser user, ITenantC
         if (content.ShowClassCount) Stat(true, await db.Sessions.CountAsync(s => s.Status == SessionStatus.Completed, ct), "class completed", "classes completed");
 
         return new PublicSiteDto(t.Slug, t.Name, content with { TeacherIds = [] }, imageUrl(content.HeroImageId), imageUrl(content.AboutImageId),
-            stats, teachers, offerings, t.PublicEnquiryEnabled);
+            stats, teachers, offerings, t.PublicEnquiryEnabled)
+        {
+            EnquiryGrades = t.PublicEnquiryEnabled
+                ? await db.GradeLevels.OrderBy(g => g.SortOrder).Select(g => new LookupItem(g.Id, g.Name, null)).ToListAsync(ct)
+                : []
+        };
     }
 
     /// <summary>"Class 11" → "class-11". Letters of any script are kept.</summary>

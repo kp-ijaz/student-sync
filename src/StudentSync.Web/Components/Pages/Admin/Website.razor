@@ -19,7 +19,7 @@
                 <p>@(_editor.Published ? "Anyone with the address can see it:" : "Only you can see it, under Preview. When published, the address is:") <code>@Nav.ToAbsoluteUri(Address)</code></p>
                 @if (!_editor.EnquiryOpen)
                 {
-                    <p class="warn-panel">The enquiry form is switched off, so the website has no “Book a free demo class” button. <a href="/marketing/team">Switch it on under Marketing ▸ Team</a>.</p>
+                    <p class="warn-panel">The website enquiry form is off. Callback and free demo requests are hidden. <a href="/marketing/team">Switch it on under Marketing ▸ Team</a>.</p>
                 }
             </div>
             <button class="btn @(_editor.Published ? "btn-danger-outline" : "btn-primary")" @onclick="() => Save(!_editor.Published)" disabled="@Busy">@(_editor.Published ? "Unpublish" : "Save and publish")</button>

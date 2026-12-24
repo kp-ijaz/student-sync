@@ -88,6 +88,11 @@ from published classes. The mini maths lesson runs locally in a native dialog an
 JavaScript disabled, the hero shows a live class badge. The benefits strip leads into institute figures, a class picker with native radio buttons,
 photographic subject cards, a teacher directory, the learning approach and a timeline of enrolment steps.
 
+The landing and Contact pages share `CallbackSection.razor` when Website enquiry form is enabled under
+Marketing ▸ Team. The form and free demo dialog submit to the public enquiry endpoint, with a plain POST
+fallback. The team receives website leads in Marketing ▸ Leads. The enquiry topic and optional message
+appear under “Asked about”. Keep the editor preview disabled and use fictional details in UI tests.
+
 The student portal tour in `PlatformTour.razor` uses desktop and mobile screenshots of the seeded demo
 account from the web app. Only use demo records for public captures. The tour is enabled by default and
 can be switched off independently under Website ▸ Sections. The radio controls work without JavaScript.

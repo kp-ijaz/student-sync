@@ -1,0 +1,104 @@
+<section class="bm-callback" id="contact" aria-labelledby="contact-h">
+    <div class="site-wrap">
+        <div class="bm-call-layout">
+            <div class="bm-call-intro">
+                <div class="bm-call-art" aria-hidden="true">
+                    <svg viewBox="0 0 198 100" fill="none">
+                        <path d="M6 76Q49 102 69 65T119 67Q134 88 165 60" stroke="currentColor" stroke-opacity=".6" stroke-dasharray="4 6" stroke-width="2" stroke-linecap="round"/>
+                        <path d="M159 9v22m-11-11h22M18 22v14m-7-7h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                        <g transform="rotate(10 116 56)">
+                            <path d="M103 32h26a18 18 0 0 1 18 18v10a17 17 0 0 1-9 15l2 12-16-10h-21a18 18 0 0 1-18-18v-9a18 18 0 0 1 18-18Z" fill="#ffdc95"/>
+                            <path d="M108 55h18m-18 9h11" stroke="#61390d" stroke-width="4" stroke-linecap="round"/>
+                        </g>
+                        <g transform="rotate(-9 69 42)">
+                            <path d="M53 8h31q21 0 21 21v19q0 20-21 20H62L42 81l2-15Q31 62 31 48V29Q31 8 53 8Z" fill="var(--ss-bright)"/>
+                            <path d="m55 39 9 9 18-20" stroke="var(--ss-on-bright)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+                        </g>
+                    </svg>
+                </div>
+                <p class="site-eyebrow">Admissions &amp; enquiries</p>
+                @if (ContactPage)
+                {
+                    <h1 id="contact-h">Let’s find the <br /><em>right tutor.</em></h1>
+                }
+                else
+                {
+                    <h2 id="contact-h">Let’s find the <br /><em>right tutor.</em></h2>
+                }
+                <p>Tell us what your child needs help with. Our team will call you to discuss subjects, fees and lesson times.</p>
+                @if (Content.Phone is not null || Content.WhatsApp is not null || Content.Email is not null || Content.OpeningHours is not null || Content.Address is not null)
+                {
+                    <ul class="bm-call-contacts">
+                        @if (Content.Phone is { } phone) { <li><Icon Name="phone" /><a href="@Link("tel:" + Digits(phone, true))">@phone</a></li> }
+                        @if (Content.WhatsApp is { } chat) { <li><Icon Name="message" /><a href="@Link("https://wa.me/" + Digits(chat))" rel="noopener">WhatsApp us</a></li> }
+                        @if (Content.Email is { } email) { <li><Icon Name="mail" /><a href="@Link("mailto:" + email)">@email</a></li> }
+                        @if (Content.OpeningHours is { } hours) { <li><Icon Name="clock" /><span class="site-pre">@hours</span></li> }
+                        @if (Content.Address is { } address) { <li><Icon Name="map-pin" /><a href="@Link("https://www.google.com/maps/search/?api=1&query=" + Uri.EscapeDataString(address))" rel="noopener">@address</a></li> }
+                    </ul>
+                }
+            </div>
+            <form id="callback-form" class="bm-call-form" method="@(Preview ? "dialog" : "post")" action="@Link($"/enquire/{Site.Code}/send")"
+                  data-enhance="false" data-enquiry aria-labelledby="callback-h">
+                @if (!Preview) { <AntiforgeryToken /> }
+                <div class="bm-call-content">
+                    @if (ContactPage) { <h2 id="callback-h" tabindex="-1">Request a callback</h2> }
+                    else { <h3 id="callback-h" tabindex="-1">Request a callback</h3> }
+                    <fieldset class="bm-call-topics" disabled="@Preview">
+                        <legend>What would you like to discuss?</legend>
+                        @foreach (var topic in Topics)
+                        {
+                            <label><input class="sr-only" type="radio" name="topic" value="@topic" checked="@(topic == Topics[0])" />
+                                <span>@topic</span>
+                            </label>
+                        }
+                    </fieldset>
+                    <div class="bm-call-fields">
+                        <label>Student’s name
+                            <input name="studentName" placeholder="Student’s full name" maxlength="150" autocomplete="section-student name" required disabled="@Preview" />
+                        </label>
+                        <label>Phone number
+                            <input name="phone" type="tel" placeholder="Include country code" maxlength="30" inputmode="tel" autocomplete="tel" required disabled="@Preview" />
+                        </label>
+                        <label><span>Parent’s name <small>(optional)</small></span>
+                            <input name="guardianName" placeholder="Parent or guardian" maxlength="150" autocomplete="section-parent name" disabled="@Preview" />
+                        </label>
+                        @if (Site.EnquiryGrades.Count > 0)
+                        {
+                            <label><span>Class <small>(optional)</small></span>
+                                <select name="gradeLevelId" disabled="@Preview">
+                                    <option value="">Select class</option>
+                                    @foreach (var grade in Site.EnquiryGrades) { <option value="@grade.Id">@grade.Name</option> }
+                                </select>
+                            </label>
+                        }
+                        <label class="bm-call-message"><span>Message <small>(optional)</small></span>
+                            <textarea name="interest" maxlength="260" rows="2" placeholder="Subjects, questions or a good time to call" disabled="@Preview"></textarea>
+                        </label>
+                    </div>
+                    <div class="hp-field" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off" disabled="@Preview" /></label></div>
+                    <p class="bm-modal-status" role="alert" hidden></p>
+                    <button type="submit" class="btn btn-accent bm-modal-submit" disabled="@Preview">Request a callback <span aria-hidden="true"><Icon Name="arrow-up-right" /></span></button>
+                    <p class="bm-call-note"><Icon Name="lock" /><span>We’ll use your details to contact you about tuition.
+                        @if (Content.Privacy is not null) { <a href="@Link("/tuition/" + Site.Code + "/privacy")">Privacy policy</a> }
+                    </span></p>
+                </div>
+                <div class="bm-call-success" hidden tabindex="-1" role="status">
+                    <Icon Name="check-circle" />
+                    <h3>Thanks for getting in touch.</h3>
+                    <p>Our admissions team will call you on the number you provided.</p>
+                    <button type="button" class="btn btn-secondary" data-new-enquiry>Send another enquiry</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public PublicSiteDto Site { get; set; } = default!;
+    [Parameter] public bool Preview { get; set; }
+    [Parameter] public bool ContactPage { get; set; }
+    private static readonly string[] Topics = ["Admissions", "Fees", "Other"];
+    private SiteContentDto Content => Site.Content;
+    private string? Link(string href) => Preview ? null : href;
+    private static string Digits(string value, bool plus = false) => new(value.Where(c => char.IsDigit(c) || (plus && c == '+')).ToArray());
+}
