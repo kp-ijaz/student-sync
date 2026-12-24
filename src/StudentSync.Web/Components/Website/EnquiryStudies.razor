@@ -1,0 +1,47 @@
+@* Native selects also work when scripts are disabled. Only configured grades have database IDs. *@
+<label class="@FieldClass">
+    <span>Class / Grade <small>(optional)</small></span>
+    <select class="@SelectClass" name="gradeLevelId" disabled="@Preview">
+        <option value="">Select class</option>
+        @if (Grades.Count > 0)
+        {
+            @foreach (var grade in Grades)
+            {
+                <option value="@grade.Id">@grade.Name</option>
+            }
+        }
+        else
+        {
+            @foreach (var grade in EnquiryFields.StandardClasses)
+            {
+                <option value="@grade">@grade</option>
+            }
+        }
+    </select>
+</label>
+<label class="@FieldClass">
+    <span>Subject <small>(optional)</small></span>
+    <select class="@SelectClass" name="subject" disabled="@Preview">
+        <option value="">Select subject</option>
+        @foreach (var subject in Subjects)
+        {
+            <option value="@subject">@subject</option>
+        }
+    </select>
+</label>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<LookupItem> Grades { get; set; } = [];
+    [Parameter] public IReadOnlyList<SiteOfferingDto> Offerings { get; set; } = [];
+    [Parameter] public bool Preview { get; set; }
+    [Parameter] public bool Standalone { get; set; }
+
+    private string? FieldClass => Standalone ? "field" : null;
+    private string? SelectClass => Standalone ? "select" : null;
+    private static readonly string[] CommonSubjects = ["Mathematics", "English", "Science", "Social Science",
+        "Physics", "Chemistry", "Biology", "Computer Science", "Hindi", "Malayalam", "Arabic", "Accountancy", "Economics"];
+
+    private IEnumerable<string> Subjects =>
+        (Offerings.Count == 0 ? CommonSubjects : Offerings.Select(o => o.Subject))
+            .Append("Multiple subjects").Append("Other").Distinct(StringComparer.OrdinalIgnoreCase);
+}

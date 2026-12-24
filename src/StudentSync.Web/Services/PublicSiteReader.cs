@@ -11,6 +11,10 @@ namespace StudentSync.Web.Services;
 /// </summary>
 public sealed class PublicSiteReader(IHttpClientFactory clients, IMemoryCache cache)
 {
+    // Keep the legacy institution record unchanged while using the public brand on the website.
+    public static string DisplayName(string name) =>
+        name.Trim() is "Student Sync" or "StudentSync" ? BrandDefaults.Name : name;
+
     private static readonly TimeSpan Keep = TimeSpan.FromSeconds(30);
 
     /// <summary>The site, or null with <c>Failed</c> false when there is none, true when it could not be read just now.</summary>
@@ -24,7 +28,11 @@ public sealed class PublicSiteReader(IHttpClientFactory clients, IMemoryCache ca
             if (response.StatusCode == HttpStatusCode.NotFound) return (null, false);
             if (!response.IsSuccessStatusCode) return (null, true);
             var site = await response.Content.ReadFromJsonAsync<PublicSiteDto>(ApiClient.Json, ct);
-            if (site is not null) cache.Set(key, site, Keep);
+            if (site is not null)
+            {
+                site = site with { InstituteName = DisplayName(site.InstituteName) };
+                cache.Set(key, site, Keep);
+            }
             return (site, site is null);
         }
         // TaskCanceledException is how HttpClient reports a timeout.

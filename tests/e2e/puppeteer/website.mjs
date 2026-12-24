@@ -166,14 +166,25 @@ for (const [name, viewport] of Object.entries(viewports)) {
       window.fetch = async (url, options) => {
         if (url !== form.action) return original(url, options);
         const data = options.body;
-        if (options.method !== "POST" || data.get("topic") !== "Fees" || data.get("studentName") !== "Example"
+        if (!data.get("gradeLevelId") || !data.get("subject")
+            || options.method !== "POST" || data.get("topic") !== "Fees" || data.get("studentName") !== "Example"
             || data.get("guardianName") !== "Parent" || !data.get("__RequestVerificationToken"))
           return { ok: false, url: url + "?error=invalid" };
         return { ok: true, url: url + "?sent=1" };
       };
     });
-    await page.evaluate(() => document.querySelector("[data-callback-link]").click());
+    if (await page.$(".site-bar")) problems.push(name + ": duplicate mobile bottom bar");
+    await page.click("header [data-callback-link]");
     await page.waitForSelector("#callback-h:focus");
+    for (const field of ["gradeLevelId", "subject"]) {
+      const selector = `select[name="${field}"]`;
+      for (const id of ["#callback-form", "#bm-demo"]) {
+        if (!await page.$eval(`${id} ${selector}`, el => el.options[1]?.value))
+          problems.push(`${name}: missing ${field} choices in ${id}`);
+      }
+      const target = "#callback-form " + selector;
+      await page.select(target, await page.$eval(target, el => el.options[1].value));
+    }
     await page.click('#callback-form [value="Fees"] + span');
     await page.type('#callback-form [name="studentName"]', "Example");
     await page.type('#callback-form [name="guardianName"]', "Parent");

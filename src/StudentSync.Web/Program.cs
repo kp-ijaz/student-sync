@@ -126,12 +126,13 @@ app.MapGet("/sitemap.xml", async (HttpContext http, PublicSiteReader reader, Can
 
 // ---------- Public enquiry form (no sign-in): a plain form post, forwarded to the API ----------
 app.MapPost("/enquire/{code}/send", async (string code, [FromForm] string? studentName, [FromForm] string? phone, [FromForm] string? guardianName,
-    [FromForm] string? gradeLevelId, [FromForm] string? interest, [FromForm] string? website, [FromForm] string? topic, IHttpClientFactory factory) =>
+    [FromForm] string? gradeLevelId, [FromForm] string? interest, [FromForm] string? website, [FromForm] string? topic,
+    [FromForm] string? subject, IHttpClientFactory factory) =>
 {
     var safeCode = Uri.EscapeDataString(code);
-    // Keep the request type visible in the lead's "Asked about" field, including on a plain HTML post.
-    if (topic is "Admissions" or "Fees" or "Other" or "Free demo")
-        interest = string.IsNullOrWhiteSpace(interest) ? topic : $"{topic} — {interest.Trim()}";
+    // Configured classes retain their ID. Before the catalogue is set up, keep the requested
+    // class alongside the subject and message in the lead's "Asked about" field.
+    interest = EnquiryFields.Interest(topic, gradeLevelId, subject, interest);
     var request = new PublicEnquiryRequest(studentName ?? "", phone ?? "", guardianName, Guid.TryParse(gradeLevelId, out var g) ? g : null, interest, website);
     try
     {

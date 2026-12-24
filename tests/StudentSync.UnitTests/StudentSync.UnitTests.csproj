@@ -25,6 +25,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Pure web display rules (no UI dependencies), compiled in so they can be tested without referencing the web app. -->
+    <Compile Include="..\..\src\StudentSync.Web\Services\EnquiryFields.cs" Link="Web\EnquiryFields.cs" />
     <Compile Include="..\..\src\StudentSync.Web\Services\TeachingRules.cs" Link="Web\TeachingRules.cs" />
     <Compile Include="..\..\src\StudentSync.Web\Services\StudentViews.cs" Link="Web\StudentViews.cs" />
     <Compile Include="..\..\src\StudentSync.Web\Services\FileDistributedCache.cs" Link="Web\FileDistributedCache.cs" />

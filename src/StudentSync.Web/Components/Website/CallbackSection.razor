@@ -59,20 +59,12 @@
                         <label>Phone number
                             <input name="phone" type="tel" placeholder="Include country code" maxlength="30" inputmode="tel" autocomplete="tel" required disabled="@Preview" />
                         </label>
-                        <label><span>Parent’s name <small>(optional)</small></span>
+                        <EnquiryStudies Grades="Site.EnquiryGrades" Offerings="Site.Offerings" Preview="Preview" />
+                        <label class="bm-call-parent"><span>Parent’s name <small>(optional)</small></span>
                             <input name="guardianName" placeholder="Parent or guardian" maxlength="150" autocomplete="section-parent name" disabled="@Preview" />
                         </label>
-                        @if (Site.EnquiryGrades.Count > 0)
-                        {
-                            <label><span>Class <small>(optional)</small></span>
-                                <select name="gradeLevelId" disabled="@Preview">
-                                    <option value="">Select class</option>
-                                    @foreach (var grade in Site.EnquiryGrades) { <option value="@grade.Id">@grade.Name</option> }
-                                </select>
-                            </label>
-                        }
                         <label class="bm-call-message"><span>Message <small>(optional)</small></span>
-                            <textarea name="interest" maxlength="260" rows="2" placeholder="Subjects, questions or a good time to call" disabled="@Preview"></textarea>
+                            <textarea name="interest" maxlength="@EnquiryFields.MessageLimit(Site.Offerings)" rows="2" placeholder="Other subjects or a good time to call" disabled="@Preview"></textarea>
                         </label>
                     </div>
                     <div class="hp-field" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off" disabled="@Preview" /></label></div>

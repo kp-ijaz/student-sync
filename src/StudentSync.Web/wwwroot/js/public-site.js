@@ -538,7 +538,8 @@
       if (success) {
         fields.hidden = true;
         success.hidden = false;
-        success.focus();
+        success.focus({preventScroll:true});
+        form.scrollIntoView({block:'start'});
       } else if (dialog?.open) {
         status.textContent = 'Thank you! We’ll call you to arrange your demo.';
         status.classList.add('ok');

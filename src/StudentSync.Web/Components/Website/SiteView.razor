@@ -480,8 +480,7 @@ else
                     <div class="bm-modal-fields">
                         <label>Student's name<input name="studentName" maxlength="150" required autocomplete="name" /></label>
                         <label>Phone / WhatsApp number<input name="phone" type="tel" inputmode="tel" maxlength="30" required autocomplete="tel" /></label>
-                        <label>Class and subject (optional)
-                            <select name="interest"><option value="">Choose…</option>@foreach (var o in Site.Offerings) { <option value="@(o.Grade + " " + o.Subject)">@o.Grade @o.Subject</option> }</select></label>
+                        <EnquiryStudies Grades="Site.EnquiryGrades" Offerings="Site.Offerings" />
                         <div class="hp-field" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off" /></label></div>
                     </div>
                     <p class="bm-modal-status" role="status" aria-live="polite" hidden></p>
@@ -511,13 +510,12 @@ else
             </div>
         </footer>
 
-        @if (C.Phone is not null || WhatsAppHref is not null || Site.EnquiryOpen)
+        @if (!hasCallback && (C.Phone is not null || WhatsAppHref is not null || Site.EnquiryOpen))
         {
             <nav class="site-bar" aria-label="Contact us">
                 @if (C.Phone is not null) { <a href="@Link(PhoneHref)"><Icon Name="phone" /> Call</a> }
                 @if (WhatsAppHref is not null) { <a href="@Link(WhatsAppHref)" rel="noopener"><Icon Name="message" /> WhatsApp</a> }
-                @if (hasCallback) { <a class="main" href="@Link(Page + "#callback-form")" data-callback-link>Request a call</a> }
-                else if (Site.EnquiryOpen) { <a class="main" href="@Link($"/enquire/{Site.Code}")" data-bm-demo>Free demo</a> }
+                @if (Site.EnquiryOpen) { <a class="main" href="@Link($"/enquire/{Site.Code}")" data-bm-demo>Free demo</a> }
             </nav>
         }
     </div>

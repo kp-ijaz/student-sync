@@ -159,6 +159,7 @@
     {
         _preview = null;
         (_preview, _previewError) = await Fetch(() => Api.GetAsync<PublicSiteDto>("institution/website/preview"));
+        if (_preview is not null) _preview = _preview with { InstituteName = PublicSiteReader.DisplayName(_preview.InstituteName) };
     }
 
     private static string Missing(SiteTeacherOptionDto t) =>

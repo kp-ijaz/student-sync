@@ -7,14 +7,14 @@
    what they need; it becomes a lead for the marketing team. No sign-in. A plain form post (works without scripts); the
    hidden "website" field is left empty by people and filled by spam bots, whose posts are dropped by the API. Shown
    only while the admin has the form switched on (Marketing ▸ Team). *@
-@if (_info is null) { <AppTitle Value="Enquiry" /> } else { <PageTitle>Enquiry · @_info.InstituteName</PageTitle> }
+@if (_info is null) { <AppTitle Value="Enquiry" /> } else { <PageTitle>Enquiry · @PublicSiteReader.DisplayName(_info.InstituteName)</PageTitle> }
 @if (_info is null)
 {
     <StateView Page="true" Illustration="@Illustrations.NotFound" Title="This enquiry form is not available" Message="Please contact the centre directly." />
 }
 else if (Sent == "1")
 {
-    <StateView Page="true" Illustration="@Illustrations.AllDone" Title="Thank you — we have your enquiry" Message="@($"{_info.InstituteName} will call you back soon.")">
+    <StateView Page="true" Illustration="@Illustrations.AllDone" Title="Thank you — we have your enquiry" Message="@($"{PublicSiteReader.DisplayName(_info.InstituteName)} will call you back soon.")">
         <a class="btn btn-secondary btn-pill" href="/enquire/@Code">Send another enquiry</a>
     </StateView>
 }
@@ -24,16 +24,15 @@ else
         <AntiforgeryToken />
         <div class="stack">
         <div>
-            <h1>@_info.InstituteName</h1>
+            <h1>@PublicSiteReader.DisplayName(_info.InstituteName)</h1>
             <p class="muted" style="margin:4px 0 0">Tell us who needs tuition and how to reach you. We will call you back.</p>
         </div>
         @if (Error is not null) { <div class="error-panel" role="alert">@ErrorText</div> }
         <div class="field"><label for="eq-n">Student's name *</label><input id="eq-n" name="studentName" class="input" maxlength="150" required autocomplete="name" /></div>
         <div class="field"><label for="eq-p">Phone / WhatsApp number *</label><input id="eq-p" name="phone" class="input" type="tel" maxlength="30" required autocomplete="tel" inputmode="tel" /></div>
         <div class="field"><label for="eq-g">Parent / guardian's name</label><input id="eq-g" name="guardianName" class="input" maxlength="150" /></div>
-        <div class="field"><label for="eq-c">Class</label>
-            <select id="eq-c" name="gradeLevelId" class="select"><option value="">Choose…</option>@foreach (var g in _info.Grades) { <option value="@g.Id">@g.Name</option> }</select></div>
-        <div class="field"><label for="eq-i">Which subjects or help do you need?</label><input id="eq-i" name="interest" class="input" maxlength="300" placeholder="e.g. Maths and Physics" /></div>
+        <EnquiryStudies Grades="_info.Grades" Standalone="true" />
+        <div class="field"><label for="eq-i">What else should we know?</label><input id="eq-i" name="interest" class="input" maxlength="@EnquiryFields.MessageLimit([])" placeholder="Other subjects or a good time to call" /></div>
         <div class="hp-field" aria-hidden="true"><label for="eq-w">Leave this empty</label><input id="eq-w" name="website" tabindex="-1" autocomplete="off" /></div>
         <button type="submit" class="btn btn-primary btn-pill btn-block">Send enquiry</button>
         <p class="caption" style="margin:0">We use these details only to contact you about tuition.</p>

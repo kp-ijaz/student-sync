@@ -90,8 +90,9 @@ photographic subject cards, a teacher directory, the learning approach and a tim
 
 The landing and Contact pages share `CallbackSection.razor` when Website enquiry form is enabled under
 Marketing ▸ Team. The form and free demo dialog submit to the public enquiry endpoint, with a plain POST
-fallback. The team receives website leads in Marketing ▸ Leads. The enquiry topic and optional message
-appear under “Asked about”. Keep the editor preview disabled and use fictional details in UI tests.
+fallback. The team receives website leads in Marketing ▸ Leads. Class and subject selectors use the published catalogue where available.
+Without a catalogue, Classes 1–12 and common subjects let parents express a preference. These selections
+appear in “Asked about” alongside the topic and message. Configured classes retain their grade IDs. Keep the editor preview disabled and use fictional details in UI tests.
 
 The student portal tour in `PlatformTour.razor` uses desktop and mobile screenshots of the seeded demo
 account from the web app. Only use demo records for public captures. The tour is enabled by default and
@@ -101,8 +102,7 @@ visitors change between the combined view, phone and web. On the public page, ea
 in a dialog. Zooming a web screenshot lets visitors pan it without triggering a slide change.
 
 `wwwroot/css/bellmates-site.css` styles the public site over the base layouts in `public-site.css`. Use
-`@container site` for layout changes so the editor can show the phone layout. Phones get a menu and a sticky
-contact bar. The enquiry links work without JavaScript. The dark hero uses the on-dark logo and a mint halo.
+`@container site` for layout changes so the editor can show the phone layout. Phones show the callback link next to the menu in the header on the landing and Contact pages. The enquiry links work without JavaScript. The dark hero uses the on-dark logo and a mint halo.
 `wwwroot/js/lesson-scene.js` draws the books, pencil and molecule with WebGL. It pauses offscreen, in a hidden
 tab, while a dialog is open or when the visitor presses pause. The editor, reduced-motion layouts and devices
 without WebGL use `images/welcome/lesson-models.webp`. The paper plane, timeline and section entrances in
