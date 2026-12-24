@@ -14,3 +14,31 @@
 
 	reverse_proxy {$API_UPSTREAM}
 }
+
+# Public landing page (the BellMates website). Only the public website and its assets are served here;
+# anything else (sign-in, the app) is sent to the app host so nobody signs in on the landing page.
+# LANDING_HOST, LANDING_WWW_HOST, LANDING_CODE and APP_HOST come from web.env.
+{$LANDING_WWW_HOST} {
+	redir https://{$LANDING_HOST}{uri} permanent
+}
+
+{$LANDING_HOST} {
+	encode zstd gzip
+
+	@home path /
+	rewrite @home /tuition/{$LANDING_CODE}
+
+	@public path /tuition/* /enquire/* /css/* /js/* /images/* /icons/* /illustrations/* /_framework/* /Components/* /brand/* /manifest.webmanifest /offline.html /robots.txt /sitemap.xml /service-worker.js /health/*
+	handle @public {
+		reverse_proxy web:8080
+	}
+	handle {
+		redir https://{$APP_HOST}{uri} temporary
+	}
+}
+
+# Admin address: the same application and sign-in as the app host (admins sign in here).
+{$ADMIN_HOST} {
+	encode zstd gzip
+	reverse_proxy web:8080
+}

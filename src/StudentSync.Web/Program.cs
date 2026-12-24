@@ -98,7 +98,7 @@ app.MapBrand();
 
 // ---------- Public website: what search engines may read ----------
 app.MapGet("/robots.txt", (HttpContext http) => Results.Text(
-    $"User-agent: *\nAllow: /tuition/\nAllow: /enquire/\nAllow: /css/\nAllow: /images/\nDisallow: /\nSitemap: {http.Request.Scheme}://{http.Request.Host}/sitemap.xml\n",
+    $"User-agent: *\nAllow: /$\nAllow: /tuition/\nAllow: /enquire/\nAllow: /css/\nAllow: /images/\nDisallow: /\nSitemap: {http.Request.Scheme}://{http.Request.Host}/sitemap.xml\n",
     "text/plain")).AllowAnonymous();
 
 app.MapGet("/sitemap.xml", async (HttpContext http, PublicSiteReader reader, CancellationToken ct) =>
