@@ -1,0 +1,63 @@
+@* The lesson opens locally. Without scripting the hero shows a static class badge. *@
+<div class="bm-lesson">
+    <div class="bm-scene" aria-hidden="true">
+        <div class="bm-backdrop"></div>
+        <svg class="bm-orbit" viewBox="0 0 540 500" fill="none">
+            <g transform="rotate(-32 270 250)" stroke="currentColor">
+                <ellipse cx="270" cy="250" rx="291" ry="196" opacity=".5" />
+                <ellipse cx="270" cy="250" rx="303" ry="207" opacity=".26" stroke-dasharray="3 8" />
+                <circle cx="270" cy="54" r="4" fill="currentColor" />
+            </g>
+            <path d="M51 227v22m-11-11h22m390 144v18m-9-9h18" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+        <img class="bm-student @(Photo is null ? "" : "custom")" src="@(Photo ?? "images/welcome/online-lesson.webp")"
+             fetchpriority="high" width="1254" height="1254" alt="" />
+        <img class="bm-poster" src="images/welcome/lesson-models.webp" alt="" width="1188" height="1100" />
+        <canvas class="bm-models" hidden></canvas>
+    </div>
+    <button class="bm-pause" type="button" aria-label="Pause 3D animation" hidden>
+        <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <path d="M5 4h3.5v12H5zm6.5 0H15v12h-3.5z" />
+            <path d="M6 3.5L16 10 6 16.5Z" />
+        </svg>
+    </button>
+    <div class="bm-live" aria-hidden="true"><span><Icon Name="video" /></span>Live class</div>
+    <button type="button" class="bm-sample" aria-haspopup="dialog" aria-controls="sample-lesson" hidden>
+        <span class="bm-play"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5 3.8Q5 2 6.7 3L17 9Q18.5 10 17 11L6.7 17Q5 18 5 16.2Z" /></svg></span>
+        <span>Try a mini lesson<small>Maths · Right triangles</small></span>
+    </button>
+</div>
+
+<dialog class="bm-sample-dialog" id="sample-lesson" aria-labelledby="sample-title">
+    <div class="bm-board">
+        <button type="button" class="bm-modal-x" aria-label="Close lesson" data-lesson-close><Icon Name="x" /></button>
+        <svg viewBox="0 0 320 220" role="img" aria-label="A right triangle with sides of 3 and 4 centimetres and an unknown hypotenuse">
+            <path d="M63 37V181H255Z" fill="var(--ss-bright)" opacity=".12" />
+            <g stroke-width="3.5" fill="none" stroke-linejoin="round" stroke-linecap="round">
+                <path pathLength="1" class="bm-legs" d="M63 37V181H255" stroke="var(--ss-on-dark)" />
+                <path pathLength="1" class="bm-hypotenuse" d="M255 181L63 37" stroke="var(--ss-bright)" />
+                <path d="M63 162H82V181" stroke="var(--ss-soft)" stroke-width="2" />
+            </g>
+            <g fill="var(--ss-on-dark)" font-size="16" text-anchor="middle">
+                <text x="30" y="115">3 cm</text><text x="159" y="207">4 cm</text>
+                <text x="179" y="93" fill="var(--ss-bright)" font-size="24" font-weight="700" data-length>?</text>
+            </g>
+        </svg>
+    </div>
+    <div class="bm-practice">
+        <p class="site-eyebrow">Mini lesson · Maths</p>
+        <h2 id="sample-title">How long is the missing side?</h2>
+        <p>Square the two shorter sides and add them. The square root of that sum gives the longest side.</p>
+        <div class="bm-options" role="group" aria-label="Choose a length">
+            <button type="button" data-answer="5">5 cm</button>
+            <button type="button" data-answer="7">7 cm</button>
+            <button type="button" data-answer="25">25 cm</button>
+        </div>
+        <p class="bm-working" role="status" aria-live="polite">3² + 4² = 9 + 16 = 25. What is √25?</p>
+        <button type="button" class="btn btn-accent" data-lesson-close hidden>Finish lesson <Icon Name="check" /></button>
+    </div>
+</dialog>
+
+@code {
+    [Parameter] public string? Photo { get; set; }
+}

@@ -1,0 +1,96 @@
+@inherits BrandAware
+
+<section class="site-section bm-tour" id="platform" aria-labelledby="platform-h">
+    <div class="site-wrap">
+        <div class="bm-tour-layout">
+            <div class="bm-tour-intro">
+                <p class="site-eyebrow">Student portal</p>
+                <h2 id="platform-h">Inside <em>@Brand.Name.</em></h2>
+                <p>Check your next lesson, review notes and ask your teacher a question from any device.</p>
+            </div>
+            <div class="bm-tour-modes" role="group" aria-label="Preview device">
+                <input type="radio" class="sr-only" name="tour-device" id="tour-both" checked />
+                <label for="tour-both">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17H3V5h17v3M5 20h6m-3-3v3"/><rect x="15" y="11" width="7" height="10" rx="1.5"/></svg>
+                    Both
+                </label>
+                <input type="radio" class="sr-only" name="tour-device" id="tour-phone" />
+                <label for="tour-phone">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 19h2"/></svg>
+                    Phone
+                </label>
+                <input type="radio" class="sr-only" name="tour-device" id="tour-web" />
+                <label for="tour-web">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M1 20h22"/></svg>
+                    Web
+                </label>
+            </div>
+            @foreach (var (screen, index) in Screens.Select((s, i) => (s, i)))
+            {
+                var id = "tour-" + screen.Key;
+                <input class="sr-only" type="radio" name="platform-screen" id="@id" checked="@(index == 0)" aria-controls="@(id + "-view")" aria-describedby="@(id + "-caption")" />
+                <label for="@id"><Icon Name="@screen.Icon" /> @(screen.Key == "doubts" ? "Doubts" : screen.Name)</label>
+                <p class="bm-tour-caption" id="@(id + "-caption")">@screen.Caption</p>
+                <figure id="@(id + "-view")" class="bm-devices">
+                    <div class="bm-stage">
+                        @foreach (var device in Devices)
+                        {
+                            <div class="bm-device @device">
+                                @if (device == "mobile")
+                                {
+                                    <div class="bm-phone-edge" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+                                    <div class="bm-phone-sensor" aria-hidden="true"></div>
+                                }
+                                <div class="bm-screen">
+                                    <img src="@($"images/portal/{screen.Key}-{device}.webp")" alt="@($"{screen.Alt} ({device} view)")"
+                                         width="@(device == "desktop" ? 1440 : 375)" height="@(device == "desktop" ? 900 : 812)" loading="lazy" decoding="async" />
+                                </div>
+                                <button type="button" class="bm-zoom" hidden aria-haspopup="dialog" aria-controls="platform-zoom"
+                                        aria-label="@($"Enlarge {screen.Name} on {device}")" data-title="@($"{screen.Name} · {(device == "mobile" ? "Phone" : "Web")}")">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                                        <path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" />
+                                    </svg>
+                                </button>
+                            </div>
+                        }
+                        <div class="bm-screen-index" aria-hidden="true">
+                            <span>@((index + 1).ToString("00")) <i></i> @Screens.Length.ToString("00")</span>
+                            <strong>@screen.Name</strong>
+                        </div>
+                    </div>
+                    <figcaption>Sample student account</figcaption>
+                </figure>
+            }
+            <div class="bm-stage-nav" hidden>
+                <button type="button" aria-label="Previous portal view" data-move="-1"><Icon Name="chevron-left" /></button>
+                <button type="button" aria-label="Next portal view" data-move="1"><Icon Name="chevron-right" /></button>
+            </div>
+            <span class="sr-only" role="status" data-tour-status></span>
+        </div>
+        <dialog class="bm-tour-dialog" id="platform-zoom" aria-labelledby="platform-title">
+            <div>
+                <h3 id="platform-title" aria-live="polite">Student portal</h3>
+                <button type="button" class="bm-tour-close" aria-label="Close screenshot"><Icon Name="x" /></button>
+            </div>
+            <div class="bm-pan"><div class="bm-screen"></div></div>
+            <div class="bm-tour-nav">
+                <button type="button" aria-label="Previous screenshot" data-step="-1"><Icon Name="chevron-left" /></button>
+                <span></span>
+                <button type="button" class="bm-magnify">Zoom in</button>
+                <button type="button" aria-label="Next screenshot" data-step="1"><Icon Name="chevron-right" /></button>
+            </div>
+        </dialog>
+    </div>
+</section>
+
+@code {
+    // Project web app screenshots from the seeded student account, never live student records.
+    private static readonly string[] Devices = ["desktop", "mobile"];
+    private static readonly (string Key, string Name, string Icon, string Caption, string Alt)[] Screens =
+    [
+        ("subjects", "Subjects", "book-open", "Choose a subject to find your teacher, next class and study materials.", "Subject cards with teachers and upcoming lessons"),
+        ("timetable", "Timetable", "calendar-clock", "Check lesson times in your time zone and see which teacher you’ll meet.", "A day's timetable with English, Science and Hindi lessons"),
+        ("student", "Dashboard", "grid", "See today’s classes, attendance and homework at a glance.", "Student dashboard with attendance and assignment totals"),
+        ("doubts", "Doubt Centre", "message", "Stuck on a problem? Send it to your teacher and come back to their reply.", "A student’s maths question marked as answered")
+    ];
+}

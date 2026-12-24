@@ -11,7 +11,7 @@
     <base href="/" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?@(BrandTheme.FontsQuery(_brand.Content))&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Caveat:wght@600&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?@(BrandTheme.FontsQuery(_brand.Content))&display=swap" />
     @if (!PublicSite)
     {
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous" />
@@ -50,6 +50,7 @@
     @if (PublicSite)
     {
         <script src="@Assets["js/public-site.js"]" defer></script>
+        <script src="@Assets["js/lesson-scene.js"]" defer></script>
     }
 </body>
 </html>

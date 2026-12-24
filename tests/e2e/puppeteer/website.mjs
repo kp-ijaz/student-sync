@@ -92,6 +92,72 @@ for (const [name, viewport] of Object.entries(viewports)) {
   (await loadImages()).forEach((src) => problems.push(`home ${name}: broken image ${src}`));
   await check(page, `home ${name}`);
   await screenshot(page, `website-home-${name}`);
+  const scene = await page.evaluate(() => {
+    const poster = document.querySelector(".bm-poster");
+    const canvas = document.querySelector(".bm-models");
+    const toggle = document.querySelector(".bm-pause");
+    if (poster.hidden === canvas.hidden) return "expected one visible hero illustration";
+    if (toggle.hidden) return poster.hidden ? "missing fallback artwork" : "";
+    toggle.click();
+    const paused = toggle.getAttribute("aria-label") === "Play 3D animation";
+    toggle.click();
+    return paused && toggle.getAttribute("aria-label") === "Pause 3D animation" ? "" : "pause or resume failed";
+  });
+  if (scene) problems.push(name + ": " + scene);
+  const sample = ".bm-sample";
+  await page.click(sample);
+  await page.waitForSelector("#sample-lesson[open]");
+  await page.click('[data-answer="7"]');
+  if (!await page.$('[data-answer="7"][aria-invalid="true"]')) problems.push(name + ": missing lesson hint");
+  await page.click('[data-answer="5"]');
+  if ((await page.$eval("[data-length]", el => el.textContent)) !== "5 cm") problems.push(name + ": wrong solution");
+  await check(page, "lesson " + name);
+  await page.click(".bm-practice [data-lesson-close]");
+  await page.click(sample);
+  if (await page.$(".bm-options button:disabled")) problems.push(name + ": lesson did not reset");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#sample-lesson:not([open])");
+  if (await page.$("#platform")) {
+    const device = await page.$eval(".site", site => site.clientWidth <= 600 ? "mobile" : "desktop");
+    for (const key of ["subjects", "timetable", "student", "doubts"]) {
+      await page.click('label[for="tour-' + key + '"]');
+      const image = "#tour-" + key + "-view ." + device + " img";
+      await page.waitForSelector(image, { visible: true });
+      await page.$eval(image, el => el.decode());
+    }
+    await page.click("#tour-doubts-view ." + device + " .bm-zoom");
+    await page.waitForSelector("#platform-zoom[open] img", { visible: true });
+    const source = await page.$eval("#platform-zoom img", el => el.src);
+    if (!source.endsWith("/doubts-" + device + ".webp")) problems.push(name + ": wrong portal screenshot");
+    await check(page, "portal tour " + name);
+    await page.keyboard.press("ArrowRight");
+    if (!(await page.$eval("#platform-zoom img", el => el.src)).endsWith("/subjects-" + device + ".webp"))
+      problems.push(name + ": portal gallery did not wrap");
+    await page.click('#platform-zoom [data-step="1"]');
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("#platform-zoom:not([open])");
+    if (!await page.$("#tour-timetable:checked")) problems.push(name + ": portal selection lost on close");
+    if (device === "mobile") {
+      const selected = "#tour-timetable-view ";
+      const visible = selector => page.$eval(selected + selector, el => el.getClientRects().length > 0);
+      if (!await visible(".desktop") || !await visible(".mobile")) problems.push(name + ": both devices should appear");
+      await page.click('label[for="tour-phone"]');
+      if (await visible(".desktop") || !await visible(".mobile")) problems.push(name + ": wrong phone layout");
+      await page.click('label[for="tour-web"]');
+      if (!await visible(".desktop") || await visible(".mobile")) problems.push(name + ": wrong web layout");
+      await pause(650);
+      await page.click(selected + ".desktop .bm-zoom");
+      await page.waitForSelector("#platform-zoom[open] .bm-screen.desktop", { visible: true });
+      await page.click(".bm-magnify");
+      if (!await page.$eval(".bm-pan", p => p.scrollWidth > p.clientWidth)) problems.push(name + ": zoom did not enable panning");
+      await page.click(".bm-magnify");
+      await page.keyboard.press("Escape");
+      await page.waitForSelector("#platform-zoom:not([open])");
+      await page.click('.bm-stage-nav [data-move="1"]');
+      if (!await page.$("#tour-student:checked") || !await page.$("#tour-web:checked")) problems.push(name + ": lost device choice");
+      await page.click('label[for="tour-both"]');
+    }
+  }
   const subject = await page.$eval("#classes .site-class-list a", (a) => a.getAttribute("href"));
   await page.goto(`${BASE_URL}${subject}`, { waitUntil: "networkidle0" });
   await page.waitForSelector(".site h1");
@@ -115,7 +181,7 @@ for (const [name, viewport] of Object.entries(viewports)) {
   }
   const teacher = await page.$eval("#teachers h3 a", (a) => a.getAttribute("href"));
   await page.goto(`${BASE_URL}${teacher}`, { waitUntil: "networkidle0" });
-  await page.waitForSelector(".site-profile h1");
+  await page.waitForSelector(".bm-teacher-hero h1");
   await check(page, `teacher ${name}`);
   await screenshot(page, `website-teacher-${name}`);
   await page.close();
@@ -191,8 +257,13 @@ for (const missing of [`${path}/not-a-page`, `${path}/class-1/nothing`, `${path}
 
 const page = await context.newPage();
 await page.goto(`${BASE_URL}${path}`, { waitUntil: "networkidle0" });
-await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), page.click(".site-hero .btn-accent")]);
-console.log("demo button opens:", new URL(page.url()).pathname);
+if (await page.$(".bm-home [data-bm-demo]")) {
+  await page.click(".bm-home [data-bm-demo]");
+  await page.waitForSelector("#bm-demo[open]");
+  if (!await page.$('#bm-demo [name="studentName"]:focus')) problems.push("demo: first field did not receive focus");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#bm-demo:not([open])");
+}
 await page.goto(`${BASE_URL}/tuition/no-such-centre`, { waitUntil: "networkidle0" });
 console.log("unknown centre:", await page.$eval("body", (b) => b.innerText.split("\n").filter(Boolean)[0]));
 await browser.close();

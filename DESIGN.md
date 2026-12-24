@@ -81,15 +81,27 @@ Page anatomy: `PageHeader` (title, optional subtitle, primary action on the righ
 
 **Phones (< 768 px), 2026-11 refresh:** `PageHeader` actions fill the width; `.form-actions` stack full-width in markup order (primary last, nearest the thumb) — visual order always equals focus order; `Modal` becomes a bottom sheet (28 px top corners, grab handle, actions sticky at the bottom, above the home indicator); toasts span the width above the tab bar. `table.stack-mobile` rows become cards: the first cell is the card title (no label), the other cells are *label | value* rows that wrap long text, and the unlabelled action cell is a row of full-size buttons at the bottom. Tables that are not stacked always sit in a `.table-wrap` so only the table scrolls, never the page. On tablets (768–1199 px) the admin dashboard's side cards sit two-up (`.dash-aside`).
 
-**Public website (`/tuition/…`, `Components/Website/SiteView.razor`, simplified 2026-11-29).** The one surface outside
-the app shell, with its own larger type scale (hero 62/68, section heading 40/48) and the same colour tokens and fonts.
-Calm and spacious: centred headings, white and one soft tint, navy hero and contact panel, orange only for the main
-action. Order: hero, short facts, **Find your class** (class pills as native radios, then subject rows naming the
-teacher), teachers, why one-to-one, how to start, testimonials, about, questions, contact panel, footer. Phones get a
-menu button and a sticky Call/WhatsApp/Free demo bar. Class, teacher and privacy pages share header and footer.
-`.site-*` classes lay out by container width, so the admin preview matches the real page.
+**Public website (`/tuition/…`).** The public pages and the admin preview share `Components/Website/SiteView.razor`
+and the brand colours, fonts and logos from Admin ▸ Branding. The home page pairs a large headline and demo action
+with `LessonVisual.razor`. An uploaded hero photo takes precedence over the student cutout. The syllabus list comes
+from published classes. The mini maths lesson runs locally in a native dialog and stores no answers. With
+JavaScript disabled, the hero shows a live class badge. The benefits strip leads into institute figures, a class picker with native radio buttons,
+photographic subject cards, a teacher directory, the learning approach and a timeline of enrolment steps.
 
-**Public website look (2026-12).** The public site (not the signed-in app) uses its own "exercise book" identity in `wwwroot/css/bellmates-site.css`: ruled blue lines, red margin, ink `#12204a`, highlighter `#ffd84a`, brass bell mascot "Belle", Bricolage Grotesque headings and Caveat handwriting. Illustrations are inline SVG symbols in `SiteView.razor`. Motion is CSS-first (word-by-word headline, floating icons, ticker, scroll-driven highlights) so the admin preview shows it too, and all of it stops under `prefers-reduced-motion`. Layout rules use `@container site` queries so the preview matches narrow screens.
+The student portal tour in `PlatformTour.razor` uses desktop and mobile screenshots of the seeded demo
+account from the web app. Only use demo records for public captures. The tour is enabled by default and
+can be switched off independently under Website ▸ Sections. The radio controls work without JavaScript.
+The phone layout shows both devices by default. The device switch keeps the selected screen when
+visitors change between the combined view, phone and web. On the public page, each screen opens
+in a dialog. Zooming a web screenshot lets visitors pan it without triggering a slide change.
+
+`wwwroot/css/bellmates-site.css` styles the public site over the base layouts in `public-site.css`. Use
+`@container site` for layout changes so the editor can show the phone layout. Phones get a menu and a sticky
+contact bar. The enquiry links work without JavaScript. The dark hero uses the on-dark logo and a mint halo.
+`wwwroot/js/lesson-scene.js` draws the books, pencil and molecule with WebGL. It pauses offscreen, in a hidden
+tab, while a dialog is open or when the visitor presses pause. The editor, reduced-motion layouts and devices
+without WebGL use `images/welcome/lesson-models.webp`. The paper plane, timeline and section entrances in
+`public-site.js` follow scrolling and respect reduced motion.
 
 ## 5. Components (web: `Components/Shared`, Flutter: `lib/core/widgets`)
 

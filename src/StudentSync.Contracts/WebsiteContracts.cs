@@ -32,6 +32,8 @@ public record SiteContentDto
     public bool ShowClassCount { get; init; }
     /// <summary>The "1:1 one teacher, one student" badge.</summary>
     public bool ShowComparison { get; init; } = true;
+    /// <summary>Interactive screenshots of the student web app using the demo account.</summary>
+    public bool ShowPlatformTour { get; init; } = true;
     /// <summary>The section about the student's own sign-in.</summary>
     public bool ShowPortal { get; init; }
     /// <summary>The chapter list on each class and subject page, from the subject catalogue.</summary>

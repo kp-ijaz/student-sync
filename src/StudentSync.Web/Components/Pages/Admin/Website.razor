@@ -95,6 +95,7 @@
                     <legend>Ready-made sections</legend>
                     <p class="caption">Their wording is built in. Switch one off if it does not describe how you teach.</p>
                     <label class="check"><input type="checkbox" @bind="_showComparison" /> “1:1, one teacher, one student” badge</label>
+                    <label class="check"><input type="checkbox" @bind="_showPlatformTour" /> Student portal tour with demo screenshots</label>
                     <label class="check"><input type="checkbox" @bind="_showPortal" /> What students get when they sign in</label>
                     <label class="check"><input type="checkbox" @bind="_showSyllabus" /> Chapter list on class and subject pages</label>
                 </fieldset>
@@ -121,7 +122,7 @@
     private PublicSiteDto? _preview;
     private ApiException? _error, _previewError;
     private string _tab = "content";
-    private bool _published, _showStudents, _showTeachers, _showSubjects, _showClasses, _showComparison, _showPortal, _showSyllabus;
+    private bool _published, _showStudents, _showTeachers, _showSubjects, _showClasses, _showComparison, _showPlatformTour, _showPortal, _showSyllabus;
     private int? _year;
     private string? _hours, _privacy, _searchTitle, _searchDescription;
     private string? _headline, _intro, _about, _phone, _whatsApp, _email, _address, _heroUrl, _aboutUrl;
@@ -139,6 +140,7 @@
         (_published, _heroUrl, _aboutUrl, _heroId, _aboutId) = (_editor.Published, _editor.HeroImageUrl, _editor.AboutImageUrl, c.HeroImageId, c.AboutImageId);
         (_headline, _intro, _about, _phone, _whatsApp, _email, _address) = (c.Headline, c.Intro, c.About, c.Phone, c.WhatsApp, c.Email, c.Address);
         (_showStudents, _showTeachers, _showSubjects, _showClasses) = (c.ShowStudentCount, c.ShowTeacherCount, c.ShowSubjectCount, c.ShowClassCount);
+        _showPlatformTour = c.ShowPlatformTour;
         (_showComparison, _showPortal) = (c.ShowComparison, c.ShowPortal);
         (_showSyllabus, _year, _hours) = (c.ShowSyllabus, c.EstablishedYear, c.OpeningHours);
         (_privacy, _searchTitle, _searchDescription) = (c.Privacy, c.SearchTitle, c.SearchDescription);
@@ -198,7 +200,7 @@
             Headline = _headline, Intro = _intro, About = _about, Phone = _phone, WhatsApp = _whatsApp, Email = _email, Address = _address,
             HeroImageId = _heroId, AboutImageId = _aboutId, TeacherIds = _teacherIds,
             ShowStudentCount = _showStudents, ShowTeacherCount = _showTeachers, ShowSubjectCount = _showSubjects, ShowClassCount = _showClasses,
-            ShowComparison = _showComparison, ShowPortal = _showPortal, ShowSyllabus = _showSyllabus, 
+            ShowComparison = _showComparison, ShowPlatformTour = _showPlatformTour, ShowPortal = _showPortal, ShowSyllabus = _showSyllabus,
             EstablishedYear = _year, OpeningHours = _hours, Privacy = _privacy, SearchTitle = _searchTitle, SearchDescription = _searchDescription,
             Highlights = SiteListEditorItem.To(_highlights), Steps = SiteListEditorItem.To(_steps), Faqs = SiteListEditorItem.To(_faqs),
             Results = SiteListEditorItem.To(_results), Testimonials = SiteListEditorItem.To(_testimonials),

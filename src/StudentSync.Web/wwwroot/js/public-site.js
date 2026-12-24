@@ -16,6 +16,149 @@
         if (menu?.open && !menu.contains(event.target)) menu.open = false;
     });
 
+    const lesson = site.querySelector('#sample-lesson');
+    const sample = site.querySelector('.bm-sample');
+    if (sample && lesson && typeof lesson.showModal === 'function') {
+        const sideLength = lesson.querySelector('[data-length]');
+        const options = [...lesson.querySelectorAll('[data-answer]')];
+        const feedback = lesson.querySelector('.bm-working');
+        const question = feedback.textContent;
+        const finish = lesson.querySelector('.bm-practice [data-lesson-close]');
+        const figure = lesson.querySelector('.bm-board > svg');
+        const description = figure.getAttribute('aria-label');
+        sample.hidden = false;
+        site.querySelector('.bm-live').hidden = true;
+        sample.addEventListener('click', () => {
+            lesson.classList.remove('solved');
+            finish.hidden = true;
+            feedback.textContent = question;
+            figure.setAttribute('aria-label', description);
+            sideLength.textContent = '?';
+            options.forEach(option => {
+                option.disabled = false;
+                option.removeAttribute('aria-invalid');
+                option.classList.remove('is-correct');
+            });
+            lesson.showModal();
+            lesson.scrollTop = 0;
+        });
+        lesson.addEventListener('click', event => {
+            if (event.target.closest('[data-lesson-close]') || event.target === lesson) {
+                lesson.close();
+                return;
+            }
+            const choice = event.target.closest('[data-answer]');
+            if (!choice || choice.disabled) return;
+            const answer = Number(choice.dataset.answer);
+            if (answer !== 5) {
+                choice.setAttribute('aria-invalid', 'true');
+                feedback.textContent = answer === 7
+                    ? '7 is the sum of the two sides. Try a number that gives 25 when multiplied by itself.'
+                    : '25 is the square of the length. Which number times itself equals 25?';
+                return;
+            }
+            sideLength.textContent = '5 cm';
+            figure.setAttribute('aria-label', 'A right triangle with sides of 3, 4 and 5 centimetres.');
+            feedback.textContent = 'Exactly! 5 × 5 = 25, so the longest side is 5 cm.';
+            lesson.classList.add('solved');
+            choice.classList.add('is-correct');
+            finish.hidden = false;
+            finish.focus();
+            options.forEach(option => {
+                option.removeAttribute('aria-invalid');
+                option.disabled = true;
+            });
+        });
+    }
+
+    // The radios switch views without script. Expand the selected screen in a native dialog.
+    const tour = site.querySelector('.bm-tour');
+    const zoom = tour?.querySelector('#platform-zoom');
+    if (tour) {
+        const pager = tour.querySelector('.bm-stage-nav');
+        const screens = [...tour.querySelectorAll('input[name="platform-screen"]')];
+        const status = tour.querySelector('[data-tour-status]');
+        pager.hidden = false;
+        for (const button of pager.querySelectorAll('[data-move]')) {
+            button.addEventListener('click', () => {
+                const current = screens.findIndex(input => input.checked);
+                const next = (current + Number(button.dataset.move) + screens.length) % screens.length;
+                const screen = screens[next];
+                screen.checked = true;
+                status.textContent = screen.labels[0].textContent.trim() + ', ' + (next + 1) + ' of ' + screens.length;
+            });
+        }
+    }
+    if (zoom && typeof zoom.showModal === 'function') {
+        const viewport = zoom.querySelector('.bm-screen');
+        const title = zoom.querySelector('h3');
+        const counter = zoom.querySelector('.bm-tour-nav span');
+        const pan = zoom.querySelector('.bm-pan');
+        const magnify = zoom.querySelector('.bm-magnify');
+        let gallery, index, start;
+        function setZoom(expanded) {
+            pan.classList.toggle('expanded', expanded);
+            pan.scrollLeft = pan.scrollTop = 0;
+            magnify.textContent = expanded ? 'Fit view' : 'Zoom in';
+            start = null;
+        }
+        magnify.addEventListener('click', () => setZoom(!pan.classList.contains('expanded')));
+        function slide(step) {
+            setZoom(false);
+            index = (index + step + gallery.length) % gallery.length;
+            const device = gallery[index];
+            const image = device.querySelector('img').cloneNode();
+            image.loading = 'eager';
+            viewport.style.setProperty('--slide-from', (step * 32) + 'px');
+            viewport.replaceChildren(image);
+            title.textContent = device.querySelector('.bm-zoom').dataset.title;
+            counter.textContent = (index + 1) + ' / ' + gallery.length;
+        }
+        for (const button of tour.querySelectorAll('.bm-zoom')) {
+            button.hidden = false;
+            button.addEventListener('click', () => {
+                const device = button.closest('.bm-device');
+                const type = device.classList.contains('mobile') ? 'mobile' : 'desktop';
+                gallery = [...tour.querySelectorAll('.bm-device.' + type)];
+                index = gallery.indexOf(device);
+                viewport.className = 'bm-screen ' + type;
+                slide(0);
+                zoom.showModal();
+            });
+        }
+        for (const button of zoom.querySelectorAll('[data-step]')) {
+            button.addEventListener('click', () => slide(Number(button.dataset.step)));
+        }
+        zoom.addEventListener('keydown', event => {
+            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                event.preventDefault();
+                slide(event.key === 'ArrowLeft' ? -1 : 1);
+            }
+        });
+        viewport.addEventListener('pointerdown', event => {
+            start = !pan.classList.contains('expanded') && event.isPrimary && event.pointerType === 'touch' ? event : null;
+        });
+        viewport.addEventListener('pointercancel', () => { start = null; });
+        viewport.addEventListener('pointerup', event => {
+            if (!start || start.pointerId !== event.pointerId) return;
+            const dx = event.clientX - start.clientX;
+            const dy = event.clientY - start.clientY;
+            start = null;
+            if (Math.abs(dx) > Math.max(40, Math.abs(dy))) slide(dx > 0 ? -1 : 1);
+        });
+        zoom.querySelector('.bm-tour-close').addEventListener('click', () => zoom.close());
+        zoom.addEventListener('click', event => { if (event.target === zoom) zoom.close(); });
+        zoom.addEventListener('close', () => {
+            viewport.replaceChildren();
+            const screen = gallery[index].closest('figure');
+            const radio = tour.querySelector('input[aria-controls="' + screen.id + '"]');
+            if (!radio.checked) {
+                radio.checked = true;
+                gallery[index].querySelector('button').focus({ preventScroll: true });
+            }
+        });
+    }
+
     const catalogue = site.querySelector('#site-catalogue');
     const search = site.querySelector('.site-search input');
     if (catalogue && search) {
@@ -153,19 +296,28 @@
     // scripts fail, when printing, and during keyboard navigation.
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const running = new Set();
+    const entrance = element => {
+        if (element.matches('.site-class-list > li')) return { transform:'perspective(950px) translateY(32px) rotateX(9deg) scale(.97)' };
+        if (element.matches('.site-teachers > li, .bm-tile')) return { transform:'translateX(24px) scale(.98)' };
+        if (element.matches('.site-learning-photo, .site-editorial-image, .site-about')) return { clipPath:'inset(0 0 100% 0 round 26px)' };
+        if (element.matches('.site-steps > li')) return { transform:'translateY(16px) scale(.93)' };
+        if (element.matches('.site-panel')) return { transform:'scale(.94)' };
+        return { transform:'translateY(20px)' };
+    };
+    const compact = matchMedia('(max-width:800px)');
     const reveal = new IntersectionObserver(entries => {
         for (const entry of entries) {
             if (!entry.isIntersecting) continue;
             const element = entry.target;
             reveal.unobserve(element);
             if (motion.matches || !element.animate) continue;
-            const image = element.matches('.site-learning-photo, .site-editorial-image');
+            const start = entrance(element);
             const animation = element.animate([
-                { opacity: 0, transform: image ? 'translateY(42px) scale(.94)' : 'translateY(44px)' },
-                { opacity: 1, transform: 'translateY(0) scale(1)' }
+                { opacity: 0, ...start },
+                start.clipPath ? { opacity:1, clipPath:'inset(0 0 0 0 round 26px)' } : { opacity:1, transform:'none' }
             ], {
-                duration: image ? 1050 : 800,
-                delay: Number(element.dataset.motionOrder || 0) * 85,
+                duration: compact.matches ? 410 : start.clipPath ? 970 : 720,
+                delay: Number(element.dataset.motionOrder || 0) * (compact.matches ? 35 : 70),
                 easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards'
             });
             running.add(animation);
@@ -174,11 +326,20 @@
             animation.addEventListener('cancel', done, { once: true });
         }
     }, { threshold: 0, rootMargin: '0px 0px -30px 0px' });
-    const targets = [...site.querySelectorAll('.site-heading, .site-learning-photo, .site-about, .site-panel, .site-info-card, .site-course-card, .site-directory-teacher, .site-resource, .site-info-cta, .site-class-list > li, .site-teachers > li, .site-points > li, .site-steps > li, .site-quotes > li, .site-results > li')];
+    const targets = [...site.querySelectorAll('.site-heading, .bm-benefits li, .bm-tour-layout, .site-faq-list details, .bm-desk-intro, .bm-bento > li, .bm-rows > li, .site-learning-photo, .site-about, .site-panel, .site-info-card, .site-course-card, .site-directory-teacher, .site-resource, .site-info-cta, .site-class-list > li, .site-teachers > li, .site-points > li, .site-steps > li, .site-quotes > li, .site-results > li')];
     // Avoid nested animations; stagger neighbouring cards, never an entire long page.
     targets.filter(element => !targets.some(parent => parent !== element && parent.contains(element))).forEach(element => {
         element.dataset.motionOrder = [...element.parentElement.children].indexOf(element) % 3;
         reveal.observe(element);
+    });
+
+    // Reuse the same reveal on every grade change, including when returning to a grade.
+    catalogue?.addEventListener('change', event => {
+        if (!event.target.matches('input[name="site-grade"]')) return;
+        for (const card of catalogue.querySelectorAll('input:checked + label + ul > li')) {
+            reveal.unobserve(card);
+            reveal.observe(card);
+        }
     });
 
     const progress = document.createElement('div');
@@ -187,12 +348,76 @@
     site.append(progress);
     const header = site.querySelector('.site-header');
     const pictures = [...site.querySelectorAll('.site-main-photo > img, .site-editorial-image > img, .site-learning-photo > img')];
+    const home = site.querySelector('.bm-home');
+    const journey = site.querySelector('.bm-journey');
+    const route = journey?.querySelector('.bm-trace');
+    const plane = journey?.querySelector('.bm-plane');
+    const routeLength = route?.getTotalLength();
+    const features = [...site.querySelectorAll('.bm-tile')];
+    const steps = [...site.querySelectorAll('.bm-start .site-steps li')];
+    const clamp = n => Math.max(0, Math.min(1,n));
+    let currentFeature = null;
+    let lastTravel = -1;
+    function updateJourney() {
+        if (!routeLength || !features.length) return;
+        const first = features[0].getBoundingClientRect();
+        const last = features.at(-1).getBoundingClientRect();
+        const height = window.innerHeight;
+        if (!motion.matches && (first.top > height || last.bottom < 0)) return;
+
+        // On a phone the drawing scrolls away above the cards. Trace it while visible.
+        const compactLayout = site.clientWidth <= 900;
+        const travel = motion.matches ? 1 : compactLayout
+            ? clamp((height - journey.getBoundingClientRect().top) / (height * .45))
+            : clamp((height * .65 - first.top) / Math.max(1, last.bottom - first.top - height * .22));
+        if (travel !== lastTravel) {
+            lastTravel = travel;
+            const distance = travel * routeLength;
+            const p = route.getPointAtLength(distance);
+            const before = route.getPointAtLength(Math.max(0, distance - 1));
+            const after = route.getPointAtLength(Math.min(routeLength, distance + 1));
+            const angle = Math.atan2(after.y-before.y,after.x-before.x)*180/Math.PI;
+            journey.style.setProperty('--journey', travel);
+            plane.setAttribute('transform', 'translate(' + p.x + ' ' + p.y + ') rotate(' + angle + ')');
+        }
+        let nearest = null;
+        let distance = Infinity;
+        if (!motion.matches) {
+            for (const card of features) {
+                const bounds = card.getBoundingClientRect();
+                const d = Math.abs(bounds.top + bounds.height/2 - height*.51);
+                if (d < distance) { nearest = card; distance = d; }
+            }
+        }
+        if (currentFeature !== nearest) {
+            currentFeature?.classList.remove('active');
+            nearest?.classList.add('active');
+            currentFeature = nearest;
+        }
+    }
+    function updateLanding() {
+        if (!home) return;
+        home.style.setProperty('--hero-exit', motion.matches ? 0 : clamp(window.scrollY / home.offsetHeight));
+        updateJourney();
+        const vertical = site.clientWidth <= 1030;
+        steps.forEach((step, index) => {
+            const rect = step.getBoundingClientRect();
+            const next = steps[index + 1];
+            if (!next) return;
+            // Don't draw a horizontal connector over the end of a wrapped row.
+            const wrapped = !vertical && next.offsetTop !== step.offsetTop;
+            const position = (window.innerHeight * .85 - rect.top) / (vertical ? rect.height : 190);
+            const progress = vertical ? position : position * (steps.length - 1) - index;
+            step.style.setProperty('--step', wrapped ? 0 : motion.matches ? 1 : clamp(progress));
+        });
+    }
     let frame = 0;
     const updateScroll = () => {
         frame = 0;
         const max = document.documentElement.scrollHeight - window.innerHeight;
         progress.style.transform = `scaleX(${max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0})`;
         header?.classList.toggle('site-header-scrolled', window.scrollY > 40);
+        updateLanding();
         for (const picture of pictures) {
             if (motion.matches) { picture.style.removeProperty('translate'); continue; }
             const rect = picture.parentElement.getBoundingClientRect();
@@ -204,6 +429,7 @@
     const scheduleScroll = () => { if (!frame) frame = requestAnimationFrame(updateScroll); };
     window.addEventListener('scroll', scheduleScroll, { passive: true });
     window.addEventListener('resize', scheduleScroll, { passive: true });
+    if (home && 'ResizeObserver' in window) new ResizeObserver(scheduleScroll).observe(site);
     window.addEventListener('pageshow', scheduleScroll);
     motion.addEventListener('change', () => {
         if (motion.matches) running.forEach(animation => animation.cancel());
@@ -215,33 +441,13 @@
     updateScroll();
 })();
 
-// Highlights the card nearest the middle of the screen in the "how we teach" list. Without this script every card shows normally.
-(() => {
-  const cards = document.querySelectorAll('.bm-desk-list li');
-  if (!cards.length || !('IntersectionObserver' in window)) return;
-  const seen = new Set();
-  const observer = new IntersectionObserver(entries => {
-    entries.forEach(e => (e.isIntersecting ? seen.add(e.target) : seen.delete(e.target)));
-    const first = [...cards].find(c => seen.has(c));
-    cards.forEach(c => c.classList.toggle('is-on', c === first));
-  }, { rootMargin: '-35% 0px -45% 0px' });
-  cards.forEach(c => observer.observe(c));
-})();
-
-// Scroll reveals, stat count-up and the free-demo popup. All are extras: the page and the /enquire form work without them.
+// Stat count-up and the free-demo popup. All are extras: the page and the /enquire form work without them.
 (() => {
   const site = document.querySelector('.site:not(.preview)');
   if (!site) return;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   if (!calm && 'IntersectionObserver' in window) {
-    document.documentElement.classList.add('bm-js');
-    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
-    document.querySelectorAll('[data-reveal]').forEach(el => {
-      const sibs = [...(el.parentElement?.children ?? [])].filter(c => c.hasAttribute('data-reveal'));
-      el.style.setProperty('--i', Math.min(sibs.indexOf(el), 6));
-      io.observe(el);
-    });
     const counters = new IntersectionObserver(es => es.forEach(e => {
       if (!e.isIntersecting) return;
       counters.unobserve(e.target);
@@ -256,7 +462,7 @@
   if (!dialog || typeof dialog.showModal !== 'function') return;
   const form = dialog.querySelector('form');
   const status = dialog.querySelector('.bm-modal-status');
-  const open = () => { if (!dialog.open) { status.hidden = true; dialog.showModal(); dialog.querySelector('input')?.focus(); } };
+  const open = () => { if (!dialog.open) { status.hidden = true; dialog.showModal(); dialog.querySelector('[name=studentName]')?.focus(); } };
   document.addEventListener('click', e => {
     const trigger = e.target.closest('[data-bm-demo]');
     // Capture phase and stopImmediatePropagation: Blazor's own link handler would otherwise navigate to the plain form page first.
@@ -266,12 +472,21 @@
   dialog.addEventListener('close', () => sessionStorage.setItem('bm-demo-seen', '1'));
   // One gentle prompt per visit, only after the visitor has had time to read, and never while they are typing elsewhere.
   if (!sessionStorage.getItem('bm-demo-seen') && !calm) {
-    setTimeout(() => { if (!document.activeElement?.matches('input,textarea,select') && !document.querySelector('dialog[open]')) { sessionStorage.setItem('bm-demo-seen', '1'); open(); } }, 30000);
+    const prompt = setTimeout(() => {
+      if (!document.activeElement?.matches('input,textarea,select') && !document.querySelector('dialog[open]')) {
+        sessionStorage.setItem('bm-demo-seen', '1');
+        open();
+      }
+    }, 30000);
+    // A visitor who chose a lesson or opened the form has already engaged.
+    site.querySelector('.bm-sample')?.addEventListener('click', () => clearTimeout(prompt), { once: true });
+    dialog.addEventListener('close', () => clearTimeout(prompt), { once: true });
   }
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const button = form.querySelector('.bm-modal-submit');
     button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
     status.hidden = true; status.classList.remove('ok');
     try {
       const response = await fetch(form.action, { method: 'POST', body: new FormData(form), redirect: 'follow' });
@@ -285,26 +500,7 @@
         status.hidden = false;
       }
     } catch { status.textContent = 'No connection. Please try again.'; status.hidden = false; }
+    button.removeAttribute('aria-busy');
     button.disabled = false;
   });
-})();
-
-// Extra motion on the BellMates pages: tiles, rows and photos rise in one after another, and the hero photo leans toward the pointer.
-(() => {
-  const site = document.querySelector('.site:not(.preview)');
-  if (!site || matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
-  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('bm-in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -6% 0px' });
-  const groups = ['.bm-bento > li', '.site-class-list > li', '.site-teachers > li', '.site-steps > li', '.bm-rows > li', '.site-chapters > li', '.site-chips > li', '.site-quotes > li', '.site-directory-grid > *'];
-  groups.forEach(sel => site.querySelectorAll(sel).forEach((el, i) => { el.style.setProperty('--bm-o', i % 5); el.style.opacity = '0'; io.observe(el); el.addEventListener('animationend', () => { el.style.opacity = ''; }, { once: true }); }));
-  const art = site.querySelector('.bm-photo, .bm-art-card');
-  if (art && matchMedia('(pointer: fine)').matches) {
-    const hero = art.closest('.bm-hero');
-    hero?.addEventListener('pointermove', e => {
-      const r = hero.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
-      art.style.transform = `rotate(${2 + x * 3}deg) translate(${x * 10}px, ${y * 8}px)`;
-    });
-    hero?.addEventListener('pointerleave', () => { art.style.transform = ''; });
-    art.classList.add('bm-tilt');
-  }
 })();
