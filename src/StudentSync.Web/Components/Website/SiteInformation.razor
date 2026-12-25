@@ -164,9 +164,9 @@ else
             <h3>Already learning with us?</h3><p>Use your existing account to access your learning area. <a href="@Link("/login")">Student and teacher sign-in →</a></p>
             break;
     }
-    @if (Info.Slug != "contact" || !Site.EnquiryOpen)
+    @if (!Site.EnquiryOpen)
     {
-        <div class="site-info-cta"><div><p class="site-eyebrow">YOUR NEXT CHAPTER</p><h2>Let's find your next step.</h2><p>@(Site.EnquiryOpen ? "Tell us what you need help with and request a free demo class." : "Explore the published classes and learn more about the centre.")</p></div><a class="btn btn-primary btn-pill" href="@Link(Site.EnquiryOpen ? "/enquire/" + Site.Code : Home)">@(Site.EnquiryOpen ? "Request a free demo ↗" : "Explore the centre ↗")</a></div>
+        <div class="site-info-cta"><div><p class="site-eyebrow">YOUR NEXT CHAPTER</p><h2>Let's find your next step.</h2><p>Explore the published classes and learn more about the centre.</p></div><a class="btn btn-primary btn-pill" href="@Link(Home)">Explore the centre ↗</a></div>
     }
     </div>
 </div>

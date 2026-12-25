@@ -2344,7 +2344,6 @@ html:has(.site:not(.preview)), html:has(.site:not(.preview)) body { overflow-x: 
 .site .site-footer ul { display: flex; flex-wrap: wrap; gap: 0 var(--sp-5); }
 .site-footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ss-ink); font-weight: 600; }
 .site-copy { flex: 1 0 100%; margin: 0; color: var(--ss-text-2); font-size: 14px; }
-.site-bar { display: none; }
 
 @media (prefers-reduced-motion: no-preference) {
   html:has(.site:not(.preview)) { scroll-behavior: smooth; }
@@ -2369,7 +2368,6 @@ html:has(.site:not(.preview)), html:has(.site:not(.preview)) body { overflow-x: 
 @container site (max-width: 767px) {
   .site-wrap { padding-inline: var(--sp-4); }
   .site-header > .site-wrap { gap: var(--sp-2); min-height: 64px; }
-  .site-head-cta { display: none; }
   .site-brand { font-size: 16px; line-height: 20px; }
   .site h2 { font-size: 30px; line-height: 37px; letter-spacing: -.8px; }
   .site-section, .site-contact { padding: var(--sp-8) 0; }
@@ -2384,12 +2382,7 @@ html:has(.site:not(.preview)), html:has(.site:not(.preview)) body { overflow-x: 
   .site-profile h1 { font-size: 32px; line-height: 40px; }
   .site-panel { padding: var(--sp-7) var(--sp-4); }
   /* Contact stays one tap away on a phone. */
-  .site-bar { position: sticky; bottom: 0; z-index: 20; display: flex; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom)); background: var(--ss-white); box-shadow: var(--shadow-2); }
-  .site-bar a { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: 48px; border: 1px solid var(--ss-border); border-radius: var(--r-pill); color: var(--ss-ink); font-weight: 700; font-size: 15px; }
-  .site-bar a.main { background: var(--ss-bright); border-color: var(--ss-bright); }
-  .site-bar svg { width: 18px; height: 18px; }
 }
-.site.preview .site-header, .site.preview .site-bar { position: static; }
 
 .site-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); margin-bottom: var(--sp-4); }
 .site-status code { overflow-wrap: anywhere; }
@@ -2404,7 +2397,7 @@ html:has(.site:not(.preview)), html:has(.site:not(.preview)) body { overflow-x: 
 .site-pictures .card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); }
 .site-pictures img { width: 100%; max-height: 220px; object-fit: cover; border-radius: var(--r-btn); }
 .site-preview { border: 1px solid var(--ss-border); border-radius: var(--r-card); overflow: clip; }
-.site.preview .site-header, .site.preview .site-bar { position: static; }
+.site.preview .site-header { position: static; }
 .site-preview .site { min-height: 0; }
 .site-preview a:not([href]) { cursor: default; }
 

@@ -212,8 +212,6 @@
 .site-footer a:hover { color:#fff; }
 .site-footer .site-footer-bottom { grid-column:1/-1; display:flex; justify-content:space-between; align-items:center; gap:20px; border-top:1px solid #ffffff20; padding-top:22px; font-size:10px; }
 .site-footer-bottom p { margin:0; }
-.site-footer-bottom a { font-size:11px; gap:12px; }
-.site-bar a.main { background:var(--site-ink); border-color:var(--site-ink); color:#fff; }
 @media (prefers-reduced-motion:no-preference) {
  .site-hero-text { animation:site-rise .7s ease both; }
  .site-hero-media { animation:site-rise .85s .1s ease both; }
@@ -235,7 +233,6 @@
  .site-menu summary svg { width:21px; height:21px; }
  .site .site-menu nav { position:absolute; inset-inline:0; top:100%; display:flex; flex-direction:column; gap:0; padding:15px 32px 24px; background:var(--site-paper); border-bottom:1px solid var(--site-line); box-shadow:0 20px 30px #20223d12; max-height:calc(100dvh - 100px); overflow:auto; }
  .site .site-menu nav a { justify-content:space-between; min-height:48px; border-bottom:1px solid var(--site-line); border-radius:0; padding-inline:8px; }
- .site .site-menu nav .site-menu-cta { background:var(--site-ink); color:#fff; border-radius:100px; margin-top:16px; padding-inline:22px; }
  .site-hero > .site-wrap { gap:28px; }
  .site-hero h1 { font-size:52px; letter-spacing:-2.7px; }
  .site-hero-media { min-height:470px; }
@@ -276,7 +273,7 @@
  .site-brand-symbol svg { width:23px; }
  .site-brand-type strong { font-size:24px; }
  .site-brand-type small { font-size:8px; letter-spacing:1.2px; max-width:190px; }
- .site-login,.site-head-cta { display:none; }
+ .site-login { display:none; }
  .site-hero { padding:40px 0 38px; }
  .site-hero > .site-wrap { grid-template-columns:1fr; gap:30px; }
  .site-hero h1 { font-size:clamp(39px,11vw,58px); letter-spacing:-2.3px; }
@@ -328,9 +325,7 @@
  .site-footer { padding:40px 0 20px; }
  .site-footer > .site-wrap { grid-template-columns:1fr 1fr; gap:30px 20px; }
  .site-footer-intro { grid-column:1/-1; }
- .site-footer .site-footer-bottom { flex-direction:column; align-items:flex-start; gap:6px; }
- .site-bar { background:#fcfbf8f5; border-top:1px solid var(--site-line); backdrop-filter:blur(12px); padding:10px 16px calc(10px + env(safe-area-inset-bottom)); gap:8px; }
- .site-bar a { min-height:44px; font-size:12px; border-color:#d7d4e0; }
+ .site-footer .site-footer-bottom { gap:14px; }
 }
 
 /* Public information pages: readable editorial layouts and a consistent wayfinding rail. */
@@ -476,7 +471,6 @@
  body:has(.site-plan-result:not([hidden])) .site-info-body > :not(.site-planner),
  body:has(.site-plan-result:not([hidden])) .site-planner > :not(.site-plan-result),
  body:has(.site-plan-result:not([hidden])) .site-footer,
- body:has(.site-plan-result:not([hidden])) .site-bar,
  body:has(.site-plan-result:not([hidden])) [data-plan-print] { display:none !important; }
  .site-info-layout { display:block; } .site-section { padding:0; } .site-wrap { padding:0; }
  .site-plan-result { background:white; padding:0; } .site-plan-day { border:1px solid #ccc; break-inside:avoid; }

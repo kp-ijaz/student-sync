@@ -270,7 +270,7 @@
             result.hidden = false;
             result.setAttribute('tabindex', '-1');
             result.focus({ preventScroll: true });
-            result.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'nearest' });
+            result.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
         });
         planner.querySelector('[data-plan-print]').addEventListener('click', () => window.print());
     }
@@ -556,22 +556,13 @@
   document.addEventListener('click', e => {
     const trigger = e.target.closest('[data-bm-demo]');
     // Capture phase and stopImmediatePropagation: Blazor's own link handler would otherwise navigate to the plain form page first.
-    if (trigger) { e.preventDefault(); e.stopImmediatePropagation(); open(); }
+    if (trigger) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      site.querySelector('.site-menu[open]')?.removeAttribute('open');
+      open();
+    }
     if (e.target.closest('[data-bm-close]') || e.target === dialog) dialog.close();
   }, true);
-  // Leave visitors filling in the inline form in control of when to open the demo.
-  if (callback) return;
-  dialog.addEventListener('close', () => sessionStorage.setItem('bm-demo-seen', '1'));
-  // One gentle prompt per visit, only after the visitor has had time to read, and never while they are typing elsewhere.
-  if (!sessionStorage.getItem('bm-demo-seen') && !calm) {
-    const prompt = setTimeout(() => {
-      if (!document.activeElement?.matches('input,textarea,select') && !document.querySelector('dialog[open]')) {
-        sessionStorage.setItem('bm-demo-seen', '1');
-        open();
-      }
-    }, 30000);
-    // A visitor who chose a lesson or opened the form has already engaged.
-    site.querySelector('.bm-sample')?.addEventListener('click', () => clearTimeout(prompt), { once: true });
-    dialog.addEventListener('close', () => clearTimeout(prompt), { once: true });
-  }
 })();

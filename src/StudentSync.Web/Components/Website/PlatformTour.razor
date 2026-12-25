@@ -39,17 +39,23 @@
                                 @if (device == "mobile")
                                 {
                                     <div class="bm-phone-edge" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-                                    <div class="bm-phone-sensor" aria-hidden="true"></div>
+                                    <div class="bm-phone-sensor" aria-hidden="true">
+                                        <svg viewBox="0 0 375 42" fill="currentColor">
+                                            <text x="46" y="30" font-size="15" font-weight="700">9:41</text>
+                                            <path d="M270 29v-4h3v4zm5 0v-7h3v7zm5 0v-10h3v10zm5 0V16h3v13z"/>
+                                            <path d="M292 20q9-8 18 0l-2 2q-7-6-14 0zm3 4q6-6 12 0l-2 2q-4-4-8 0zm4 3q2-2 5 0l-2.5 3z"/>
+                                            <rect x="315" y="18" width="22" height="11" rx="3" fill="none" stroke="currentColor"/>
+                                            <rect x="317" y="20" width="18" height="7" rx="1.5"/><path d="M339 21v5q3-2.5 0-5"/>
+                                        </svg>
+                                    </div>
                                 }
                                 <div class="bm-screen">
                                     <img src="@($"images/portal/{screen.Key}-{device}.webp")" alt="@($"{screen.Alt} ({device} view)")"
-                                         width="@(device == "desktop" ? 1440 : 375)" height="@(device == "desktop" ? 900 : 812)" loading="lazy" decoding="async" />
+                                         width="@(device == "desktop" ? 1192 : 375)" height="@(device == "desktop" ? 770 : 750)"
+                                         loading="@(index == 0 ? "eager" : "lazy")" fetchpriority="low" decoding="async" />
                                 </div>
                                 <button type="button" class="bm-zoom" hidden aria-haspopup="dialog" aria-controls="platform-zoom"
                                         aria-label="@($"Enlarge {screen.Name} on {device}")" data-title="@($"{screen.Name} · {(device == "mobile" ? "Phone" : "Web")}")">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                                        <path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" />
-                                    </svg>
                                 </button>
                             </div>
                         }
@@ -58,7 +64,15 @@
                             <strong>@screen.Name</strong>
                         </div>
                     </div>
-                    <figcaption>Sample student account</figcaption>
+                    <figcaption>
+                        Sample student account
+                        <span class="bm-zoom-hint" aria-hidden="true">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                                <path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" />
+                            </svg>
+                            Select to enlarge
+                        </span>
+                    </figcaption>
                 </figure>
             }
             <div class="bm-stage-nav" hidden>

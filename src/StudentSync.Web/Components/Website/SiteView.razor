@@ -31,7 +31,8 @@ else
                         @foreach (var (label, href) in Menu) { <a href="@Link(href)" aria-current="@(href == Page ? "page" : null)">@label <span aria-hidden="true">↗</span></a> }
                         @foreach (var extra in PublicSitePages.All.Where(p => p.Slug is "parents" or "trust" or "resources" or "faq")) { <a href="@Link(Home + "/" + extra.Slug)">@extra.Label <span aria-hidden="true">↗</span></a> }
                         <a href="@Link("/login")">Student login <span aria-hidden="true">↗</span></a>
-                        @if (CallToAction is { } mobileCta) { <a class="site-menu-cta" href="@Link(mobileCta.Href)">@mobileCta.Label <span aria-hidden="true">↗</span></a> }
+                        @if (Site.EnquiryOpen && C.Phone is not null) { <a href="@Link(PhoneHref)">Call us <Icon Name="phone" /></a> }
+                        @if (WhatsAppHref is not null) { <a href="@Link(WhatsAppHref)" rel="noopener">WhatsApp <Icon Name="message" /></a> }
                     </nav>
                 </details>
             </div>
@@ -406,7 +407,7 @@ else
         {
             <CallbackSection Site="Site" Preview="Preview" />
         }
-        else if (!Privacy && !hasCallback && (CallToAction is not null || HasContact))
+        else if (!Privacy && !hasCallback && HasContact)
         {
             <section class="site-contact" id="contact" aria-labelledby="contact-h">
                 <div class="site-wrap">
@@ -414,11 +415,11 @@ else
                         <p class="site-eyebrow">Get in touch</p>
                         <h2 id="contact-h">Ready for your <em>first lesson?</em></h2>
                         <p>Tell us your child’s class and the subjects they need help with.</p>
-                        <div class="site-actions">
-                            @if (CallToAction is { } last) { <a class="btn btn-accent btn-pill" href="@Link(last.Href)" data-bm-demo="@(Site.EnquiryOpen ? "" : null)">@last.Label</a> }
-                            @if (WhatsAppHref is not null) { <a class="btn btn-secondary btn-pill" href="@Link(WhatsAppHref)" rel="noopener"><Icon Name="message" /> WhatsApp us</a> }
-                        </div>
-                        @if (HasContact)
+                        @if (WhatsAppHref is not null)
+                        {
+                            <div class="site-actions"><a class="btn btn-secondary btn-pill" href="@Link(WhatsAppHref)" rel="noopener"><Icon Name="message" /> WhatsApp us</a></div>
+                        }
+                        @if (HasContactDetails)
                         {
                             <ul>
                                 @if (C.Phone is not null) { <li><Icon Name="phone" /><a href="@Link(PhoneHref)">@C.Phone</a></li> }
@@ -502,22 +503,19 @@ else
                 <div><h2>Your next step</h2><ul>
                     @if (hasCallback) { <li><a href="@Link(Page + "#callback-form")" data-callback-link>Request a callback</a></li> }
                     @if (C.ShowPlatformTour) { <li><a href="@Link(Home + "#platform")">Student portal tour</a></li> }
-                    @if (CallToAction is { } footerCta) { <li><a href="@Link(footerCta.Href)">@footerCta.Label <span aria-hidden="true">↗</span></a></li> }
+                    @if (CallToAction is { } footerCta) { <li><a href="@Link(footerCta.Href)" data-bm-demo="@(Site.EnquiryOpen ? "" : null)">@footerCta.Label <span aria-hidden="true">↗</span></a></li> }
                     <li><a href="@Link("/login")">Student &amp; teacher login</a></li>
                     @if (C.Privacy is not null) { <li><a href="@Link(Home + "/privacy")">Privacy policy</a></li> }
                 </ul></div>
-                <div class="site-footer-bottom"><p>© @DateTime.UtcNow.Year @Site.InstituteName. All rights reserved.</p><a href="@Link(Page + "#site-main")">Back to top <span aria-hidden="true">↑</span></a></div>
+                <div class="site-footer-bottom">
+                    <p>© @DateTime.UtcNow.Year @Site.InstituteName. All rights reserved.</p>
+                    <a class="bm-back-top" href="@Link(Page + "#site-main")" aria-label="Back to top">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"
+                             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+                    </a>
+                </div>
             </div>
         </footer>
-
-        @if (!hasCallback && (C.Phone is not null || WhatsAppHref is not null || Site.EnquiryOpen))
-        {
-            <nav class="site-bar" aria-label="Contact us">
-                @if (C.Phone is not null) { <a href="@Link(PhoneHref)"><Icon Name="phone" /> Call</a> }
-                @if (WhatsAppHref is not null) { <a href="@Link(WhatsAppHref)" rel="noopener"><Icon Name="message" /> WhatsApp</a> }
-                @if (Site.EnquiryOpen) { <a class="main" href="@Link($"/enquire/{Site.Code}")" data-bm-demo>Free demo</a> }
-            </nav>
-        }
     </div>
 }
 
@@ -564,7 +562,8 @@ else
         ("Study planner", Home + "/study-planner"),
         ("Contact", Home + "/contact"),
     };
-    private bool HasContact => C.Phone is not null || C.WhatsApp is not null || C.Email is not null || C.Address is not null || C.OpeningHours is not null;
+    private bool HasContact => HasContactDetails || WhatsAppHref is not null;
+    private bool HasContactDetails => C.Phone is not null || C.Email is not null || C.Address is not null || C.OpeningHours is not null;
     private string Home => $"/tuition/{Site.Code}";
     private string Page => Section is not null ? Home + "/" + Section : _teacher is not null ? TeacherUrl(_teacher) : Privacy ? Home + "/privacy" : _offering is null ? Home : Url(_offering);
     private string Url(SiteOfferingDto o) => $"{Home}/{o.GradeSlug}/{o.SubjectSlug}";

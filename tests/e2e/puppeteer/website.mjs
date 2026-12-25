@@ -11,6 +11,19 @@ const problems = [];
 const check = async (page, label) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   if (overflow > 0) problems.push(`${label}: horizontal overflow ${overflow}px`);
+  const navigationError = await page.evaluate(() => {
+    const site = document.querySelector(".site");
+    if (!site) return;
+    if (site.querySelector(".site-bar, .site-contact [data-bm-demo]")) return "duplicate bottom action rendered";
+    if (!site.querySelector("#bm-demo")) return;
+    const header = site.querySelector("header");
+    const action = header?.querySelector(".site-head-cta");
+    const expected = site.querySelector("#callback-form") ? "[data-callback-link]" : "[data-bm-demo]";
+    if (!action?.matches(expected)) return "missing header action";
+    const bounds = action.getBoundingClientRect();
+    if (bounds.height < 44 || bounds.left < 0 || bounds.right > innerWidth) return "header action clipped or hidden";
+  });
+  if (navigationError) problems.push(`${label}: ${navigationError}`);
   await page.evaluate(axe);
   const found = await page.evaluate(async () => {
     const result = await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] });
@@ -95,13 +108,12 @@ for (const [name, viewport] of Object.entries(viewports)) {
   const scene = await page.evaluate(() => {
     const poster = document.querySelector(".bm-poster");
     const canvas = document.querySelector(".bm-models");
-    const toggle = document.querySelector(".bm-pause");
+    if (document.querySelector(".bm-pause")) return "unexpected hero pause control";
     if (poster.hidden === canvas.hidden) return "expected one visible hero illustration";
-    if (toggle.hidden) return poster.hidden ? "missing fallback artwork" : "";
-    toggle.click();
-    const paused = toggle.getAttribute("aria-label") === "Play 3D animation";
-    toggle.click();
-    return paused && toggle.getAttribute("aria-label") === "Pause 3D animation" ? "" : "pause or resume failed";
+    const top = document.querySelector(".site-footer-bottom .bm-back-top");
+    if (top?.hash !== "#site-main" || top.textContent.trim() || !top.querySelector("svg") ||
+        top.getAttribute("aria-label") !== "Back to top") return "missing accessible footer arrow";
+    return "";
   });
   if (scene) problems.push(name + ": " + scene);
   const sample = ".bm-sample";
@@ -124,6 +136,14 @@ for (const [name, viewport] of Object.entries(viewports)) {
       const image = "#tour-" + key + "-view ." + device + " img";
       await page.waitForSelector(image, { visible: true });
       await page.$eval(image, el => el.decode());
+      const aligned = await page.$eval("#tour-" + key + "-view", view =>
+        [...view.querySelectorAll(".bm-screen img")].every(img => {
+          const device = img.closest(".bm-device").getBoundingClientRect();
+          const screen = img.getBoundingClientRect();
+          return Math.abs(device.right - screen.right - (screen.left - device.left)) <= 1 &&
+            Math.abs(screen.width / screen.height - Number(img.getAttribute("width")) / Number(img.getAttribute("height"))) < .01;
+        }));
+      if (!aligned) problems.push(name + ": portal screen misaligned for " + key);
     }
     await page.click("#tour-doubts-view ." + device + " .bm-zoom");
     await page.waitForSelector("#platform-zoom[open] img", { visible: true });
@@ -173,7 +193,6 @@ for (const [name, viewport] of Object.entries(viewports)) {
         return { ok: true, url: url + "?sent=1" };
       };
     });
-    if (await page.$(".site-bar")) problems.push(name + ": duplicate mobile bottom bar");
     await page.click("header [data-callback-link]");
     await page.waitForSelector("#callback-h:focus");
     for (const field of ["gradeLevelId", "subject"]) {
@@ -259,12 +278,22 @@ if (await optionsPage.$('[data-directory-item]')) {
   await optionsPage.click('.site-directory-tools [data-directory-reset]');
   if (!(await optionsPage.$$eval('[data-directory-item]', items => items.some(el => !el.hidden)))) problems.push('class finder: reset failed');
 }
+await optionsPage.setViewport(viewports.mobile);
 await optionsPage.goto(`${BASE_URL}${path}/study-planner`, { waitUntil: "networkidle0" });
 await optionsPage.type('#planner-subjects', 'Mathematics, English, Science, History, Geography');
 await optionsPage.click('.site-planner-form button[type="submit"]');
 const plan = await optionsPage.$eval('[data-plan-days]', el => el.textContent);
 for (const subject of ['Mathematics', 'English', 'Science', 'History', 'Geography']) {
   if (!plan.includes(subject)) problems.push(`study planner: missing ${subject}`);
+}
+if (await optionsPage.$('header [data-bm-demo]')) {
+  await optionsPage.click('header [data-bm-demo]');
+  await optionsPage.waitForSelector('#bm-demo[open] [name="studentName"]:focus');
+  await optionsPage.keyboard.press('Escape');
+  await optionsPage.waitForSelector('#bm-demo:not([open])');
+  const unchanged = await optionsPage.$eval('[data-plan-days]', el => el.textContent);
+  if (unchanged !== plan || !await optionsPage.$('[data-plan-result]:not([hidden])'))
+    problems.push('study planner: demo dialog lost the study plan');
 }
 await optionsPage.type('#planner-subjects', ', Extra');
 if (!(await optionsPage.$eval('[data-plan-result]', el => el.hidden))) problems.push('study planner: stale plan remains visible');

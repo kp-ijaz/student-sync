@@ -102,9 +102,10 @@ visitors change between the combined view, phone and web. On the public page, ea
 in a dialog. Zooming a web screenshot lets visitors pan it without triggering a slide change.
 
 `wwwroot/css/bellmates-site.css` styles the public site over the base layouts in `public-site.css`. Use
-`@container site` for layout changes so the editor can show the phone layout. Phones show the callback link next to the menu in the header on the landing and Contact pages. The enquiry links work without JavaScript. The dark hero uses the on-dark logo and a mint halo.
-`wwwroot/js/lesson-scene.js` draws the books, pencil and molecule with WebGL. It pauses offscreen, in a hidden
-tab, while a dialog is open or when the visitor presses pause. The editor, reduced-motion layouts and devices
+`@container site` for layout changes so the editor can show the phone layout. On phones the primary action stays beside the menu in the header. Home and Contact show Request a call.
+Other public pages show Free demo when enquiries are open. Demo dialogs open only on request.
+Keep the bottom of the screen clear for reading and using the study planner. The enquiry links work without JavaScript. The dark hero uses the on-dark logo and a mint halo.
+`wwwroot/js/lesson-scene.js` draws the books, pencil and molecule with WebGL. The opening motion settles after 4.5 seconds and the scene responds to scrolling and pointer movement. It pauses offscreen, in a hidden tab or while a dialog is open. The editor, reduced-motion layouts and devices
 without WebGL use `images/welcome/lesson-models.webp`. The paper plane, timeline and section entrances in
 `public-site.js` follow scrolling and respect reduced motion.
 

@@ -4,7 +4,6 @@
     const canvas = document.querySelector('.site:not(.preview) .bm-models');
     if (!canvas) return;
     const hero = canvas.closest('.bm-home');
-    const toggle = hero.querySelector('.bm-pause');
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     const {sin, cos, PI, hypot} = Math;
     const unit = v => v.map(n => n / (hypot(...v) || 1));
@@ -181,13 +180,14 @@
         };
     }
 
-    let draw, frame=0, last=0, time=0, visible=false, paused=false;
+    const introSeconds=4.5;
+    let draw, frame=0, last=0, time=0, visible=false;
     let x=0, y=0, aimX=0, aimY=0, progress=0;
     const poster=hero.querySelector('.bm-poster');
     function render(now) {
         frame=0;
         if (last && now-last<31) { frame=requestAnimationFrame(render); return; }
-        if (last) time+=Math.min(65,now-last)*.001;
+        if (last) time=Math.min(introSeconds,time+(now-last)*.001);
         last=now;
         x+=(aimX-x)*.12; y+=(aimY-y)*.12;
         draw(poses(time,x,y,progress));
@@ -195,18 +195,19 @@
             poster.hidden=true;
             canvas.hidden=false;
         }
-        frame=requestAnimationFrame(render);
+        // Let the opening motion settle. Only direct interaction needs more frames.
+        if (time<introSeconds || Math.abs(aimX-x)+Math.abs(aimY-y)>.001)
+            frame=requestAnimationFrame(render);
     }
     function sync() {
         cancelAnimationFrame(frame);
         frame=last=0;
         if (reduce.matches || !draw) {
-            canvas.hidden=toggle.hidden=true;
+            canvas.hidden=true;
             poster.hidden=false;
             return;
         }
-        toggle.hidden=false;
-        if (visible && !document.hidden && !paused && !hero.closest('.site').querySelector('dialog[open]'))
+        if (visible && !document.hidden && !hero.closest('.site').querySelector('dialog[open]'))
             frame=requestAnimationFrame(render);
     }
     function resize() {
@@ -214,7 +215,7 @@
         if (!width) return;
         canvas.width=width;
         canvas.height=Math.round(width*550/594);
-        if (paused && draw && !reduce.matches) draw(poses(time,x,y,progress));
+        if (draw && !canvas.hidden) draw(poses(time,x,y,progress));
     }
     function init() {
         if (!reduce.matches && !draw) {
@@ -230,21 +231,21 @@
         sync();
     });
     canvas.addEventListener('webglcontextrestored',init);
-    toggle.addEventListener('click',() => {
-        paused=!paused;
-        toggle.setAttribute('aria-label',paused?'Play 3D animation':'Pause 3D animation');
-        toggle.classList.toggle('paused',paused);
-        sync();
-    });
+    function wake() {
+        if (!frame && visible && draw && !reduce.matches) sync();
+    }
     hero.addEventListener('pointermove',event => {
-        if (event.pointerType==='touch' || paused || reduce.matches) return;
+        if (event.pointerType==='touch' || reduce.matches) return;
         const rect=hero.getBoundingClientRect();
         aimX=(event.clientX-rect.left)/rect.width*2-1;
         aimY=1-(event.clientY-rect.top)/rect.height*2;
+        wake();
     },{passive:true});
-    hero.addEventListener('pointerleave',() => { aimX=aimY=0; });
+    hero.addEventListener('pointerleave',() => { aimX=aimY=0; wake(); });
     window.addEventListener('scroll',() => {
-        if (visible && !paused && !reduce.matches) progress=Math.min(1,scrollY/hero.offsetHeight);
+        if (!visible || reduce.matches) return;
+        progress=Math.min(1,scrollY/hero.offsetHeight);
+        wake();
     },{passive:true});
     if ('IntersectionObserver' in window) {
         new IntersectionObserver(([entry]) => { visible=entry.isIntersecting; sync(); }).observe(hero);
