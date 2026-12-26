@@ -61,13 +61,59 @@ public record PublicSiteDto(string Code, string InstituteName, SiteContentDto Co
     IReadOnlyList<SiteStatDto> Stats, IReadOnlyList<SiteTeacherDto> Teachers, IReadOnlyList<SiteOfferingDto> Offerings, bool EnquiryOpen)
 {
     public IReadOnlyList<LookupItem> EnquiryGrades { get; init; } = [];
+
+    /// <summary>The institute's time zone, so dates on the website are the institute's days.</summary>
+    public string TimeZoneId { get; init; } = "UTC";
+
+    /// <summary>Published blog posts, newest first, without their text.</summary>
+    public IReadOnlyList<SitePostSummaryDto> Posts { get; init; } = [];
 }
 
 public record SiteTeacherOptionDto(Guid Id, string Name, string? Specialisations, int SubjectCount, bool HasPhoto);
 
 public record SiteEditorDto(string Code, bool Published, bool EnquiryOpen, SiteContentDto Content, IReadOnlyList<SiteTeacherOptionDto> Teachers,
-    string? HeroImageUrl, string? AboutImageUrl, string? RowVersion);
+    string? HeroImageUrl, string? AboutImageUrl, string? RowVersion)
+{
+    /// <summary>The institute's time zone: publishing dates of blog posts are clock times there.</summary>
+    public string TimeZoneId { get; init; } = "UTC";
+}
 
 public record SaveSiteRequest(bool Published, SiteContentDto Content, string? RowVersion);
 
 public record SiteImageDto(Guid Id, string Url);
+
+// ---------- Blog ----------
+
+/// <summary>A published blog post as listed on the website. UpdatedAtUtc is set only when it was changed after it came out.</summary>
+public record SitePostSummaryDto(string Slug, string Title, string Summary, DateTime PublishedAtUtc, DateTime? UpdatedAtUtc, string? CoverUrl,
+    IReadOnlyList<string> Topics, int ReadMinutes);
+
+/// <summary>A published blog post with its text (plain text with light formatting, never HTML).</summary>
+public record SitePostDto(string Slug, string Title, string Summary, string Body, DateTime PublishedAtUtc, DateTime? UpdatedAtUtc, string? CoverUrl,
+    IReadOnlyList<string> Topics, int ReadMinutes);
+
+/// <summary>Scheduled: published, with a date that has not come yet. Enquiries: leads sent from the form under this post.</summary>
+public record SitePostListItemDto(Guid Id, string Title, string Slug, bool Published, DateTime? PublishedAtUtc, DateTime ChangedAtUtc, int Words)
+{
+    public bool Scheduled { get; init; }
+    public int Enquiries { get; init; }
+}
+
+public record SitePostEditDto(Guid Id, string Title, string Slug, string Summary, string Body, string? Keywords, Guid? CoverImageId, string? CoverUrl,
+    bool Published, DateTime? PublishedAtUtc, DateTime ChangedAtUtc, string RowVersion)
+{
+    /// <summary>The publishing date as a clock time at the institute (<see cref="TimeZoneId"/>), for the date field.</summary>
+    public DateTime? PublishOn { get; init; }
+    public string TimeZoneId { get; init; } = "UTC";
+    public bool Scheduled { get; init; }
+}
+
+/// <summary>Slug is the post's address; leave it empty to make one from the title.</summary>
+/// <summary>
+/// PublishOn is a clock time at the institute: empty publishes now (or keeps the date the post already has); a later
+/// time publishes the post by itself then; an earlier one back-dates it.
+/// </summary>
+public record SaveSitePostRequest(string Title, string? Slug, string Summary, string Body, string? Keywords, Guid? CoverImageId, bool Published, string? RowVersion,
+    DateTime? PublishOn = null);
+
+public record StarterPostsResult(int Added);

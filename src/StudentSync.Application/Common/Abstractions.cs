@@ -55,6 +55,7 @@ public interface IAppDbContext
     DbSet<StudentSync.Domain.Marketing.Campaign> Campaigns { get; }
     DbSet<StudentSync.Domain.Marketing.MarketingTarget> MarketingTargets { get; }
     DbSet<StudentSync.Domain.Website.PublicSite> PublicSites { get; }
+    DbSet<StudentSync.Domain.Website.SitePost> SitePosts { get; }
     DbSet<StudentSync.Domain.Branding.BrandProfile> BrandProfiles { get; }
     DbSet<StudentSync.Domain.Play.Puzzle> Puzzles { get; }
     DbSet<StudentSync.Domain.Play.PuzzleAttempt> PuzzleAttempts { get; }

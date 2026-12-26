@@ -145,6 +145,53 @@ Verified: full .NET suite 382/382 against local PostgreSQL **16** (Docker was no
 `tests/e2e/puppeteer/website.mjs` clean at 375/768/1440 on demo data. Not deployed. Not built: custom domain, showing
 the site at `/`, sitemap, blog/news or study-material pages. Playwright suite not run.
 
+
+### Blog (2026-12-27, owner request: SEO content that brings enquiries)
+
+Admin ▸ Website ▸ **Blog**: write, publish, unpublish and delete articles (`SitePost`, migration `AddSitePosts`,
+additive). Title, summary (search description), article text, topics, own address, optional picture; a "before you
+publish" checklist; "Add starter articles" adds four general study/tuition articles as drafts. Public: "From our blog"
+on the home page (three newest), `/tuition/{code}/blog`, one page per post with title, description, canonical address,
+Open Graph article tags, `BlogPosting` + breadcrumb data, a call to enquire, links to matching class pages and "keep
+reading"; posts are in `sitemap.xml` with their last change. "Blog" appears in the menu and footer only when a post is
+published. Text is plain text with light formatting (`PostMarkup`: headings, lists, bold, links to https or own pages),
+HTML-encoded first. Rules: admin only, audited, tenant-scoped; drafts, and every post of an unpublished website, answer
+404, as do their pictures. The web server's live-connection message limit was raised to 128 KB so a long article can be
+saved. Tests: `SitePostTests` (unit), two cases in `WebsiteTests`, `tests/e2e/puppeteer/website-blog.mjs` at
+375/768/1440 with axe. Not built: scheduled publishing, categories/tag pages, an RSS feed, comments (by design), a
+rich-text editor. A new or changed post can take up to 30 seconds to show (the site's page cache).
+
+**Second pass (2026-12-27, "take it as far as it can go").** Lead capture and reach:
+- **Enquiry form under every post** (when the website enquiry form is on): the usual enquiry, sent without leaving the
+  page, carrying the post's address. The lead's "Asked about" starts `Blog: {address}`; the admin's post list shows
+  **enquiries per post** (a count only). The demo dialog and `/enquire/{code}?from={address}` carry it too.
+- **Topic pages** `/blog/topic/{topic}` worked out from the posts' topics (nothing stored), topic links under posts
+  and on the list, "keep reading" by shared topics, list paging (12 a page, `?page=`), **RSS** at `/blog/feed.xml`.
+- **Posts:** contents list with jump links (three or more `## ` headings), `> ` quotes, "Updated" date, WhatsApp /
+  Facebook / email share links (plain links, no scripts).
+- **Scheduling:** a publishing date (clock time at the institute). A later time publishes the post by itself then
+  (public queries check the date; no job); an earlier one back-dates it. Not public before its time, pictures included.
+- **Editor:** Write/Preview switch, search-result preview, one-click link to a class page, publishing date, eight
+  starter articles (each 300+ words with a contents list).
+Tests: `SitePostTests` and `EnquiryFieldsTests` (unit), `WebsiteTests` (scheduling), `MarketingTests` (enquiry counted
+for the post), `website-blog.mjs`. Still not built: rich-text editor, pictures inside the text, comments (by design),
+page-view counts.
+
+**Review pass (2026-12-27, independent reviewer; no security hole or leak found).** Fixed: `?page=abc` no longer
+fails a public page (read as text; not a number → 404 on the blog list, ignored elsewhere); an unknown post address
+shows "not found" instead of the list and makes no API call (only addresses the site lists are asked for); numbered
+lists continue across blank lines; bold and links together always give well-formed HTML and a `/\host` address is
+not a link; heading ids carry `s-` so they cannot take a page id; dates are the institute's days (`TimeZoneId` on the
+public site); "updated" is reported only when later than the publishing date; long addresses stay within 90
+characters when numbered; a picture belongs to one place (a post's picture cannot be reused by another post or the
+site); enquiries per post are counted from `Lead.SitePostId` (set by the server from a visible post's address;
+follows a renamed post, survives its deletion as a plain lead) instead of parsed text; `SitePost.WordCount` is stored
+so lists do not load every article (migration `AddSitePostWordsAndLeadPost`, additive, back-fills counts); the editor
+asks before leaving unsaved work (All posts, other tabs, closing the page); a topic with one post is `noindex,follow`;
+structured data names the blog on every blog page. Left as is: the 128 KB live-connection limit applies to all
+signed-in pages; two lists of the same kind separated only by a blank line join into one; the web layer (routes,
+status codes, feed, sitemap) is covered by the Puppeteer script, not by CI.
+
 ## Product direction change (2026-11-04) — institute operating workflow
 
 The owner supplied the institute's real operating model (admin-created students only, prepaid learning-hour packages usable across subjects, diagnostic tests / self-reported weak subjects, per-subject teacher allocation, class reports with reference videos, book PDF/PPT → AI-proposed chapters with teacher review, teacher student-360 view). It is recorded in `CLAUDE.md` addendum sections A–O and `Student_Sync_Institute_Workflow_Master_Prompt.md`.

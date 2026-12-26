@@ -1,0 +1,375 @@
+@inherits AppComponent
+@inject IConfiguration Config
+@* Admin ▸ Website ▸ Blog (owner request 2026-12-27): articles that help families find the institute in search results.
+   A post is a draft until published. The text is plain text with light formatting; it is never treated as HTML. *@
+@if (_edit is null)
+{
+    <div class="card blog-intro">
+        <div class="grow">
+            <h2>Blog posts</h2>
+            <p class="caption">Each published post is its own page that search engines can find. Write about what families search for: a class and subject, exam preparation, study tips, how your tuition works.</p>
+            @if (!SitePublished) { <p class="warn-panel">The website is not published yet, so nobody can see posts. Publish the website above.</p> }
+        </div>
+        <div class="btn-group">
+            <button class="btn btn-secondary" @onclick="AddStarters" disabled="@Busy"><Icon Name="sparkle" /> Add starter articles</button>
+            <button class="btn btn-primary" id="blog-new" @onclick="New" disabled="@Busy"><Icon Name="plus" /> New post</button>
+        </div>
+    </div>
+    <DataView Loading="_posts is null && _error is null" Error="_error" OnRetry="LoadAsync">
+        @if (_posts is { Count: 0 })
+        {
+            <div class="card"><InlineEmpty Icon="notebook" Text="No posts yet. Write one, or add the starter articles as drafts and change them to your own words." /></div>
+        }
+        else if (_posts is not null)
+        {
+            <ul class="card blog-list" aria-label="Blog posts">
+                @foreach (var p in _posts)
+                {
+                    <li>
+                        <div class="grow">
+                            <strong>@p.Title</strong>
+                            <span class="caption">
+                                <span class="badge dot @(p.Scheduled ? "blue" : p.Published ? "green" : "amber")">@(p.Scheduled ? "Scheduled" : p.Published ? "Published" : "Draft")</span>
+                                @if (p.Scheduled && p.PublishedAtUtc is { } due) { <span>goes out <LocalTime Utc="due" Tz="@Tz" /> · </span> }
+                                @p.Words words · changed <LocalTime Utc="p.ChangedAtUtc" Tz="@Tz" />
+                                @if (p.Enquiries > 0) { <span> · <strong>@p.Enquiries enquir@(p.Enquiries == 1 ? "y" : "ies")</strong> from this post</span> }
+                            </span>
+                        </div>
+                        <div class="btn-group">
+                            @if (p.Published && !p.Scheduled && SitePublished) { <a class="btn btn-ghost btn-sm" href="@($"/tuition/{Code}/blog/{p.Slug}")" target="_blank" rel="noopener">View<span class="sr-only"> @p.Title</span></a> }
+                            <button class="btn btn-secondary btn-sm" @onclick="() => Open(p.Id)" disabled="@Busy">Edit<span class="sr-only"> @p.Title</span></button>
+                            <button class="btn btn-ghost btn-sm danger-text" @onclick="() => AskDelete(p)" disabled="@Busy">Delete<span class="sr-only"> @p.Title</span></button>
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+    </DataView>
+    <details class="card blog-tips">
+        <summary>How to write posts that bring enquiries</summary>
+        <ul>
+            <li><strong>One question per post.</strong> Use the words a parent would type, for example “Class 10 maths tuition online” or “how to prepare for board exams”.</li>
+            <li><strong>Put those words in the title</strong> and in the first paragraph. Keep the title under 60 characters.</li>
+            <li><strong>Write at least 300 words</strong>, with a heading every few paragraphs. Short lists are easy to read.</li>
+            <li><strong>Link to your class pages</strong> and to the contact page, so a reader can take the next step.</li>
+            <li><strong>Write only what is true.</strong> Results and quotes need to be real and used with permission.</li>
+            <li><strong>Post regularly.</strong> One useful article every week or two does more than many at once. Write several and give each a publishing date.</li>
+            <li><strong>Watch what works.</strong> The list shows how many enquiries came from the form under each post. Write more on the topics that bring them.</li>
+        </ul>
+    </details>
+    <ConfirmDialog @bind-Open="_deleteOpen" Title="@($"Delete “{_delete?.Title}”?")" ConfirmText="Delete post" Busy="Busy" OnConfirm="Delete">The post leaves the website and its address stops working. This cannot be undone.</ConfirmDialog>
+}
+else
+{
+    @* Closing the tab or following a link with unsaved words asks first; inside the page, "All posts" asks. *@
+    <NavigationLock ConfirmExternalNavigation="HasUnsavedChanges" OnBeforeInternalNavigation="StayIfUnsaved" />
+    <Modal @bind-Open="_leaveOpen" Title="Leave without saving?">
+        <p style="margin-top:0">What you changed in this post has not been saved.</p>
+        <div class="form-actions">
+            <button class="btn btn-secondary" @onclick="() => _leaveOpen = false">Keep writing</button>
+            <button class="btn btn-danger" id="bp-leave" @onclick="Leave">Leave without saving</button>
+        </div>
+    </Modal>
+    <div class="card">
+        <div class="blog-edit-head">
+            <button class="btn btn-ghost btn-sm" @onclick="Back" disabled="@Busy"><Icon Name="chevron-left" /> All posts</button>
+            <span class="badge dot @(_edit.Scheduled ? "blue" : _edit.Published ? "green" : "amber")">@(_edit.Id is null ? "New post" : _edit.Scheduled ? "Scheduled" : _edit.Published ? "Published" : "Draft")</span>
+        </div>
+        <div class="form-grid">
+            <div class="field full">
+                <label for="bp-title">Title</label>
+                <input id="bp-title" class="input" maxlength="110" @bind="_edit.Title" @bind:event="oninput" @bind:after="() => _problems = null" aria-describedby="bp-title-h" />
+                <span class="help" id="bp-title-h">@_edit.Title.Trim().Length characters. Search results show about 60.</span>
+                @Problem("title")
+            </div>
+            <div class="field full">
+                <label for="bp-sum">Summary</label>
+                <textarea id="bp-sum" class="textarea" rows="2" maxlength="200" @bind="_edit.Summary" @bind:event="oninput" @bind:after="() => _problems = null" aria-describedby="bp-sum-h"></textarea>
+                <span class="help" id="bp-sum-h">@_edit.Summary.Trim().Length characters. One or two sentences shown under the title in search results; 110 to 160 works best.</span>
+                @Problem("summary")
+            </div>
+            <div class="field full">
+                <div class="blog-body-head">
+                    <label for="bp-body">Article</label>
+                    <div class="btn-group" role="group" aria-label="Article view">
+                        <button type="button" class="btn btn-sm @(_preview ? "btn-ghost" : "btn-secondary")" aria-pressed="@Aria.Bool(!_preview)" @onclick="() => _preview = false">Write</button>
+                        <button type="button" class="btn btn-sm @(_preview ? "btn-secondary" : "btn-ghost")" id="bp-preview" aria-pressed="@Aria.Bool(_preview)" @onclick="() => _preview = true">Read as page</button>
+                    </div>
+                </div>
+                @if (_preview)
+                {
+                    <div class="site blog-preview" role="region" aria-label="How the article will look">
+                        <h1>@(_edit.Title.Trim().Length > 0 ? _edit.Title : "Title of the post")</h1>
+                        <div class="site-post-body">@((MarkupString)global::StudentSync.Domain.Website.PostMarkup.ToHtml(_edit.Body))</div>
+                    </div>
+                }
+                <textarea id="bp-body" class="textarea blog-body" rows="18" maxlength="20000" hidden="@_preview" @bind="_edit.Body" @bind:after="() => _problems = null" aria-describedby="bp-body-h"></textarea>
+                @if (!_preview && _links.Count > 0)
+                {
+                    <div class="blog-insert">
+                        <label for="bp-link">Add a link to one of your pages</label>
+                        <select id="bp-link" class="select" @bind="_link">
+                            <option value="">Choose a page</option>
+                            @foreach (var (label, href) in _links) { <option value="@href">@label</option> }
+                        </select>
+                        <button type="button" class="btn btn-secondary btn-sm" id="bp-link-add" @onclick="AddLink" disabled="@string.IsNullOrEmpty(_link)">Add at the end</button>
+                    </div>
+                }
+                <span class="help" id="bp-body-h">@Words words. Start a line with <code>## </code> for a heading, <code>- </code> for a list, <code>1. </code> for a numbered list. <code>**bold**</code> makes bold. <code>&gt; </code> starts a quote. A link is <code>[words](/tuition/@Code/classes)</code> or <code>[words](https://…)</code>.</span>
+                @Problem("body")
+            </div>
+            <div class="field">
+                <label for="bp-key">Topics</label>
+                <input id="bp-key" class="input" maxlength="200" @bind="_edit.Keywords" @bind:after="() => _problems = null" aria-describedby="bp-key-h" />
+                <span class="help" id="bp-key-h">Separated by commas, for example: class 10 maths, cbse, board exams. Shown under the post.</span>
+                @Problem("keywords")
+            </div>
+            <div class="field">
+                <label for="bp-slug">Address</label>
+                <input id="bp-slug" class="input" maxlength="90" @bind="_edit.Slug" @bind:after="() => _problems = null" aria-describedby="bp-slug-h" />
+                <span class="help" id="bp-slug-h">@(_edit.Id is null ? "Leave empty to make it from the title." : "Changing it breaks links to the old address.") …/blog/<strong>@(string.IsNullOrWhiteSpace(_edit.Slug) ? "made-from-the-title" : _edit.Slug)</strong></span>
+                @Problem("slug")
+            </div>
+            <div class="field">
+                <label for="bp-on">Publishing date</label>
+                <input id="bp-on" class="input" type="datetime-local" @bind="_edit.PublishOn" @bind:after="() => _problems = null" aria-describedby="bp-on-h" />
+                <span class="help" id="bp-on-h">Empty publishes now. A later date and time puts the post on the website by itself then (@ZoneName time). An earlier date back-dates it.</span>
+                @Problem("publishOn")
+            </div>
+        </div>
+    </div>
+    <div class="grid grid-2 site-pictures">
+        <div class="card">
+            <h2>Picture</h2>
+            @if (_edit.CoverUrl is not null) { <img src="@ApiClient.PublicUrl(_edit.CoverUrl, Config["Api:PublicBaseUrl"])" alt="Current picture of the post" /> }
+            else { <p class="caption">Without a picture, a standard one that suits the subject is used.</p> }
+            <div class="btn-group">
+                <InputFile id="bp-img" class="sr-only" accept=".jpg,.jpeg,.png,image/jpeg,image/png" OnChange="Upload" disabled="@Busy" />
+                <label class="btn btn-secondary btn-sm" for="bp-img"><Icon Name="upload" /> @(_edit.CoverUrl is null ? "Add picture" : "Change picture")</label>
+                @if (_edit.CoverUrl is not null) { <button class="btn btn-ghost btn-sm" @onclick="() => (_edit.CoverImageId, _edit.CoverUrl) = (null, null)">Remove<span class="sr-only"> picture</span></button> }
+            </div>
+            <span class="caption">JPEG or PNG, up to 5 MB, wider than tall. Use only pictures you have permission to publish.</span>
+        </div>
+        <div class="card">
+            <h2>In search results</h2>
+            <div class="blog-serp" aria-label="How the post may look in search results">
+                <span class="blog-serp-url">@SerpAddress</span>
+                <span class="blog-serp-title">@Cut($"{(_edit.Title.Trim().Length > 0 ? _edit.Title.Trim() : "Title of the post")} | {InstituteName}", 62)</span>
+                <span class="blog-serp-text">@Cut(_edit.Summary.Trim().Length > 0 ? _edit.Summary.Trim() : "The summary appears here.", 158)</span>
+            </div>
+            <span class="caption">Search engines may shorten or reword this. It updates as you type the title and summary.</span>
+            <h2 class="blog-checks-h">Before you publish</h2>
+            <ul class="blog-checks">
+                @foreach (var (ok, text) in Checks)
+                {
+                    <li class="@(ok ? "ok" : null)"><Icon Name="@(ok ? "check-circle" : "info")" /><span><span class="sr-only">@(ok ? "Done: " : "To do: ")</span>@text</span></li>
+                }
+            </ul>
+            <span class="caption">These are suggestions. You can publish without them.</span>
+        </div>
+    </div>
+    <div class="form-actions">
+        <button class="btn btn-secondary" id="bp-save" @onclick="() => Save(_edit.Published)" disabled="@Busy">@(_edit.Published ? "Save changes" : "Save draft")</button>
+        @if (_edit.Published) { <button class="btn btn-danger-outline" id="bp-unpublish" @onclick="() => Save(false)" disabled="@Busy">@(_edit.Scheduled ? "Cancel the schedule" : "Unpublish")</button> }
+        else { <button class="btn btn-primary" id="bp-publish" @onclick="() => Save(true)" disabled="@Busy">@(Later ? "Schedule" : "Publish")</button> }
+    </div>
+}
+
+@code {
+    private const long MaxBytes = 5_000_000;
+    /// <summary>The institute's code, for addresses.</summary>
+    [Parameter, EditorRequired] public string Code { get; set; } = "";
+    /// <summary>Whether the website itself is published; posts are visible only then.</summary>
+    [Parameter] public bool SitePublished { get; set; }
+
+    /// <summary>The institute's name as the website shows it, for the search preview.</summary>
+    [Parameter] public string InstituteName { get; set; } = "";
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    private bool _preview, _leaveOpen;
+    private string _saved = "";
+
+    /// <summary>The open post differs from what was last saved (or, for a new post, something was typed).</summary>
+    public bool HasUnsavedChanges => _edit is not null && Snapshot(_edit) != _saved;
+
+    private static string Snapshot(Draft d) => string.Join('\u0001', d.Title, d.Slug, d.Summary, d.Body, d.Keywords, d.CoverImageId, d.PublishOn?.Ticks);
+
+    private void Keep(Draft d) => (_edit, _saved, _problems) = (d, Snapshot(d), null);
+
+    private void StayIfUnsaved(LocationChangingContext context)
+    {
+        if (!HasUnsavedChanges) return;
+        context.PreventNavigation();
+        Toasts.Show("This post has unsaved changes. Save it, or choose All posts to leave it.", ToastKind.Error);
+    }
+    private string _link = "";
+    private List<(string Label, string Href)> _links = [];
+    /// <summary>The institute's time zone: the publishing date is a clock time there.</summary>
+    [Parameter] public string TimeZoneId { get; set; } = "UTC";
+    private string _zone => TimeZoneId;
+    private List<SitePostListItemDto>? _posts;
+    private ApiException? _error;
+    private Draft? _edit;
+    private IReadOnlyDictionary<string, string[]>? _problems;
+    private SitePostListItemDto? _delete;
+    private bool _deleteOpen;
+
+    private sealed class Draft
+    {
+        public Guid? Id;
+        public string Title { get; set; } = "";
+        public string? Slug { get; set; }
+        public string Summary { get; set; } = "";
+        public string Body { get; set; } = "";
+        public string? Keywords { get; set; }
+        public Guid? CoverImageId;
+        public string? CoverUrl;
+        public bool Published;
+        public bool Scheduled;
+        public DateTime? PublishOn { get; set; }
+        public string? RowVersion;
+    }
+
+    private string ZoneName => _zone.Split('/')[^1].Replace('_', ' ');
+    // Whether the date in the field is still to come, judged by the institute's clock.
+    private bool Later => _edit?.PublishOn is { } on && StudentSync.Domain.Scheduling.ZonedTime.TryFind(_zone, out _) && StudentSync.Domain.Scheduling.ZonedTime.ToUtc(on, _zone).Utc > DateTime.UtcNow;
+    private string SerpAddress => $"{new Uri(Nav.BaseUri).Host} › tuition › {Code} › blog › {(string.IsNullOrWhiteSpace(_edit!.Slug) ? "…" : _edit.Slug)}";
+    private static string Cut(string text, int max) => text.Length <= max ? text : text[..max].TrimEnd() + " …";
+
+    // Appended on a line of its own; the admin moves it where it belongs.
+    private void AddLink()
+    {
+        var label = _links.First(l => l.Href == _link).Label;
+        _edit!.Body = _edit.Body.TrimEnd() + $"\n\n[{label}]({_link})";
+        _link = "";
+    }
+
+    // Pages of the website a post can point to: the class pages come from the saved website.
+    private async Task LoadLinksAsync()
+    {
+        if (_links.Count > 0) return;
+        var home = $"/tuition/{Code}";
+        var links = new List<(string, string)> { ("All classes", home + "/classes"), ("Our teachers", home + "/teachers"), ("How it works", home + "/how-it-works"), ("Contact us", home + "/contact") };
+        var (site, _) = await Fetch(() => Api.GetAsync<PublicSiteDto>("institution/website/preview"));
+        if (site is not null) links.AddRange(site.Offerings.Select(o => ($"{o.Grade} {o.Subject} tuition", $"{home}/{o.GradeSlug}/{o.SubjectSlug}")));
+        _links = links;
+    }
+
+    private int Words => _edit!.Body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+
+    private IEnumerable<(bool Ok, string Text)> Checks
+    {
+        get
+        {
+            var d = _edit!;
+            var lines = d.Body.Split('\n').Select(l => l.Trim()).ToList();
+            yield return (d.Title.Trim().Length is >= 25 and <= 65, "The title is 25 to 65 characters");
+            yield return (d.Summary.Trim().Length is >= 110 and <= 160, "The summary is 110 to 160 characters");
+            yield return (Words >= 300, "The article has at least 300 words");
+            yield return (lines.Count(l => l.StartsWith("## ", StringComparison.Ordinal)) >= 2, "It has two or more headings (lines starting ## )");
+            yield return (d.Body.Contains("](/", StringComparison.Ordinal), "It links to a page of your website, such as a class page");
+            yield return (!string.IsNullOrWhiteSpace(d.Keywords), "It has topics");
+        }
+    }
+
+    private RenderFragment? Problem(string field) => _problems is not null && _problems.FirstOrDefault(p => string.Equals(p.Key, field, StringComparison.OrdinalIgnoreCase)).Value is { Length: > 0 } messages
+        ? @<span class="error" role="alert">@messages[0]</span>
+        : null;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync() => (_posts, _error) = await Fetch(() => Api.GetAsync<List<SitePostListItemDto>>("institution/website/posts"));
+
+    private async Task New()
+    {
+        Keep(new Draft());
+        _preview = false;
+        await LoadLinksAsync();
+    }
+
+    private async Task Open(Guid id)
+    {
+        var (post, error) = await Fetch(() => Api.GetAsync<SitePostEditDto>($"institution/website/posts/{id}"));
+        if (post is null) { Toasts.Show(error?.Message ?? "The post could not be opened.", ToastKind.Error); await LoadAsync(); return; }
+        Keep(From(post));
+        _preview = false;
+        await LoadLinksAsync();
+    }
+
+    private static Draft From(SitePostEditDto p) => new()
+    {
+        Id = p.Id, Title = p.Title, Slug = p.Slug, Summary = p.Summary, Body = p.Body, Keywords = p.Keywords,
+        CoverImageId = p.CoverImageId, CoverUrl = p.CoverUrl, Published = p.Published, RowVersion = p.RowVersion,
+        Scheduled = p.Scheduled, PublishOn = p.PublishOn,
+    };
+
+    private async Task Back()
+    {
+        if (HasUnsavedChanges) { _leaveOpen = true; return; }
+        await Leave();
+    }
+
+    private async Task Leave()
+    {
+        (_edit, _leaveOpen) = (null, false);
+        await LoadAsync();
+    }
+
+    private async Task Save(bool publish)
+    {
+        var d = _edit!;
+        var request = new SaveSitePostRequest(d.Title, d.Slug, d.Summary, d.Body, d.Keywords, d.CoverImageId, publish, d.RowVersion, d.PublishOn);
+        _problems = null;
+        Busy = true;
+        try
+        {
+            var saved = d.Id is { } id
+                ? await Api.PutAsync<SitePostEditDto>($"institution/website/posts/{id}", request)
+                : await Api.PostAsync<SitePostEditDto>("institution/website/posts", request);
+            Keep(From(saved));
+            Toasts.Show(publish == d.Published ? (publish ? "Changes saved." : "Draft saved.") : !publish ? "Post unpublished. It is a draft again."
+                : saved.Scheduled ? "Post scheduled. It goes on the website by itself at that time." : "Post published.", ToastKind.Success);
+        }
+        catch (ApiException e)
+        {
+            // Field messages are shown under the fields; anything else as a toast.
+            _problems = e.Errors;
+            Toasts.Show(e.Errors is { Count: > 0 } ? "Check the marked fields." : e.Message, ToastKind.Error);
+        }
+        finally { Busy = false; }
+    }
+
+    private async Task AddStarters()
+    {
+        StarterPostsResult? result = null;
+        if (!await Run(async () => result = await Api.PostAsync<StarterPostsResult>("institution/website/posts/starters", null))) return;
+        Toasts.Show(result!.Added == 0 ? "The starter articles are already in your list." : $"{result.Added} draft{(result.Added == 1 ? "" : "s")} added. Change them to your own words, then publish.", ToastKind.Success);
+        await LoadAsync();
+    }
+
+    private void AskDelete(SitePostListItemDto p) => (_delete, _deleteOpen) = (p, true);
+
+    private async Task Delete()
+    {
+        if (_delete is null) return;
+        var done = await Run(() => Api.DeleteAsync($"institution/website/posts/{_delete.Id}"), "Post deleted.");
+        _deleteOpen = false;
+        if (done) await LoadAsync();
+    }
+
+    private async Task Upload(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file.ContentType is not ("image/jpeg" or "image/png")) { Toasts.Show("Choose a JPEG or PNG picture.", ToastKind.Error); return; }
+        if (file.Size > MaxBytes) { Toasts.Show("This picture is larger than 5 MB.", ToastKind.Error); return; }
+        await Run(async () =>
+        {
+            using var form = new MultipartFormDataContent();
+            var content = new StreamContent(file.OpenReadStream(MaxBytes));
+            content.Headers.ContentType = new(file.ContentType);
+            form.Add(content, "file", file.Name);
+            var image = await Api.PostFormAsync<SiteImageDto>("institution/website/images", form);
+            (_edit!.CoverImageId, _edit.CoverUrl) = (image.Id, image.Url);
+        }, "Picture added. Save to keep it.");
+    }
+}

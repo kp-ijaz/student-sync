@@ -119,6 +119,13 @@ public sealed record Client(HttpClient Http, AuthResponse Auth)
     public async Task Post(string path, object? body = null) => await Ensure(await PostRaw(path, body), path);
     public async Task Put(string path, object? body) => await Ensure(await PutRaw(path, body), path);
 
+    public async Task<T> Put<T>(string path, object? body)
+    {
+        var r = await PutRaw(path, body);
+        await Ensure(r, path);
+        return (await r.Content.ReadFromJsonAsync<T>(ApiFixture.Json))!;
+    }
+
     private static async Task Ensure(HttpResponseMessage r, string path)
     {
         if (!r.IsSuccessStatusCode) Assert.Fail($"{r.RequestMessage?.Method} {path} → {(int)r.StatusCode}: {await r.Content.ReadAsStringAsync()}");

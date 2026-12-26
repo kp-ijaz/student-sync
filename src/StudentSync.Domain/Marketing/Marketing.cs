@@ -50,6 +50,8 @@ public class Lead : TenantEntity
     public string? TrialNotes { get; set; }
     /// <summary>True for an enquiry sent through the public website form (not yet looked at by the team).</summary>
     public bool FromWebsiteForm { get; set; }
+    /// <summary>The blog post the family was reading when they sent the website form, if any.</summary>
+    public Guid? SitePostId { get; set; }
     public Guid? ConvertedStudentId { get; set; }
     public DateTime? ClosedAtUtc { get; set; }
     public List<LeadActivity> Activities { get; set; } = [];

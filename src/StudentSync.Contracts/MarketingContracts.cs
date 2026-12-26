@@ -132,7 +132,8 @@ public sealed record SetEnquiryFormRequest(bool Enabled);
 /// <summary>What the public form shows: the centre's name and its classes. Nothing else about the centre is public.</summary>
 public sealed record PublicEnquiryInfoDto(string InstituteName, IReadOnlyList<LookupItem> Grades);
 /// <summary><c>Website</c> is a hidden field real visitors leave empty (spam bots fill it in; such posts are dropped).</summary>
-public sealed record PublicEnquiryRequest(string StudentName, string Phone, string? GuardianName = null, Guid? GradeLevelId = null, string? Interest = null, string? Website = null);
+public sealed record PublicEnquiryRequest(string StudentName, string Phone, string? GuardianName = null, Guid? GradeLevelId = null, string? Interest = null, string? Website = null,
+    string? Post = null);
 
 /// <summary>
 /// Leads pasted from a spreadsheet, one per line: name, phone, parent, class, asked about (comma or tab separated; a

@@ -88,6 +88,10 @@ from published classes. The mini maths lesson runs locally in a native dialog an
 JavaScript disabled, the hero shows a live class badge. The benefits strip leads into institute figures, a class picker with native radio buttons,
 photographic subject cards, a teacher directory, the learning approach and a timeline of enrolment steps.
 
+The blog (`Components/Website/SiteBlog.razor`) reuses the course card (`.site-course-card`) for post cards and the
+information hero for the list; a post is a single 860 px column (`.site-post-*` in `bellmates-site.css`) ending with the
+enquiry panel and class chips. The admin editor is `SiteBlogEditor.razor` (`.blog-*` in `app.css`).
+
 The landing and Contact pages share `CallbackSection.razor` when Website enquiry form is enabled under
 Marketing ▸ Team. The form and free demo dialog submit to the public enquiry endpoint, with a plain POST
 fallback. The team receives website leads in Marketing ▸ Leads. Class and subject selectors use the published catalogue where available.

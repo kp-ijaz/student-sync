@@ -1,0 +1,234 @@
+@inject IConfiguration Config
+@* The blog of the public website (owner request 2026-12-27). Three views of the same posts: the newest few on the home
+   page, the full list, and one post. A post's text is plain text turned into safe HTML by PostMarkup; nothing typed by
+   the admin is ever used as markup. Every post ends with the way to enquire and links to matching classes. *@
+@if (Post is not null)
+{
+    var related = RelatedClasses();
+    var more = BlogTopics.Related(Site.Posts, Post.Slug, Post.Topics);
+    var contents = global::StudentSync.Domain.Website.PostMarkup.Headings(Post.Body);
+    var updated = Post.UpdatedAtUtc is { } u && Local(u).Date > Local(Post.PublishedAtUtc).Date ? u : (DateTime?)null;
+    var address = $"{Origin}{Home}/blog/{Post.Slug}";
+    <article class="site-post" aria-labelledby="post-h">
+        <header class="site-post-head">
+            <div class="site-wrap site-post-wrap">
+                <nav class="site-crumbs" aria-label="Breadcrumb"><a href="@Link(Home)">Home</a><span aria-hidden="true">/</span><a href="@Link(Home + "/blog")">Blog</a></nav>
+                <h1 id="post-h" tabindex="-1">@Post.Title</h1>
+                <p class="site-lead">@Post.Summary</p>
+                <p class="site-post-meta">
+                    <span>By @Site.InstituteName</span>
+                    <time datetime="@Stamp(Post.PublishedAtUtc)">@Day(Post.PublishedAtUtc)</time>
+                    @if (updated is { } changed) { <span>Updated <time datetime="@Stamp(changed)">@Day(changed)</time></span> }
+                    <span>@Post.ReadMinutes min read</span>
+                </p>
+            </div>
+        </header>
+        <div class="site-wrap site-post-wrap">
+            <img class="site-post-cover" src="@Cover(Post.CoverUrl, Post.Title, Post.Topics)" alt="" width="960" height="540" fetchpriority="high" />
+            @if (contents.Count >= 3)
+            {
+                <nav class="site-post-contents" aria-labelledby="post-contents-h">
+                    <h2 id="post-contents-h">In this article</h2>
+                    <ol>@foreach (var (id, title) in contents) { <li><a href="@Link($"{Home}/blog/{Post.Slug}#{id}")">@title</a></li> }</ol>
+                </nav>
+            }
+            <div class="site-post-body">@((MarkupString)global::StudentSync.Domain.Website.PostMarkup.ToHtml(Post.Body))</div>
+            @if (Post.Topics.Count > 0)
+            {
+                <ul class="site-post-topics" aria-label="Topics">
+                    @foreach (var topic in Post.Topics)
+                    {
+                        <li>@if (BlogTopics.Slug(topic) is { Length: > 0 } slug) { <a href="@Link($"{Home}/blog/topic/{slug}")">@topic</a> } else { <span>@topic</span> }</li>
+                    }
+                </ul>
+            }
+            <p class="site-post-share">
+                <span>Share this article</span>
+                <a href="@Link("https://wa.me/?text=" + Uri.EscapeDataString($"{Post.Title} {address}"))" rel="noopener nofollow" target="_blank"><Icon Name="message" /> WhatsApp</a>
+                <a href="@Link("https://www.facebook.com/sharer/sharer.php?u=" + Uri.EscapeDataString(address))" rel="noopener nofollow" target="_blank"><Icon Name="users" /> Facebook</a>
+                <a href="@Link($"mailto:?subject={Uri.EscapeDataString(Post.Title)}&body={Uri.EscapeDataString(address)}")"><Icon Name="mail" /> Email</a>
+            </p>
+            @if (Site.EnquiryOpen)
+            {
+                @* The same enquiry as everywhere else on the site; it carries the post's address so the team sees what the family was reading. *@
+                <form class="site-post-form" id="post-enquiry" method="@(Preview ? "dialog" : "post")" action="@Link($"/enquire/{Site.Code}/send")" data-enhance="false" data-enquiry aria-labelledby="post-cta-h">
+                    @if (!Preview) { <AntiforgeryToken /> }
+                    <input type="hidden" name="topic" value="Free demo" />
+                    <input type="hidden" name="post" value="@Post.Slug" />
+                    <div class="bm-call-content">
+                        <p class="site-eyebrow">One-to-one online tuition</p>
+                        <h2 id="post-cta-h">Want a teacher to help with this?</h2>
+                        <p>Book a free demo class. We call you back to understand what the student needs. No payment needed.</p>
+                        <div class="bm-modal-fields site-post-fields">
+                            <label>Student's name<input name="studentName" maxlength="150" required autocomplete="name" disabled="@Preview" /></label>
+                            <label>Phone / WhatsApp number<input name="phone" type="tel" inputmode="tel" maxlength="30" required autocomplete="tel" placeholder="Include country code" disabled="@Preview" /></label>
+                            <EnquiryStudies Grades="Site.EnquiryGrades" Offerings="Site.Offerings" Preview="Preview" />
+                            <div class="hp-field" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off" disabled="@Preview" /></label></div>
+                        </div>
+                        <p class="bm-modal-status" role="alert" hidden></p>
+                        <div class="site-post-form-actions">
+                            <button type="submit" class="btn btn-accent btn-pill bm-modal-submit" disabled="@Preview">Book my free class <span aria-hidden="true">↗</span></button>
+                            @if (C.WhatsApp is not null) { <a class="btn btn-secondary btn-pill" href="@Link("https://wa.me/" + Digits(C.WhatsApp, false))" rel="noopener"><Icon Name="message" /> WhatsApp us</a> }
+                        </div>
+                        <p class="bm-modal-fine">We only use your number to contact you about tuition.@if (C.Privacy is not null) { <span> <a href="@Link(Home + "/privacy")">Privacy policy</a></span> }</p>
+                    </div>
+                    <div class="bm-call-success" hidden tabindex="-1" role="status">
+                        <Icon Name="check-circle" />
+                        <h3>Thank you. We have your request.</h3>
+                        <p>We will call you on the number you gave to arrange the class.</p>
+                        <button type="button" class="btn btn-secondary btn-pill" data-new-enquiry>Send another</button>
+                    </div>
+                </form>
+            }
+            else
+            {
+                <aside class="site-info-cta site-post-cta" aria-labelledby="post-cta-h">
+                    <div>
+                        <p class="site-eyebrow">One-to-one online tuition</p>
+                        <h2 id="post-cta-h">Want a teacher to help with this?</h2>
+                        <p>Talk to us about the class and the subjects you need help with.</p>
+                    </div>
+                    <div class="site-actions">
+                        @if (C.Phone is not null) { <a class="btn btn-accent btn-pill" href="@Link("tel:" + Digits(C.Phone, true))"><Icon Name="phone" /> Call us</a> }
+                        @if (C.WhatsApp is not null) { <a class="btn btn-secondary btn-pill" href="@Link("https://wa.me/" + Digits(C.WhatsApp, false))" rel="noopener"><Icon Name="message" /> WhatsApp us</a> }
+                        else { <a class="btn btn-secondary btn-pill" href="@Link(Home + "/contact")">Contact us</a> }
+                    </div>
+                </aside>
+            }
+            @if (related.Count > 0)
+            {
+                <section class="site-post-related" aria-labelledby="post-classes-h">
+                    <h2 id="post-classes-h">Classes you may be looking for</h2>
+                    <ul class="site-chips">@foreach (var o in related) { <li><a href="@Link($"{Home}/{o.GradeSlug}/{o.SubjectSlug}")">@o.Grade @o.Subject tuition</a></li> }</ul>
+                </section>
+            }
+        </div>
+    </article>
+    @if (more.Count > 0)
+    {
+        <section class="site-section tinted" aria-labelledby="post-more-h">
+            <div class="site-wrap">
+                <div class="site-heading"><h2 id="post-more-h">Keep reading</h2><a class="site-text-link" href="@Link(Home + "/blog")">All articles <span aria-hidden="true">↗</span></a></div>
+                <div class="site-post-grid">@foreach (var p in more) { @Card(p, "h3") }</div>
+            </div>
+        </section>
+    }
+}
+else if (Latest)
+{
+    <section class="site-section site-blog-home" id="blog" aria-labelledby="blog-h">
+        <div class="site-wrap">
+            <div class="site-heading site-heading-split">
+                <div><p class="site-eyebrow">From our blog</p><h2 id="blog-h">Study tips and <em>advice.</em></h2></div>
+                <p>Short guides for students and parents. <a class="site-text-link" href="@Link(Home + "/blog")">All articles <span aria-hidden="true">↗</span></a></p>
+            </div>
+            <div class="site-post-grid">@foreach (var p in Site.Posts.Take(3)) { @Card(p, "h3") }</div>
+        </div>
+    </section>
+}
+else
+{
+    var topic = BlogTopics.Find(Site.Posts, Topic);
+    var all = topic?.Posts ?? Site.Posts;
+    var pages = BlogTopics.Pages(all.Count);
+    var current = Math.Clamp(PageNumber, 1, pages);
+    var shown = all.Skip((current - 1) * BlogTopics.PageSize).Take(BlogTopics.PageSize).ToList();
+    var topics = BlogTopics.Of(Site.Posts).Take(14).ToList();
+    var list = Home + "/blog" + (topic is null ? "" : "/topic/" + topic.Slug);
+    <section class="site-info-hero site-blog-hero">
+        <div class="site-wrap">
+            <nav class="site-crumbs" aria-label="Breadcrumb">
+                <a href="@Link(Home)">Home</a><span aria-hidden="true">/</span>
+                @if (topic is null) { <span aria-current="page">Blog</span> }
+                else { <a href="@Link(Home + "/blog")">Blog</a><span aria-hidden="true">/</span><span aria-current="page">@Sentence(topic.Name)</span> }
+            </nav>
+            @if (topic is null)
+            {
+                <p class="site-eyebrow">The @Site.InstituteName blog</p>
+                <h1 tabindex="-1">Study tips, exam preparation and advice for parents.</h1>
+                <p class="site-lead">Practical guides on studying well, preparing for exams and getting the most from one-to-one tuition.</p>
+            }
+            else
+            {
+                <p class="site-eyebrow">Blog topic</p>
+                <h1 tabindex="-1">@Sentence(topic.Name)</h1>
+                <p class="site-lead">@topic.Posts.Count article@(topic.Posts.Count == 1 ? "" : "s") about @topic.Name.</p>
+            }
+        </div>
+    </section>
+    <section class="site-section" aria-label="Articles">
+        <div class="site-wrap">
+            @if (topics.Count > 1)
+            {
+                <nav class="site-blog-topics" aria-label="Topics">
+                    <a href="@Link(Home + "/blog")" aria-current="@(topic is null ? "page" : null)">All articles</a>
+                    @foreach (var t in topics) { <a href="@Link($"{Home}/blog/topic/{t.Slug}")" aria-current="@(t.Slug == topic?.Slug ? "page" : null)">@t.Name</a> }
+                </nav>
+            }
+            <div class="site-post-grid">@foreach (var p in shown) { @Card(p, "h2") }</div>
+            @if (pages > 1)
+            {
+                <nav class="site-blog-pages" aria-label="Pages of articles">
+                    @if (current > 1) { <a href="@Link(list + (current > 2 ? $"?page={current - 1}" : ""))" rel="prev"><span aria-hidden="true">←</span> Newer</a> }
+                    <span>Page @current of @pages</span>
+                    @if (current < pages) { <a href="@Link($"{list}?page={current + 1}")" rel="next">Older <span aria-hidden="true">→</span></a> }
+                </nav>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public PublicSiteDto Site { get; set; } = default!;
+    /// <summary>One post to read; without it, the list (or the newest few when <see cref="Latest"/>).</summary>
+    [Parameter] public SitePostDto? Post { get; set; }
+    [Parameter] public bool Latest { get; set; }
+    /// <summary>The list narrowed to one topic (its address part), and which page of it.</summary>
+    [Parameter] public string? Topic { get; set; }
+    [Parameter] public int PageNumber { get; set; } = 1;
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+    [Parameter] public bool Preview { get; set; }
+
+    private SiteContentDto C => Site.Content;
+    private string Origin => Nav.BaseUri.TrimEnd('/');
+    private static string Sentence(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+    private string Home => $"/tuition/{Site.Code}";
+    private string? Link(string href) => Preview ? null : href;
+    // Dates are the institute's days: a post that came out at 1 a.m. there is not "yesterday's".
+    private DateTime Local(DateTime utc) => StudentSync.Domain.Scheduling.ZonedTime.TryFind(Site.TimeZoneId, out _) ? StudentSync.Domain.Scheduling.ZonedTime.ToLocal(utc, Site.TimeZoneId) : utc;
+    private string Day(DateTime utc) => Local(utc).ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+    private string Stamp(DateTime utc) => Local(utc).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Digits(string phone, bool keepPlus) => new(phone.Where(c => char.IsDigit(c) || (keepPlus && c == '+')).ToArray());
+
+    // The admin's picture, or a stock cover that suits the subject the post talks about.
+    private string Cover(string? url, string title, IReadOnlyList<string> topics) =>
+        url is not null ? ApiClient.PublicUrl(url, Config["Api:PublicBaseUrl"])! : "/" + ClassCovers.For(title, string.Join(' ', topics));
+
+    private RenderFragment Card(SitePostSummaryDto p, string heading) => __builder =>
+    {
+        <article class="site-course-card site-post-card">
+            <a href="@Link($"{Home}/blog/{p.Slug}")">
+                <div class="site-card-image"><img src="@Cover(p.CoverUrl, p.Title, p.Topics)" alt="" loading="lazy" width="480" height="300" />@if (p.Topics.Count > 0) { <span>@p.Topics[0]</span> }</div>
+                <div class="site-card-copy">
+                    <p class="site-post-meta"><time datetime="@Stamp(p.PublishedAtUtc)">@Day(p.PublishedAtUtc)</time><span>@p.ReadMinutes min read</span></p>
+                    @if (heading == "h2") { <h2>@p.Title</h2> } else { <h3>@p.Title</h3> }
+                    <p>@p.Summary</p>
+                    <span class="site-info-arrow">Read the article <span aria-hidden="true">↗</span></span>
+                </div>
+            </a>
+        </article>
+    };
+
+    // Classes whose subject or class name the post mentions; when it mentions none, the first few classes.
+    private List<SiteOfferingDto> RelatedClasses()
+    {
+        var text = $"{Post!.Title} {string.Join(' ', Post.Topics)} {Post.Body}";
+        // Whole words only, so "Class 10" in a post does not also count as "Class 1".
+        bool Says(string words) => System.Text.RegularExpressions.Regex.IsMatch(text, $@"(?<![\p{{L}}\p{{N}}]){System.Text.RegularExpressions.Regex.Escape(words)}(?![\p{{L}}\p{{N}}])", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var named = Site.Offerings.Where(o => Says(o.Subject) || (o.Subject.StartsWith("Math", StringComparison.OrdinalIgnoreCase) && Says("maths")))
+            .OrderByDescending(o => Says(o.Grade)).ToList();
+        // A post about one class should not list the same subject for every other class.
+        if (named.Any(o => Says(o.Grade))) named = named.Where(o => Says(o.Grade)).ToList();
+        return (named.Count > 0 ? named : Site.Offerings.Where(o => Says(o.Grade)).DefaultIfEmpty().OfType<SiteOfferingDto>().ToList() is { Count: > 0 } byGrade ? byGrade : Site.Offerings.ToList()).Take(6).ToList();
+    }
+}

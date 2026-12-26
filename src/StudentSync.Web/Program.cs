@@ -19,7 +19,10 @@ builder.Services.AddRazorComponents().AddInteractiveServerComponents(o =>
 {
     o.DisconnectedCircuitRetentionPeriod = TimeSpan.FromMinutes(10);
     o.DisconnectedCircuitMaxRetained = 200;
-});
+})
+// A blog post can be 20,000 characters, and letters of some scripts take three bytes each: more than the 32 KB a
+// single message may carry by default, which would drop the connection when the article box is left.
+.AddHubOptions(o => o.MaximumReceiveMessageSize = 128 * 1024);
 // Cookie and antiforgery keys; persisted when a path is configured so restarts don't sign everyone out.
 var dataProtection = builder.Services.AddDataProtection().SetApplicationName("StudentSync.Web");
 if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath) dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
@@ -104,7 +107,7 @@ app.MapGet("/robots.txt", (HttpContext http) => Results.Text(
 app.MapGet("/sitemap.xml", async (HttpContext http, PublicSiteReader reader, CancellationToken ct) =>
 {
     var origin = $"{http.Request.Scheme}://{http.Request.Host}";
-    var pages = new List<string>();
+    var pages = new List<(string Url, DateTime? Changed)>();
     // A partial list would tell search engines pages had gone, so any failure asks them to come back later.
     if (await reader.PublishedCodesAsync(ct) is not { } codes) return Results.StatusCode(503);
     foreach (var code in codes)
@@ -113,27 +116,57 @@ app.MapGet("/sitemap.xml", async (HttpContext http, PublicSiteReader reader, Can
         if (failed) return Results.StatusCode(503);
         if (site is null) continue;
         var home = $"{origin}/tuition/{site.Code}";
-        pages.Add(home);
-        pages.AddRange(PublicSitePages.All.Select(p => $"{home}/{p.Slug}"));
-        pages.AddRange(site.Offerings.Select(o => $"{home}/{o.GradeSlug}/{o.SubjectSlug}"));
-        pages.AddRange(site.Teachers.Select(t => $"{home}/teachers/{t.Slug}"));
-        if (site.Content.Privacy is not null) pages.Add($"{home}/privacy");
+        pages.Add((home, null));
+        pages.AddRange(PublicSitePages.All.Select(p => ($"{home}/{p.Slug}", (DateTime?)null)));
+        pages.AddRange(site.Offerings.Select(o => ($"{home}/{o.GradeSlug}/{o.SubjectSlug}", (DateTime?)null)));
+        pages.AddRange(site.Teachers.Select(t => ($"{home}/teachers/{t.Slug}", (DateTime?)null)));
+        if (site.Content.Privacy is not null) pages.Add(($"{home}/privacy", null));
+        // The blog, with the day each post last changed so search engines know when to read it again.
+        if (site.Posts.Count > 0) pages.Add(($"{home}/blog", site.Posts.Max(p => p.UpdatedAtUtc ?? p.PublishedAtUtc)));
+        // A topic gets a listed page once it gathers more than one post; a page with a single post adds nothing.
+        pages.AddRange(BlogTopics.Of(site.Posts).Where(t => t.Posts.Count > 1).Select(t => ($"{home}/blog/topic/{t.Slug}", (DateTime?)t.Posts.Max(p => p.UpdatedAtUtc ?? p.PublishedAtUtc))));
+        pages.AddRange(site.Posts.Select(p => ($"{home}/blog/{p.Slug}", (DateTime?)(p.UpdatedAtUtc ?? p.PublishedAtUtc))));
     }
     System.Xml.Linq.XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
-    var xml = new System.Xml.Linq.XElement(ns + "urlset", pages.Select(p => new System.Xml.Linq.XElement(ns + "url", new System.Xml.Linq.XElement(ns + "loc", new Uri(p).AbsoluteUri))));
+    var xml = new System.Xml.Linq.XElement(ns + "urlset", pages.Select(p => new System.Xml.Linq.XElement(ns + "url", new System.Xml.Linq.XElement(ns + "loc", new Uri(p.Url).AbsoluteUri),
+        p.Changed is { } changed ? new System.Xml.Linq.XElement(ns + "lastmod", changed.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)) : null)));
     return Results.Text(xml.ToString(), "application/xml");
+}).AllowAnonymous();
+
+// The blog as a feed, for readers and for services that announce new posts.
+app.MapGet("/tuition/{code}/blog/feed.xml", async (string code, HttpContext http, PublicSiteReader reader, CancellationToken ct) =>
+{
+    var (site, failed) = await reader.ReadAsync(code, ct);
+    if (failed) return Results.StatusCode(503);
+    if (site is null || site.Posts.Count == 0) return Results.NotFound();
+    var home = $"{http.Request.Scheme}://{http.Request.Host}/tuition/{site.Code}";
+    var channel = new System.Xml.Linq.XElement("channel",
+        new System.Xml.Linq.XElement("title", $"{site.InstituteName} blog"),
+        new System.Xml.Linq.XElement("link", $"{home}/blog"),
+        new System.Xml.Linq.XElement("description", $"Study tips, exam preparation and advice for parents from {site.InstituteName}."),
+        new System.Xml.Linq.XElement("lastBuildDate", site.Posts.Max(p => p.UpdatedAtUtc ?? p.PublishedAtUtc).ToString("r")),
+        site.Posts.Take(30).Select(p => new System.Xml.Linq.XElement("item",
+            new System.Xml.Linq.XElement("title", p.Title),
+            new System.Xml.Linq.XElement("link", $"{home}/blog/{p.Slug}"),
+            new System.Xml.Linq.XElement("guid", new System.Xml.Linq.XAttribute("isPermaLink", "true"), $"{home}/blog/{p.Slug}"),
+            new System.Xml.Linq.XElement("pubDate", p.PublishedAtUtc.ToString("r")),
+            new System.Xml.Linq.XElement("description", p.Summary),
+            p.Topics.Select(t => new System.Xml.Linq.XElement("category", t)))));
+    return Results.Text(new System.Xml.Linq.XElement("rss", new System.Xml.Linq.XAttribute("version", "2.0"), channel).ToString(), "application/rss+xml");
 }).AllowAnonymous();
 
 // ---------- Public enquiry form (no sign-in): a plain form post, forwarded to the API ----------
 app.MapPost("/enquire/{code}/send", async (string code, [FromForm] string? studentName, [FromForm] string? phone, [FromForm] string? guardianName,
     [FromForm] string? gradeLevelId, [FromForm] string? interest, [FromForm] string? website, [FromForm] string? topic,
-    [FromForm] string? subject, IHttpClientFactory factory) =>
+    [FromForm] string? subject, [FromForm] string? post, IHttpClientFactory factory) =>
 {
     var safeCode = Uri.EscapeDataString(code);
     // Configured classes retain their ID. Before the catalogue is set up, keep the requested
     // class alongside the subject and message in the lead's "Asked about" field.
-    interest = EnquiryFields.Interest(topic, gradeLevelId, subject, interest);
-    var request = new PublicEnquiryRequest(studentName ?? "", phone ?? "", guardianName, Guid.TryParse(gradeLevelId, out var g) ? g : null, interest, website);
+    interest = EnquiryFields.Interest(topic, gradeLevelId, subject, interest, post);
+    var fromPost = EnquiryFields.PostSlug(post);
+    var from = fromPost is null ? "" : $"&from={fromPost}";
+    var request = new PublicEnquiryRequest(studentName ?? "", phone ?? "", guardianName, Guid.TryParse(gradeLevelId, out var g) ? g : null, interest, website, fromPost);
     try
     {
         var response = await factory.CreateClient("api-anon").PostAsJsonAsync($"api/v1/public/enquiry/{safeCode}", request, ApiClient.Json);
@@ -141,10 +174,10 @@ app.MapPost("/enquire/{code}/send", async (string code, [FromForm] string? stude
         var error = await ApiClient.ToExceptionAsync(response);
         // Only a short code travels in the address; the page turns it into words.
         var reason = error.Status switch { 400 => error.Errors?.Keys.FirstOrDefault() ?? "invalid", 429 or 422 => "busy", 404 => "closed", _ => "failed" };
-        return Results.Redirect($"/enquire/{safeCode}?error={Uri.EscapeDataString(reason)}");
+        return Results.Redirect($"/enquire/{safeCode}?error={Uri.EscapeDataString(reason)}{from}");
     }
-    catch (HttpRequestException) { return Results.Redirect($"/enquire/{safeCode}?error=failed"); }
-    catch (TaskCanceledException) { return Results.Redirect($"/enquire/{safeCode}?error=busy"); }
+    catch (HttpRequestException) { return Results.Redirect($"/enquire/{safeCode}?error=failed{from}"); }
+    catch (TaskCanceledException) { return Results.Redirect($"/enquire/{safeCode}?error=busy{from}"); }
 }).AllowAnonymous();
 
 // ---------- Sign-in / sign-out (plain form posts so the session cookie can be set) ----------

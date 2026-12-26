@@ -6,7 +6,7 @@
 <PageHeader Title="Website" Subtitle="Your public website. Teachers, classes and counts come from your records.">
     <Actions>
         @if (_editor?.Published == true) { <a class="btn btn-secondary" href="@Address" target="_blank" rel="noopener"><Icon Name="globe" /> Open website</a> }
-        @if (_editor is not null) { <button class="btn btn-primary" @onclick="() => Save(_published)" disabled="@Busy">Save</button> }
+        @if (_editor is not null && _tab != "blog") { <button class="btn btn-primary" @onclick="() => Save(_published)" disabled="@Busy">Save</button> }
     </Actions>
 </PageHeader>
 
@@ -26,7 +26,7 @@
         </div>
 
         <div class="tabs" role="tablist">
-            @foreach (var (key, label) in new[] { ("content", "Text and pictures"), ("teachers", "Teachers and numbers"), ("sections", "Sections"), ("preview", "Preview") })
+            @foreach (var (key, label) in new[] { ("content", "Text and pictures"), ("teachers", "Teachers and numbers"), ("sections", "Sections"), ("blog", "Blog"), ("preview", "Preview") })
             { <button role="tab" aria-selected="@Aria.Bool(_tab == key)" @onclick="() => Switch(key)">@label</button> }
         </div>
 
@@ -105,6 +105,9 @@
                 <SiteListEditor Heading="Your results" Items="_results" TitleLabel="Figure" TextLabel="What it means" Help="For example “100%” and “pass rate in Class 10, 2026”. Add only figures you can back up." />
                 <SiteListEditor Heading="What families say" Items="_testimonials" TitleLabel="Name and class" TextLabel="Their words" Help="Only real words, used with the family's permission. Do not put a child's full name." />
                 break;
+            case "blog":
+                <SiteBlogEditor @ref="_blog" Me="Me!" Code="@_editor.Code" SitePublished="_editor.Published" InstituteName="@PublicSiteReader.DisplayName(Me?.TenantName ?? "")" TimeZoneId="@_editor.TimeZoneId" />
+                break;
             case "preview":
                 <p class="caption">This shows what is saved. Links do not work in the preview.</p>
                 <DataView Loading="_preview is null && _previewError is null" Error="_previewError" OnRetry="LoadPreview">
@@ -112,7 +115,7 @@
                 </DataView>
                 break;
         }
-        @if (_tab != "preview") { <div class="form-actions"><button class="btn btn-primary" @onclick="() => Save(_published)" disabled="@Busy">Save</button></div> }
+        @if (_tab is not ("preview" or "blog")) { <div class="form-actions"><button class="btn btn-primary" @onclick="() => Save(_published)" disabled="@Busy">Save</button></div> }
     }
 </DataView>
 
@@ -149,8 +152,16 @@
         (_results, _testimonials) = (SiteListEditorItem.From(c.Results), SiteListEditorItem.From(c.Testimonials));
     }
 
+    private SiteBlogEditor? _blog;
+
     private async Task Switch(string tab)
     {
+        // Leaving the Blog tab would throw away a post that is being written.
+        if (_tab == "blog" && tab != "blog" && _blog?.HasUnsavedChanges == true)
+        {
+            Toasts.Show("This post has unsaved changes. Save it, or choose All posts to leave it.", ToastKind.Error);
+            return;
+        }
         _tab = tab;
         if (tab == "preview") await LoadPreview();
     }

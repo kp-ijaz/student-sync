@@ -211,6 +211,24 @@ public sealed class MarketingTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync($"/api/v1/public/enquiry/{code}", enquiry, ApiFixture.Json)).StatusCode); // sent twice: one lead
         var web = Assert.Single((await marketer.Get<PagedResult<LeadDto>>($"marketing/leads?websiteNew=true&search={tag}")).Items);
         Assert.Equal((LeadSource.Website, LeadStatus.New, true), (web.Source, web.Status, web.FromWebsiteForm));
+        // An enquiry sent from the form under a blog post names the post; the admin's blog list counts it.
+        var article = await admin.Post<SitePostEditDto>("institution/website/posts", new SaveSitePostRequest($"Article {tag}", null, "A summary for the test.", "Words.", null, null, true, null));
+        PublicEnquiryRequest Reader(string name, string? interest, string? post) => new($"{name} {tag}", $"97{Random.Shared.Next(10000000, 99999999)}", null, null, interest, null, post);
+        async Task<int> CountedAsync() => (await admin.Get<List<SitePostListItemDto>>("institution/website/posts")).Single(p => p.Id == article.Id).Enquiries;
+        Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync($"/api/v1/public/enquiry/{code}", Reader("Reader", $"Blog: {article.Slug} — Free demo — Maths", article.Slug.ToUpperInvariant()), ApiFixture.Json)).StatusCode);
+        Assert.Equal(1, await CountedAsync());
+        // Typing the words does not count, an address that is no post is ignored, and a draft is not credited.
+        Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync($"/api/v1/public/enquiry/{code}", Reader("Typed", $"Blog: {article.Slug} — hello", null), ApiFixture.Json)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync($"/api/v1/public/enquiry/{code}", Reader("Nowhere", null, "no-such-post'; --"), ApiFixture.Json)).StatusCode);
+        Assert.Equal(1, await CountedAsync());
+        // The count follows the post when its address changes.
+        var moved = await admin.Put<SitePostEditDto>($"institution/website/posts/{article.Id}", new SaveSitePostRequest(article.Title, $"moved-{tag}", article.Summary, article.Body, null, null, true, article.RowVersion));
+        Assert.Equal($"moved-{tag}", moved.Slug);
+        Assert.Equal(1, await CountedAsync());
+        Assert.Equal(HttpStatusCode.Forbidden, (await marketer.GetRaw("institution/website/posts")).StatusCode);
+        // Deleting the post keeps the lead.
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteRaw($"institution/website/posts/{article.Id}")).StatusCode);
+        Assert.Single((await marketer.Get<PagedResult<LeadDto>>($"marketing/leads?search=Reader {tag}")).Items);
         var notice = (await marketer.Get<PagedResult<NotificationDto>>("notifications?pageSize=50")).Items.First(n => n.Link == $"/marketing/leads/{web.Id}");
         Assert.DoesNotContain(tag, notice.Title + notice.Body);
         // A bot that fills the hidden field is accepted but nothing is stored; bad input is refused.

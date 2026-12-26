@@ -114,6 +114,13 @@ First verify compatibility with the existing repository and the master specifica
   phone or email; students appear only as a total. Only published pictures are served publicly. The site has its own
   header (the one exception to "never top navigation"). It accepts no data: enquiries still go through `/enquire/{code}`.
   Covered by `WebsiteTests`.
+  **Blog (owner request 2026-12-27):** the admin writes articles under Admin ▸ Website ▸ Blog so families find the
+  institute in search results. A post is a draft until published and is public only while the website is published
+  (`/tuition/{code}/blog`, `/tuition/{code}/blog/{address}`, sitemap, article data for search engines). The text is
+  plain text with light formatting (`PostMarkup`), never HTML. Posts still accept nothing from visitors (no comments);
+  each ends with the enquiry form (the same `/enquire/{code}/send`, tagged `Blog: {address}` so the lead shows which
+  post it came from; the server sets `Lead.SitePostId` from the address of a visible post, and counts use that). A post with a later publishing date stays private until then. Topic pages and the RSS feed are
+  derived from published posts. Starter articles arrive as drafts and make no claims about the institute.
 - **Branding (owner request 2026-12-22):** the product is branded **BellMates** ("Together till the last bell."), and the
   brand is data: name, tagline, logos, app icon, six colours and two fonts are edited in Admin ▸ Branding (admin only,
   audited) and apply everywhere — app, sign-in, public website, emails, receipts, installable app — with no code change.

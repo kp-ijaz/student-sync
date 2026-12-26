@@ -259,6 +259,17 @@ internal static class ModelConfiguration
         // One public website per institute.
         b.Entity<StudentSync.Domain.Website.PublicSite>(e => e.HasIndex(x => x.TenantId).IsUnique());
         Max<StudentSync.Domain.Website.PublicSite>(b, x => x.ContentJson);
+        // Blog posts of the public website: one address (slug) per institute; newest published first.
+        b.Entity<StudentSync.Domain.Website.SitePost>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(StudentSync.Domain.Website.SitePost.MaxTitle);
+            e.Property(x => x.Slug).HasMaxLength(StudentSync.Domain.Website.SitePost.MaxSlug);
+            e.Property(x => x.Summary).HasMaxLength(StudentSync.Domain.Website.SitePost.MaxSummary);
+            e.Property(x => x.Keywords).HasMaxLength(StudentSync.Domain.Website.SitePost.MaxKeywords);
+            e.HasIndex(x => new { x.TenantId, x.Slug }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.IsPublished, x.PublishedAtUtc });
+        });
+        Max<StudentSync.Domain.Website.SitePost>(b, x => x.Body);
         b.Entity<StudentSync.Domain.Branding.BrandProfile>(e => e.HasIndex(x => x.TenantId).IsUnique());
         Max<StudentSync.Domain.Branding.BrandProfile>(b, x => x.ContentJson);
         b.Entity<StudentSync.Domain.Marketing.Lead>(e =>
@@ -271,6 +282,7 @@ internal static class ModelConfiguration
             e.HasOne<Curriculum>().WithMany().HasForeignKey(x => x.CurriculumId).OnDelete(R);
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.AssignedToUserId).OnDelete(R);
             e.HasOne<Student>().WithMany().HasForeignKey(x => x.ConvertedStudentId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<StudentSync.Domain.Website.SitePost>().WithMany().HasForeignKey(x => x.SitePostId).OnDelete(DeleteBehavior.SetNull);
             e.HasMany(x => x.Activities).WithOne().HasForeignKey(x => x.LeadId).OnDelete(DeleteBehavior.Cascade);
             e.Property(x => x.StudentName).HasMaxLength(150);
             e.Property(x => x.GuardianName).HasMaxLength(150);

@@ -22,6 +22,7 @@ else
 {
     <form method="post" action="/enquire/@Code/send" data-enhance="false">
         <AntiforgeryToken />
+        @if (EnquiryFields.PostSlug(From) is { } post) { <input type="hidden" name="post" value="@post" /> }
         <div class="stack">
         <div>
             <h1>@PublicSiteReader.DisplayName(_info.InstituteName)</h1>
@@ -44,6 +45,8 @@ else
     [Parameter] public string Code { get; set; } = "";
     [SupplyParameterFromQuery] public string? Sent { get; set; }
     [SupplyParameterFromQuery] public string? Error { get; set; }
+    /// <summary>The blog post the visitor came from, kept with the enquiry.</summary>
+    [SupplyParameterFromQuery] public string? From { get; set; }
     private PublicEnquiryInfoDto? _info;
 
     private string ErrorText => Error switch

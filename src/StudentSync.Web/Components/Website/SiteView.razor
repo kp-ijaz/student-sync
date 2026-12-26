@@ -3,7 +3,7 @@
 @* The institute's public website (owner request 2026-11-27): the public pages and the admin's preview render the same
    component. Without Grade/Subject it is the home page; with them, the page for one class and subject. Sections with
    nothing in them are left out. Works without scripts. In-page links carry the full path because of <base href="/">. *@
-@if ((Section is not null && PublicSitePages.Find(Section) is null) || (Grade is not null && _offering is null) || (Teacher is not null && _teacher is null) || (Privacy && C.Privacy is null))
+@if (NotFound || (Blog && Post is null && (Topic is null ? Site.Posts.Count == 0 : BlogTopics.Find(Site.Posts, Topic) is null)) || (Section is not null && PublicSitePages.Find(Section) is null) || (Grade is not null && _offering is null) || (Teacher is not null && _teacher is null) || (Privacy && C.Privacy is null))
 {
     <StateView Page="true" Illustration="@Illustrations.NotFound" Title="We could not find that page" Message="See all the classes, subjects and teachers.">
         <a class="btn btn-primary btn-pill" href="@Home">Go to the home page</a>
@@ -12,7 +12,7 @@
 else
 {
     var grades = Site.Offerings.GroupBy(o => (o.Grade, o.GradeSlug)).ToList();
-    var isHome = Section is null && _offering is null && _teacher is null && !Privacy;
+    var isHome = Section is null && _offering is null && _teacher is null && !Privacy && !Blog;
     var hasCallback = Site.EnquiryOpen && (isHome || Section == "contact");
     <div class="site @(Preview ? "preview" : null) @(isHome ? "bm-landing" : null)">
         <a class="site-skip" href="@Link(Page + "#site-main")">Skip to content</a>
@@ -39,7 +39,11 @@ else
         </header>
 
         <main id="site-main" tabindex="-1">
-        @if (PublicSitePages.Find(Section) is { } selectedInfo)
+        @if (Blog)
+        {
+            <SiteBlog Site="Site" Post="Post" Topic="@Topic" PageNumber="PageNumber" Preview="Preview" />
+        }
+        else if (PublicSitePages.Find(Section) is { } selectedInfo)
         {
             <SiteInformation Site="Site" Info="selectedInfo" Preview="Preview" />
         }
@@ -407,7 +411,7 @@ else
         {
             <CallbackSection Site="Site" Preview="Preview" />
         }
-        else if (!Privacy && !hasCallback && HasContact)
+        else if (!Privacy && !Blog && !hasCallback && HasContact)
         {
             <section class="site-contact" id="contact" aria-labelledby="contact-h">
                 <div class="site-wrap">
@@ -431,6 +435,10 @@ else
                     </div>
                 </div>
             </section>
+        }
+        @if (isHome && Site.Posts.Count > 0)
+        {
+            <SiteBlog Site="Site" Latest="true" Preview="Preview" />
         }
         @if (isHome)
         {
@@ -473,6 +481,7 @@ else
             <dialog class="bm-modal" id="bm-demo" aria-labelledby="bm-demo-h" data-code="@Site.Code">
                 <form method="post" action="@($"/enquire/{Site.Code}/send")" data-enhance="false" data-enquiry>
                     <input type="hidden" name="topic" value="Free demo" />
+                    @if (Post is not null) { <input type="hidden" name="post" value="@Post.Slug" /> }
                     <AntiforgeryToken />
                     <button type="button" class="bm-modal-x" data-bm-close aria-label="Close"><Icon Name="x" /></button>
                     <Icon Name="calendar-plus" Class="bm-modal-icon" />
@@ -527,6 +536,14 @@ else
     [Parameter] public string? Teacher { get; set; }
     [Parameter] public string? Section { get; set; }
     [Parameter] public bool Privacy { get; set; }
+    /// <summary>The page decided the address leads nowhere (an unknown post, a page past the end of a list).</summary>
+    [Parameter] public bool NotFound { get; set; }
+    /// <summary>The blog: one post when <see cref="Post"/> is given, otherwise the list.</summary>
+    [Parameter] public bool Blog { get; set; }
+    [Parameter] public SitePostDto? Post { get; set; }
+    /// <summary>The blog list narrowed to one topic (its address part), and which page of the list.</summary>
+    [Parameter] public string? Topic { get; set; }
+    [Parameter] public int PageNumber { get; set; } = 1;
     /// <summary>Inside the admin editor: links are shown but lead nowhere.</summary>
     [Parameter] public bool Preview { get; set; }
 
@@ -560,12 +577,13 @@ else
         ("About us", Home + "/about"),
         ("How it works", Home + "/how-it-works"),
         ("Study planner", Home + "/study-planner"),
+        ("Blog", Home + "/blog"),
         ("Contact", Home + "/contact"),
-    };
+    }.Where(m => m.Item1 != "Blog" || Site.Posts.Count > 0);
     private bool HasContact => HasContactDetails || WhatsAppHref is not null;
     private bool HasContactDetails => C.Phone is not null || C.Email is not null || C.Address is not null || C.OpeningHours is not null;
     private string Home => $"/tuition/{Site.Code}";
-    private string Page => Section is not null ? Home + "/" + Section : _teacher is not null ? TeacherUrl(_teacher) : Privacy ? Home + "/privacy" : _offering is null ? Home : Url(_offering);
+    private string Page => Post is not null ? $"{Home}/blog/{Post.Slug}" : Blog ? Home + "/blog" + (Topic is null ? "" : "/topic/" + Topic) : Section is not null ? Home + "/" + Section : _teacher is not null ? TeacherUrl(_teacher) : Privacy ? Home + "/privacy" : _offering is null ? Home : Url(_offering);
     private string Url(SiteOfferingDto o) => $"{Home}/{o.GradeSlug}/{o.SubjectSlug}";
     private string? Link(string href) => Preview ? null : href;
     private string? Src(string? url) => url is null ? null : ApiClient.PublicUrl(url, Config["Api:PublicBaseUrl"]);
@@ -574,7 +592,7 @@ else
 
     // The enquiry form when it is switched on; otherwise a phone call; otherwise no button at all.
     private (string Href, string Label, string Short)? CallToAction =>
-        Site.EnquiryOpen ? ($"/enquire/{Site.Code}", "Book a free demo", "Free demo")
+        Site.EnquiryOpen ? ($"/enquire/{Site.Code}{(Post is null ? "" : "?from=" + Post.Slug)}", "Book a free demo", "Free demo")
         : C.Phone is not null ? ($"tel:{Digits(C.Phone, keepPlus: true)}", "Call us", "Call us")
         : null;
 

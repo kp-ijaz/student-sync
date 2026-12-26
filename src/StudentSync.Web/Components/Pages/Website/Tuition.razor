@@ -1,5 +1,8 @@
 @page "/tuition/{Code}"
 @page "/tuition/{Code}/privacy"
+@page "/tuition/{Code}/blog"
+@page "/tuition/{Code}/blog/{PostSlug}"
+@page "/tuition/{Code}/blog/topic/{Topic}"
 @page "/tuition/{Code}/{Section}"
 @page "/tuition/{Code}/teachers/{Teacher}"
 @page "/tuition/{Code}/{Grade}/{Subject}"
@@ -21,13 +24,27 @@ else
     <HeadContent>
         <meta name="description" content="@Description" />
         <link rel="canonical" href="@Canonical" />
-        <meta property="og:type" content="website" />
+        @if (Thin) { <meta name="robots" content="noindex,follow" /> }
+        @if (IsBlog)
+        {
+            <link rel="alternate" type="application/rss+xml" title="@(_site.InstituteName + " blog")" href="@($"{Home}/blog/feed.xml")" />
+            @if (_post is null && PageNumber > 1) { <link rel="prev" href="@ListUrl(PageNumber - 1)" /> }
+            @if (_post is null && PageNumber < ListPages) { <link rel="next" href="@ListUrl(PageNumber + 1)" /> }
+        }
+        <meta property="og:type" content="@(_post is null ? "website" : "article")" />
         <meta property="og:site_name" content="@_site.InstituteName" />
         <meta property="og:title" content="@Title" />
         <meta property="og:description" content="@Description" />
         <meta property="og:url" content="@Canonical" />
         <meta property="og:image" content="@ShareImage" />
         <meta name="twitter:card" content="summary_large_image" />
+        @if (_post is not null)
+        {
+            <meta property="article:published_time" content="@_post.PublishedAtUtc.ToString("o")" />
+            <meta property="article:modified_time" content="@((_post.UpdatedAtUtc ?? _post.PublishedAtUtc).ToString("o"))" />
+            @foreach (var topic in _post.Topics) { <meta property="article:tag" content="@topic" /> }
+            @if (_post.Topics.Count > 0) { <meta name="keywords" content="@string.Join(", ", _post.Topics)" /> }
+        }
         @((MarkupString)StructuredData)
     </HeadContent>
 }
@@ -40,7 +57,7 @@ else
 }
 else
 {
-    <SiteView Site="_site" Grade="@Grade" Subject="@Subject" Teacher="@Teacher" Privacy="IsPrivacy" Section="@Section" />
+    <SiteView Site="_site" NotFound="!Found" Grade="@Grade" Subject="@Subject" Teacher="@Teacher" Privacy="IsPrivacy" Section="@Section" Blog="IsBlog" Post="_post" Topic="@Topic" PageNumber="PageNumber" />
 }
 
 @code {
@@ -50,26 +67,42 @@ else
     [Parameter] public string? Grade { get; set; }
     [Parameter] public string? Subject { get; set; }
     [Parameter] public string? Teacher { get; set; }
+    [Parameter] public string? PostSlug { get; set; }
+    [Parameter] public string? Topic { get; set; }
+    /// <summary>Which page of the blog list ("?page=2").</summary>
+    [SupplyParameterFromQuery(Name = "page")] public string? PageQuery { get; set; }
     [CascadingParameter] private HttpContext? Http { get; set; }
     private PublicSiteDto? _site;
+    private SitePostDto? _post;
     private bool _failed;
 
     private bool IsPrivacy => new Uri(Nav.Uri).AbsolutePath.TrimEnd('/').EndsWith("/privacy", StringComparison.OrdinalIgnoreCase) && Grade is null && Teacher is null;
     private SiteOfferingDto? Offering => _site?.Offerings.FirstOrDefault(o => o.GradeSlug == Grade?.ToLowerInvariant() && o.SubjectSlug == Subject?.ToLowerInvariant());
     private SiteTeacherDto? Person => _site?.Teachers.FirstOrDefault(t => t.Slug == Teacher?.ToLowerInvariant());
-    private bool Found => (Section is null || InfoPage is not null) && (Grade is null || Offering is not null) && (Teacher is null || Person is not null) && (!IsPrivacy || _site?.Content.Privacy is not null);
+    // The blog list, or one post. The list exists only while there is something to read.
+    private BlogTopic? TopicPage => BlogTopics.Find(_site?.Posts ?? [], Topic);
+    private int ListPages => BlogTopics.Pages(TopicPage?.Posts.Count ?? _site?.Posts.Count ?? 0);
+    // Read as text: a number is bound strictly, and "?page=abc" would otherwise fail the whole page. Anything that is
+    // not a page number is page 0, which no list has, so it is "not found".
+    private int PageNumber => PageQuery is null ? 1 : int.TryParse(PageQuery, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0;
+    private string ListUrl(int page) => $"{Home}/blog{(TopicPage is { } t ? "/topic/" + t.Slug : "")}{(page > 1 ? $"?page={page}" : "")}";
+    private bool IsBlog => PostSlug is not null || Topic is not null || (Section is null && Grade is null && Teacher is null
+        && new Uri(Nav.Uri).AbsolutePath.TrimEnd('/').Equals($"/tuition/{Code}/blog", StringComparison.OrdinalIgnoreCase));
+    // A topic with a single post is that post again: readable, but not worth a place in search results.
+    private bool Thin => TopicPage is { Posts.Count: < 2 };
+    private bool Found => (!IsBlog || (PostSlug is not null ? _post is not null : (Topic is null ? _site?.Posts.Count > 0 : TopicPage is not null) && PageNumber >= 1 && PageNumber <= ListPages)) && (Section is null || InfoPage is not null) && (Grade is null || Offering is not null) && (Teacher is null || Person is not null) && (!IsPrivacy || _site?.Content.Privacy is not null);
 
     private string Origin => Nav.BaseUri.TrimEnd('/');
     private string Home => $"{Origin}/tuition/{_site!.Code}";
-    private string Canonical => InfoPage is { } info ? $"{Home}/{info.Slug}" : Offering is { } o ? $"{Home}/{o.GradeSlug}/{o.SubjectSlug}" : Person is { } t ? $"{Home}/teachers/{t.Slug}" : IsPrivacy ? $"{Home}/privacy" : Home;
-    private string ShareImage => _site!.HeroImageUrl is { } url ? ApiClient.PublicUrl(url, Config["Api:PublicBaseUrl"])! : $"{Origin}/images/welcome/live.jpg";
+    private string Canonical => _post is not null ? $"{Home}/blog/{_post.Slug}" : IsBlog ? ListUrl(PageNumber) : InfoPage is { } info ? $"{Home}/{info.Slug}" : Offering is { } o ? $"{Home}/{o.GradeSlug}/{o.SubjectSlug}" : Person is { } t ? $"{Home}/teachers/{t.Slug}" : IsPrivacy ? $"{Home}/privacy" : Home;
+    private string ShareImage => _post?.CoverUrl is { } cover ? ApiClient.PublicUrl(cover, Config["Api:PublicBaseUrl"])! : _site!.HeroImageUrl is { } url ? ApiClient.PublicUrl(url, Config["Api:PublicBaseUrl"])! : $"{Origin}/images/welcome/live.jpg";
 
-    private string Title => InfoPage is { } info ? $"{info.Label} | {_site!.InstituteName}" : Offering is { } o ? $"{o.Grade} {o.Subject} Online Tuition{(o.Syllabi.Count > 0 ? $" ({string.Join(", ", o.Syllabi)})" : "")} | {_site!.InstituteName}"
+    private string Title => _post is not null ? $"{_post.Title} | {_site!.InstituteName}" : IsBlog ? $"{(TopicPage is { } tp ? $"{Sentence(tp.Name)}: articles and advice" : "Blog: study tips and tuition advice")}{(PageNumber > 1 ? $" (page {PageNumber})" : "")} | {_site!.InstituteName}" : InfoPage is { } info ? $"{info.Label} | {_site!.InstituteName}" : Offering is { } o ? $"{o.Grade} {o.Subject} Online Tuition{(o.Syllabi.Count > 0 ? $" ({string.Join(", ", o.Syllabi)})" : "")} | {_site!.InstituteName}"
         : Person is { } t ? $"{t.Name}{(t.Specialisations is null ? "" : $", {t.Specialisations} tutor")} | {_site!.InstituteName}"
         : IsPrivacy ? $"Privacy | {_site!.InstituteName}"
         : _site!.Content.SearchTitle ?? $"{_site.Content.Headline ?? "Online tuition"} | {_site.InstituteName}";
 
-    private string Description => InfoPage is { } info ? $"{info.Description} {_site!.InstituteName}." : IsPrivacy ? $"Read the privacy information published by {_site!.InstituteName}." : Offering is { } o ? $"One-to-one online {o.Subject} tuition for {o.Grade} at {_site!.InstituteName}.{(o.Chapters.Count > 0 ? " Covers " + string.Join(", ", o.Chapters.Take(3)) + " and more." : "")}"
+    private string Description => _post is not null ? _post.Summary : IsBlog ? (TopicPage is { } dp ? $"{dp.Posts.Count} article{(dp.Posts.Count == 1 ? "" : "s")} about {dp.Name} from {_site!.InstituteName}." : $"Study tips, exam preparation and advice for parents from {_site!.InstituteName}.") : InfoPage is { } info ? $"{info.Description} {_site!.InstituteName}." : IsPrivacy ? $"Read the privacy information published by {_site!.InstituteName}." : Offering is { } o ? $"One-to-one online {o.Subject} tuition for {o.Grade} at {_site!.InstituteName}.{(o.Chapters.Count > 0 ? " Covers " + string.Join(", ", o.Chapters.Take(3)) + " and more." : "")}"
         : Person is { } t ? $"{t.Name} teaches {(t.Subjects.Count > 0 ? string.Join(", ", t.Subjects) : t.Specialisations ?? "online")} at {_site!.InstituteName}."
         : _site!.Content.SearchDescription ?? _site.Content.Intro ?? $"Online tuition at {_site.InstituteName}.";
 
@@ -101,6 +134,30 @@ else
                 graph.Add(Node(info.Slug == "about" ? "AboutPage" : info.Slug == "contact" ? "ContactPage" : "WebPage", ("name", Title), ("description", Description), ("url", Canonical), ("isPartOf", Node(null, ("@id", $"{Home}#website")))));
                 crumbs.Add((info.Label, Canonical));
             }
+            if (IsBlog)
+            {
+                crumbs.Add(("Blog", $"{Home}/blog"));
+                // Posts and topic pages point at the blog as their parent, so every blog page names it.
+                if (_post is not null || TopicPage is not null)
+                    graph.Add(Node("Blog", ("@id", $"{Home}/blog#blog"), ("name", $"{_site.InstituteName} blog"), ("url", $"{Home}/blog"), ("publisher", Node(null, ("@id", $"{Home}#organization")))));
+                if (TopicPage is { } topic)
+                {
+                    graph.Add(Node("CollectionPage", ("name", Title), ("description", Description), ("url", Canonical), ("isPartOf", Node(null, ("@id", $"{Home}/blog#blog")))));
+                    crumbs.Add((Sentence(topic.Name), $"{Home}/blog/topic/{topic.Slug}"));
+                }
+                else if (_post is null)
+                    graph.Add(Node("Blog", ("@id", $"{Home}/blog#blog"), ("name", Title), ("description", Description), ("url", Canonical), ("publisher", Node(null, ("@id", $"{Home}#organization"))),
+                        ("blogPost", _site.Posts.Take(20).Select(p => Node("BlogPosting", ("headline", p.Title), ("url", $"{Home}/blog/{p.Slug}"), ("datePublished", p.PublishedAtUtc.ToString("o")))).ToList())));
+                else
+                {
+                    // The institute is the author: posts carry no personal byline.
+                    graph.Add(Node("BlogPosting", ("headline", _post.Title), ("description", _post.Summary), ("url", Canonical), ("mainEntityOfPage", Canonical), ("image", ShareImage),
+                        ("datePublished", _post.PublishedAtUtc.ToString("o")), ("dateModified", (_post.UpdatedAtUtc ?? _post.PublishedAtUtc).ToString("o")),
+                        ("keywords", _post.Topics.Count > 0 ? string.Join(", ", _post.Topics) : null), ("wordCount", global::StudentSync.Domain.Website.PostMarkup.ToPlainText(_post.Body).Split(' ', StringSplitOptions.RemoveEmptyEntries).Length),
+                        ("author", Node(null, ("@id", $"{Home}#organization"))), ("publisher", Node(null, ("@id", $"{Home}#organization"))), ("isPartOf", Node(null, ("@id", $"{Home}/blog#blog")))));
+                    crumbs.Add((_post.Title, Canonical));
+                }
+            }
             graph.Add(Node("WebSite", ("@id", $"{Home}#website"), ("url", Home), ("name", _site.InstituteName)));
             if (IsPrivacy) crumbs.Add(("Privacy", Canonical));
             if (crumbs.Count > 1)
@@ -109,6 +166,8 @@ else
             return $"<script type=\"application/ld+json\">{json}</script>";
         }
     }
+
+    private static string Sentence(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     private static Dictionary<string, object> Node(string? type, params (string Key, object? Value)[] values)
     {
@@ -120,6 +179,12 @@ else
     protected override async Task OnInitializedAsync()
     {
         (_site, _failed) = await Reader.ReadAsync(Code);
+        // Only addresses the site lists are asked for: a made-up one is "not found" without another call.
+        if (_site is not null && PostSlug is not null && _site.Posts.Any(p => p.Slug == PostSlug.ToLowerInvariant()))
+        {
+            (_post, var postFailed) = await Reader.PostAsync(Code, PostSlug);
+            if (postFailed) (_site, _failed) = (null, true);
+        }
 
         // The status is set as the response starts: set earlier, the page body is dropped and the app's own
         // "not found" page (which needs a sign-in) would take its place.

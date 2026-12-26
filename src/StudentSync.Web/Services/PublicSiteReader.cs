@@ -39,6 +39,23 @@ public sealed class PublicSiteReader(IHttpClientFactory clients, IMemoryCache ca
         catch (Exception e) when (e is HttpRequestException || (e is TaskCanceledException && !ct.IsCancellationRequested)) { return (null, true); }
     }
 
+    /// <summary>One published blog post, kept as briefly as the site; null with <c>Failed</c> false when there is none.</summary>
+    public async Task<(SitePostDto? Post, bool Failed)> PostAsync(string code, string slug, CancellationToken ct = default)
+    {
+        var key = $"public-post:{code.Trim().ToLowerInvariant()}:{slug.Trim().ToLowerInvariant()}";
+        if (cache.TryGetValue(key, out SitePostDto? kept)) return (kept, false);
+        try
+        {
+            using var response = await clients.CreateClient("api-anon").GetAsync($"api/v1/public/site/{Uri.EscapeDataString(code)}/posts/{Uri.EscapeDataString(slug)}", ct);
+            if (response.StatusCode == HttpStatusCode.NotFound) return (null, false);
+            if (!response.IsSuccessStatusCode) return (null, true);
+            var post = await response.Content.ReadFromJsonAsync<SitePostDto>(ApiClient.Json, ct);
+            if (post is not null) cache.Set(key, post, Keep);
+            return (post, post is null);
+        }
+        catch (Exception e) when (e is HttpRequestException || (e is TaskCanceledException && !ct.IsCancellationRequested)) { return (null, true); }
+    }
+
     /// <summary>Codes of published websites; null when they could not be read.</summary>
     public async Task<IReadOnlyList<string>?> PublishedCodesAsync(CancellationToken ct)
     {

@@ -19,7 +19,7 @@ namespace StudentSync.Application.Website;
 /// only what is on it: no ids of people, no contact details of teachers, and students only as a total.
 /// </summary>
 public sealed class WebsiteService(IAppDbContext db, ICurrentUser user, ITenantContext tenant, AccessPolicy access, AuditService audit,
-    FileService files, IFileStorage storage, IClock clock, PhotoUrls photos)
+    FileService files, IFileStorage storage, IClock clock, PhotoUrls photos, SitePostService posts)
 {
     public const int MaxItems = 12;
     public const int MaxTeachers = 30;
@@ -40,7 +40,10 @@ public sealed class WebsiteService(IAppDbContext db, ICurrentUser user, ITenantC
             .Select(x => new SiteTeacherOptionDto(x.Id, x.User!.FullName, x.Specialisations, db.TeacherSubjects.Count(s => s.TeacherId == x.Id), x.User!.PhotoFileId != null))
             .ToListAsync(ct);
         return new SiteEditorDto(t.Slug, site?.IsPublished ?? false, t.PublicEnquiryEnabled, content, teachers,
-            photos.For(content.HeroImageId), photos.For(content.AboutImageId), site is null ? null : RowVersions.Encode(site.RowVersion));
+            photos.For(content.HeroImageId), photos.For(content.AboutImageId), site is null ? null : RowVersions.Encode(site.RowVersion))
+        {
+            TimeZoneId = ZonedTime.TryFind(t.DefaultTimeZoneId, out _) ? t.DefaultTimeZoneId : "UTC",
+        };
     }
 
     public async Task SaveAsync(SaveSiteRequest r, CancellationToken ct)
@@ -99,7 +102,8 @@ public sealed class WebsiteService(IAppDbContext db, ICurrentUser user, ITenantC
         using var _ = tenant.BeginScope(t.Id);
         var content = await PublishedContentAsync(ct);
         var shown = fileId == content.HeroImageId || fileId == content.AboutImageId
-            || await db.Teachers.AnyAsync(x => content.TeacherIds.Contains(x.Id) && x.Status == PersonStatus.Active && x.User!.PhotoFileId == fileId, ct);
+            || await db.Teachers.AnyAsync(x => content.TeacherIds.Contains(x.Id) && x.Status == PersonStatus.Active && x.User!.PhotoFileId == fileId, ct)
+            || await db.SitePosts.AnyAsync(p => p.IsPublished && p.PublishedAtUtc <= clock.UtcNow && p.CoverImageId == fileId, ct);
         var file = shown ? await db.Files.FirstOrDefaultAsync(f => f.Id == fileId && f.DeletedAtUtc == null, ct) : null;
         if (file is null) throw new NotFoundException("Image");
         return (await storage.OpenReadAsync(file.StorageKey, ct), file.ContentType);
@@ -197,7 +201,9 @@ public sealed class WebsiteService(IAppDbContext db, ICurrentUser user, ITenantC
         {
             EnquiryGrades = t.PublicEnquiryEnabled
                 ? await db.GradeLevels.OrderBy(g => g.SortOrder).Select(g => new LookupItem(g.Id, g.Name, null)).ToListAsync(ct)
-                : []
+                : [],
+            Posts = await posts.SummariesAsync(imageUrl, ct),
+            TimeZoneId = ZonedTime.TryFind(t.DefaultTimeZoneId, out _) ? t.DefaultTimeZoneId : "UTC",
         };
     }
 
@@ -216,8 +222,10 @@ public sealed class WebsiteService(IAppDbContext db, ICurrentUser user, ITenantC
         var teacherIds = (c.TeacherIds ?? []).Distinct().ToList();
         if (teacherIds.Count > MaxTeachers) throw RequestValidationException.For("teacherIds", $"Show at most {MaxTeachers} teachers.");
         var known = await db.Teachers.Where(x => teacherIds.Contains(x.Id) && x.Status == PersonStatus.Active).Select(x => x.Id).ToListAsync(ct);
+        // A picture belongs to one place: a blog post's picture cannot also be the site's, or removing one would take both.
         foreach (var (id, field) in new[] { (c.HeroImageId, "heroImageId"), (c.AboutImageId, "aboutImageId") })
-            if (id is { } f && !await db.Files.AnyAsync(x => x.Id == f && x.Purpose == FilePurpose.SiteImage && x.DeletedAtUtc == null, ct))
+            if (id is { } f && (!await db.Files.AnyAsync(x => x.Id == f && x.Purpose == FilePurpose.SiteImage && x.DeletedAtUtc == null, ct)
+                    || await db.SitePosts.AnyAsync(p => p.CoverImageId == f, ct)))
                 throw RequestValidationException.For(field, "Upload the picture again.");
 
         if (c.EstablishedYear is { } year && (year < 1950 || year > clock.UtcNow.Year))

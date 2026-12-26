@@ -4534,6 +4534,9 @@ namespace StudentSync.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid?>("SitePostId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Source")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -4580,6 +4583,8 @@ namespace StudentSync.Infrastructure.Persistence.Migrations
                     b.HasIndex("GradeLevelId");
 
                     b.HasIndex("Phone");
+
+                    b.HasIndex("SitePostId");
 
                     b.HasIndex("TenantId");
 
@@ -7427,6 +7432,81 @@ namespace StudentSync.Infrastructure.Persistence.Migrations
                     b.ToTable("PublicSites");
                 });
 
+            modelBuilder.Entity("StudentSync.Domain.Website.SitePost", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("CoverImageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Keywords")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("PublishedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(90)
+                        .HasColumnType("character varying(90)");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(110)
+                        .HasColumnType("character varying(110)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("WordCount")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "Slug")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "IsPublished", "PublishedAtUtc");
+
+                    b.ToTable("SitePosts");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", null)
@@ -8885,6 +8965,11 @@ namespace StudentSync.Infrastructure.Persistence.Migrations
                         .HasForeignKey("GradeLevelId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("StudentSync.Domain.Website.SitePost", null)
+                        .WithMany()
+                        .HasForeignKey("SitePostId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("StudentSync.Domain.Tenancy.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
@@ -9587,6 +9672,15 @@ namespace StudentSync.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("StudentSync.Domain.Website.PublicSite", b =>
+                {
+                    b.HasOne("StudentSync.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StudentSync.Domain.Website.SitePost", b =>
                 {
                     b.HasOne("StudentSync.Domain.Tenancy.Tenant", null)
                         .WithMany()
