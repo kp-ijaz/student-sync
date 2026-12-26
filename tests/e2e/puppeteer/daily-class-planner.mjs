@@ -67,9 +67,9 @@ try {
     const opened = await newPage(browser);
     page = opened.page;
     await signIn(page, users[role]);
-    // Every home uses the shared pattern: shortcut pills (six for the admin since Finance was added, five otherwise),
-    // the numbers and the class agenda.
-    const [links, count] = ['.quick-links a', role === 'admin' ? 6 : 5];
+    // Every home uses the shared pattern: shortcut pills (six for the admin since Finance was added and for the student
+    // since Play & learn, five for the teacher), the numbers and the class agenda.
+    const [links, count] = ['.quick-links a', role === 'teacher' ? 5 : 6];
     await page.waitForSelector(links);
     assert.equal(await page.$$eval(links, (l) => l.length), count);
     if (role === 'admin') assert.equal(await page.$$eval('.dash-kpis .kpi', (m) => m.length), 6); // six number tiles (2026-11-24)
@@ -114,7 +114,7 @@ try {
       // ---- Hafiz-style week: different subject and teacher per day ----
       const week = { Mon: 'Mathematics', Tue: 'Science', Wed: 'Mathematics', Fri: 'Social Science', Sat: 'English' };
       await setDays(page, Object.keys(week));
-      await tile(page, '[aria-label="Subjects"]', 'Different each day');
+      await tile(page, '[aria-label="Subject, teacher and time"]', 'Different each day');
       await page.waitForFunction(() => document.querySelectorAll('.wk-row').length === 5);
       for (const [d, name] of Object.entries(week)) await chooseSubject(page, `${d.toLowerCase()}-`, name);
       await waitSummary(page, /10 classes ready/);
@@ -150,12 +150,12 @@ try {
         await screenshot(page, 'addclasses-admin-clash-fixed-desktop');
       }
 
-      // ---- Anzah-style: student in India, admin enters "8 pm India time" ----
+      // ---- Student in India: the admin types their own time and is told what the student sees (owner request 2026-12-26) ----
       await pickStudent(page, 'Dev Patel');
-      await page.waitForSelector('[aria-label="Time zone of this time"]');
       await pickDate(page, new Date(Date.now() + 864e5 * (520 + Math.floor(Math.random() * 100))).toISOString().slice(0, 10));
-      await setValue(page, '#start', '20:00');
-      await page.$$eval('[aria-label="Time zone of this time"] button', (bs) => bs[1].click());
+      await setValue(page, '#start', '18:30');
+      assert.equal(await page.$('[aria-label="Time zone of this time"]'), null, 'no time-zone switch');
+      await page.waitForFunction(() => /Your time\. Dev sees 8:00 PM India time/.test(document.querySelector('#tz-help')?.innerText ?? ''));
       await page.waitForFunction(() => { const s = document.querySelector('#subject'); return !s.disabled && s.options.length > 1; });
       const sub = await page.$eval('#subject', (s) => [...s.options].find((o) => o.value && o.value !== 'other')?.value);
       const oldTeacher = await page.$('#teacher');

@@ -27,6 +27,12 @@
             <dt>Meeting link</dt><dd>@if (Session.MeetingUrl is { } url) { <a href="@url" target="_blank" rel="noopener noreferrer">@url</a> } else { <span class="muted">Not set</span> }</dd>
             <dt>Recurring</dt><dd>@(Session.SeriesId is null ? "No" : "Yes — part of a series")</dd>
         </dl>
+        @if (CanFillTime)
+        {
+            @* A cancelled class that has not started: its time can still be given to another class of the teacher's day. *@
+            <div class="fs-fill"><span>This class was cancelled, so its time is free.</span>
+                <button type="button" class="btn btn-secondary btn-sm" disabled="@Busy" @onclick="FillTime">Move another class here</button></div>
+        }
         @if (!string.IsNullOrWhiteSpace(Session.Objectives)) { <h3 style="margin-top:16px">Objectives</h3><p style="white-space:pre-wrap">@Session.Objectives</p> }
         @if (Session.CanManage && Session.Status is SessionStatus.Scheduled or SessionStatus.Live)
         {
@@ -122,7 +128,10 @@
     </div>
 </Modal>
 
+<FreeSlotDialog @ref="_free" Me="Me" OnChanged="OnChanged" />
+
 @code {
+    private FreeSlotDialog? _free;
     [Parameter, EditorRequired] public SessionDetailDto Session { get; set; } = default!;
     [Parameter] public EventCallback OnChanged { get; set; }
     private List<LookupItem> _lookup = [];
@@ -177,13 +186,41 @@
                 throw;
             }
         }, "Session rescheduled.");
-        if (ok) { _rescheduleOpen = false; await OnChanged.InvokeAsync(); }
+        if (!ok) return;
+        var (teacher, name, start, end) = (Session.TeacherId, Session.TeacherName, Session.StartUtc, Session.EndUtc);
+        _rescheduleOpen = false;
+        await OnChanged.InvokeAsync();
+        // The time this class left is free: the teacher's other classes of that day can take it.
+        if (_free is not null && ZonedTime.ToUtc(_rDate, _rStart, _rTz).Utc != start) await _free.OfferAsync(teacher, name, start, end);
+    }
+
+    // Not when the time is free because the teacher is away or it is a holiday, and not once it turned out nothing can go there.
+    private bool CanFillTime => Session.Status == SessionStatus.Cancelled && Session.StartUtc > DateTime.UtcNow && _nothingFor != Session.Id
+        && Session.CancelledBecause is not (CancellationKind.TeacherAbsent or CancellationKind.Holiday)
+        && (Me.Role == UserRole.InstitutionAdmin || (Me.Role == UserRole.Teacher && Session.TeacherId == Me.Id));
+    private Guid? _nothingFor;
+
+    private async Task FillTime()
+    {
+        if (_free is null || Busy) return;
+        Busy = true;
+        try
+        {
+            if (await _free.OfferAsync(Session.TeacherId, Session.TeacherName, Session.StartUtc, Session.EndUtc) || _free.Failed) return;
+            _nothingFor = Session.Id;
+            Toasts.Show("No class can be moved here: the time is taken again, or no other class of that day fits.", ToastKind.Info);
+        }
+        finally { Busy = false; }
     }
 
     private async Task Cancel()
     {
-        if (await Run(() => Api.PostAsync($"sessions/{Session.Id}/cancel", new CancelSessionRequest(_cancelReason, _cancelSeries, _cancelKind)), "Session cancelled."))
-        { _cancelOpen = false; await OnChanged.InvokeAsync(); }
+        var (teacher, name, start, end, series, kind) = (Session.TeacherId, Session.TeacherName, Session.StartUtc, Session.EndUtc, _cancelSeries, _cancelKind);
+        if (!await Run(() => Api.PostAsync($"sessions/{Session.Id}/cancel", new CancelSessionRequest(_cancelReason, series, kind)), "Session cancelled.")) return;
+        _cancelOpen = false;
+        await OnChanged.InvokeAsync();
+        // The teacher's other classes can take the time, unless it is free because the teacher is away or it is a holiday.
+        if (_free is not null && kind is not (CancellationKind.TeacherAbsent or CancellationKind.Holiday)) await _free.OfferAsync(teacher, name, start, end, everyWeek: series);
     }
 
     private async Task SetStatus(SessionStatus status)

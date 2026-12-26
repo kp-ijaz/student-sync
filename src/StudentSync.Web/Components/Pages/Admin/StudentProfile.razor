@@ -105,8 +105,18 @@
             </div>
         }
         @if (IsAdmin) { <div class="card" style="margin-top:16px"><h2 style="margin-bottom:8px">Parents &amp; guardians</h2><ul>@foreach (var p in _p.Parents) { <li>@p.Name <span class="caption">@p.Detail</span></li> }</ul>@if (_p.Parents.Count == 0) { <p class="muted small">None linked.</p> }</div> }
-        <ClassAgenda Sessions="_sessions" Tz="@Tz" Title="Upcoming classes" Class="profile-agenda" LinkHref="@(_p.Student.Status == PersonStatus.Archived ? null : $"/sessions/new?studentId={Id}")" LinkLabel="Add classes"
-                     EmptyTitle="No classes in the next 30 days" EmptyText="Use Add classes to book this student's week." />
+        @* Booked classes can be moved or cancelled right here (admins: any class; teachers: their own). *@
+        @if (_p.Student.Status != PersonStatus.Archived && Me is not null)
+        {
+            <div class="card profile-agenda" id="classes">
+                <StudentClasses StudentId="Id" Me="Me" Title="Upcoming classes" Limit="8" TopLevel="true" StudentName="@_p.Student.FullName" StudentZone="@_p.Student.TimeZoneId" LinkHref="@($"/sessions/new?studentId={Id}")" LinkLabel="Add classes"
+                                EmptyText="No classes in the next 60 days. Use Add classes to book this student's week." OnChanged="LoadAsync" />
+            </div>
+        }
+        else
+        {
+            <ClassAgenda Sessions="_sessions" Tz="@Tz" Title="Upcoming classes" Class="profile-agenda" EmptyTitle="No classes in the next 30 days" />
+        }
     }
 </DataView>
 

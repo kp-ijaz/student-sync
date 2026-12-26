@@ -43,6 +43,22 @@ public sealed class ClassChangeTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Accepting_with_the_time_the_class_already_has_is_refused_and_the_request_stays_open()
+    {
+        var (admin, amira, aisha, sessionId, _) = await ClassAsync();
+        var requestId = (await aisha.Post<IdResponse>("class-requests", new CreateClassChangeRequest(sessionId, "Postpone", null, null, "Unwell (test)"))).Id;
+        var session = await admin.Get<SessionDetailDto>($"sessions/{sessionId}");
+        var local = ZonedTime.ToLocal(session.StartUtc, session.TimeZoneId);
+
+        // "Accepted" at the same time would move nothing and still tell the student the class moved.
+        var same = await amira.PostRaw($"class-requests/{requestId}/answer", new AnswerClassChangeRequest(true, DateOnly.FromDateTime(local), TimeOnly.FromDateTime(local), null));
+        Assert.Equal(HttpStatusCode.BadRequest, same.StatusCode);
+        Assert.Equal("Pending", (await aisha.Get<List<ClassChangeRequestDto>>("class-requests")).Single(r => r.Id == requestId).Status);
+        Assert.Equal(session.StartUtc, (await admin.Get<SessionDetailDto>($"sessions/{sessionId}")).StartUtc);
+        await aisha.Post($"class-requests/{requestId}/withdraw", new { });
+    }
+
+    [Fact]
     public async Task A_reschedule_request_goes_to_the_teacher_and_accepting_moves_the_class()
     {
         var (admin, amira, aisha, sessionId, day) = await ClassAsync();

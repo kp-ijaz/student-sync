@@ -84,4 +84,30 @@ public sealed class HoursRuleTests(ApiFixture api)
         Assert.Equal(2m, Assert.Single((await admin.Post<WeeklyPlanCheckResponse>("sessions/batch/check",
             new CreateSessionBatchRequest([Weekly(teacher, subject, student, start.AddDays(35), 1)]))).Hours!).Free);
     }
+
+    [Fact]
+    public async Task The_hours_are_known_before_any_class_is_planned()
+    {
+        var (admin, student, teacher, subject) = await SetupAsync();
+
+        // Nothing added yet: "add hours first" can be shown as soon as the student is picked.
+        var none = await admin.Get<HoursCheckDto>($"sessions/student-hours/{student}");
+        Assert.Equal((false, false, 0m), (none.HasHours, none.Fits, none.Free));
+
+        await admin.Post<IdResponse>($"students/{student}/packages", new SavePackageRequest(3, 1500));
+        await admin.Post<CreateSessionResponse>("sessions/batch", new CreateSessionBatchRequest([Weekly(teacher, subject, student, FarSunday(90), 2)]));
+        var some = await admin.Get<HoursCheckDto>($"sessions/student-hours/{student}");
+        Assert.Equal((true, 3m, 2m, 1m, 0m), (some.HasHours, some.Left, some.Booked, some.Free, some.Needed));
+
+        // Teachers book classes too, so they may ask; students may not, and an unknown student is not found.
+        var amira = await api.LoginAsync(Accounts.Amira);
+        Assert.Equal(HttpStatusCode.OK, (await amira.Http.GetAsync($"/api/v1/sessions/student-hours/{student}")).StatusCode);
+        var aisha = await api.LoginAsync(Accounts.Aisha);
+        Assert.Equal(HttpStatusCode.Forbidden, (await aisha.Http.GetAsync($"/api/v1/sessions/student-hours/{student}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.Http.GetAsync($"/api/v1/sessions/student-hours/{Guid.NewGuid()}")).StatusCode);
+
+        // The other institute cannot read this student's hours.
+        var other = await api.LoginAsync(Accounts.OtherAdmin);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.Http.GetAsync($"/api/v1/sessions/student-hours/{student}")).StatusCode);
+    }
 }

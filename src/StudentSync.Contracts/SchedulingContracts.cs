@@ -67,7 +67,15 @@ public sealed record ConflictCheckResponse(bool HasBlockingConflicts, IReadOnlyL
     IReadOnlyList<HoursCheckDto>? Hours = null);
 public sealed record OccurrencePreviewDto(DateOnly LocalDate, DateTime StartUtc, DateTime EndUtc, string Resolution, bool SkippedHoliday);
 
-public sealed record RescheduleSessionRequest(string TimeZoneId, DateOnly LocalDate, TimeOnly LocalStartTime, int DurationMinutes, string? Reason, string RowVersion, bool AcknowledgeConflicts = false);
+/// <param name="TeacherId">Another teacher for the class (admins only); null keeps the teacher.</param>
+/// <param name="ApplyToLaterInSeries">
+/// Also change the later classes of the same weekly plan that fall on the same weekday: same new start time, length and
+/// teacher, each moved by the same number of days as this class. All of them change, or none.
+/// </param>
+public sealed record RescheduleSessionRequest(string TimeZoneId, DateOnly LocalDate, TimeOnly LocalStartTime, int DurationMinutes, string? Reason, string RowVersion, bool AcknowledgeConflicts = false,
+    Guid? TeacherId = null, bool ApplyToLaterInSeries = false);
+/// <param name="Changed">How many classes were changed (more than one when the later classes of the weekly plan were included).</param>
+public sealed record RescheduleSessionResponse(IReadOnlyList<string> Warnings, int Changed);
 /// <summary>Kind: why the class did not happen (teacher absent = the teacher's missed hours; student absent = the student's).</summary>
 public sealed record CancelSessionRequest(string Reason, bool CancelFutureSeriesOccurrences = false, CancellationKind Kind = CancellationKind.Other);
 public sealed record UpdateSessionDetailsRequest(string Title, Guid? SubjectId, Guid? ChapterId, DeliveryMode DeliveryMode, string? MeetingUrl, string? Location, string? Objectives, string RowVersion);
@@ -92,13 +100,22 @@ public sealed record SessionListItemDto(
     Guid TeacherId, string TeacherName, Guid? BatchId, string? BatchName, string? SubjectName, int ParticipantCount,
     DeliveryMode DeliveryMode, bool HasMeetingLink, bool IsRecurring, string? TeacherPhotoUrl = null);
 
+/// <summary>Moves a class, at its own length and in its own time zone, to a time that became free; LaterInPlan: the later classes of its weekly plan with the same teacher follow.</summary>
+public sealed record MoveSessionRequest(DateTime StartUtc, string RowVersion, bool LaterInPlan = false, bool AcknowledgeConflicts = false);
+
+/// <summary>A time of a teacher's day that became free, and the teacher's other classes of that day that could be moved into it.</summary>
+public sealed record FreeTimeDto(bool IsFree, IReadOnlyList<FreeTimeClassDto> Classes);
+/// <summary>Fits: at its own length it ends before the teacher's next class. StudentBusy: its student has another class then. LaterInPlan: later classes of its weekly plan on that weekday.</summary>
+public sealed record FreeTimeClassDto(Guid SessionId, string Title, string Students, DateTime StartUtc, DateTime EndUtc, DeliveryMode DeliveryMode, string RowVersion,
+    bool Fits, bool StudentBusy, int LaterInPlan);
+
 public sealed record SessionDetailDto(
     Guid Id, string Title, SessionType SessionType, SessionStatus Status, DateTime StartUtc, DateTime EndUtc, string TimeZoneId,
     Guid TeacherId, string TeacherName, Guid? BatchId, string? BatchName, Guid? ArrangementId, string? ArrangementTitle,
     Guid? SeriesId, Guid? CourseId, string? CourseName, Guid? SubjectId, string? SubjectName, Guid? ChapterId, string? ChapterTitle,
     DeliveryMode DeliveryMode, MeetingProvider MeetingProvider, string? MeetingUrl, string? Location, string? Objectives,
     string? CancellationReason, bool CanManage, bool CanMarkAttendance, int ParticipantCount,
-    IReadOnlyList<ParticipantDto> Participants, string RowVersion, string? TeacherPhotoUrl = null);
+    IReadOnlyList<ParticipantDto> Participants, string RowVersion, string? TeacherPhotoUrl = null, CancellationKind? CancelledBecause = null);
 
 /// <summary>Participant list. Students and parents only receive their own entry; classmates are not disclosed.</summary>
 public sealed record ParticipantDto(Guid StudentId, string StudentName, ParticipantStatus Status, AttendanceStatus? Attendance);

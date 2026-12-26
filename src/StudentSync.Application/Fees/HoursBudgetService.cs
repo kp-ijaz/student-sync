@@ -20,9 +20,10 @@ public sealed class HoursBudgetService(IAppDbContext db)
         public decimal Free => Added - Used - Booked;
     }
 
-    /// <param name="excludeSessionId">A class being changed (rescheduled): its current length is not counted as booked.</param>
-    public async Task<Dictionary<Guid, Budget>> ForStudentsAsync(IReadOnlyCollection<Guid> studentIds, Guid? excludeSessionId, CancellationToken ct)
+    /// <param name="excludeSessionIds">Classes being changed (rescheduled): their current length is not counted as booked.</param>
+    public async Task<Dictionary<Guid, Budget>> ForStudentsAsync(IReadOnlyCollection<Guid> studentIds, IReadOnlyCollection<Guid> excludeSessionIds, CancellationToken ct)
     {
+        var excluded = excludeSessionIds.ToList();
         var ids = studentIds.Distinct().ToList();
         var names = await db.Users.Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.FullName }).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
         var packages = await db.StudentPackages.Where(p => ids.Contains(p.StudentId) && p.Status == PackageStatus.Active)
@@ -37,7 +38,7 @@ public sealed class HoursBudgetService(IAppDbContext db)
             var mine = await (from p in db.SessionParticipants
                               where p.StudentId == id && p.Status == ParticipantStatus.Active
                               join s in db.Sessions on p.SessionId equals s.Id
-                              where s.StartUtc >= pkg.From && s.Status != SessionStatus.Cancelled && s.Id != excludeSessionId
+                              where s.StartUtc >= pkg.From && s.Status != SessionStatus.Cancelled && !excluded.Contains(s.Id)
                               let mark = db.Attendance.Where(a => a.SessionId == s.Id && a.StudentId == id).Select(a => (AttendanceStatus?)a.Status).FirstOrDefault()
                               select new { s.StartUtc, s.EndUtc, s.Status, Mark = mark }).ToListAsync(ct);
             var used = mine.Where(x => x.Mark is AttendanceStatus.Present or AttendanceStatus.Late).Sum(x => FeeService.HoursOf(x.StartUtc, x.EndUtc));
@@ -49,9 +50,9 @@ public sealed class HoursBudgetService(IAppDbContext db)
 
     /// <summary>What the new classes need from each student's free hours, and how many of them (in date order) fit.</summary>
     public async Task<List<HoursCheckDto>> CheckAsync(IReadOnlyCollection<Guid> studentIds, IReadOnlyList<(DateTime StartUtc, DateTime EndUtc)> classes,
-        Guid? excludeSessionId, CancellationToken ct)
+        IReadOnlyCollection<Guid> excludeSessionIds, CancellationToken ct)
     {
-        var budgets = await ForStudentsAsync(studentIds, excludeSessionId, ct);
+        var budgets = await ForStudentsAsync(studentIds, excludeSessionIds, ct);
         var ordered = classes.OrderBy(c => c.StartUtc).Select(c => FeeService.HoursOf(c.StartUtc, c.EndUtc)).ToList();
         return budgets.Values.Select(b =>
         {
@@ -64,10 +65,10 @@ public sealed class HoursBudgetService(IAppDbContext db)
 
     /// <summary>Refuses (409 "hours_exceeded", with the numbers) when any student's free hours do not cover the classes.</summary>
     public async Task EnsureFitsAsync(IReadOnlyCollection<Guid> studentIds, IReadOnlyList<(DateTime StartUtc, DateTime EndUtc)> classes,
-        Guid? excludeSessionId, CancellationToken ct)
+        IReadOnlyCollection<Guid> excludeSessionIds, CancellationToken ct)
     {
         if (studentIds.Count == 0 || classes.Count == 0) return;
-        var short_ = (await CheckAsync(studentIds, classes, excludeSessionId, ct)).Where(h => !h.Fits).ToList();
+        var short_ = (await CheckAsync(studentIds, classes, excludeSessionIds, ct)).Where(h => !h.Fits).ToList();
         if (short_.Count == 0) return;
         throw new ConflictException(Describe(short_[0]), "hours_exceeded", short_);
     }

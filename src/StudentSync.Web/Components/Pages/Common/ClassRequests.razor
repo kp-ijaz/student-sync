@@ -51,7 +51,10 @@
     </div>
 </DataView>
 
+@if (Me is not null) { <FreeSlotDialog @ref="_free" Me="Me" /> }
+
 @code {
+    private FreeSlotDialog? _free;
     private sealed class AnswerForm { public DateOnly? Date { get; set; } public TimeOnly? Time { get; set; } public string? Note { get; set; } }
     private static readonly IReadOnlyList<Segmented<string>.Option> Filters = [new("Pending", "Waiting"), new("All", "All")];
     private List<ClassChangeRequestDto>? _list;
@@ -82,8 +85,11 @@
         var f = Form(r);
         var request = new AnswerClassChangeRequest(accept, accept ? f.Date : null, accept ? f.Time : null, f.Note);
         var first = r.StudentName.Split(' ')[0];
-        if (await Run(() => Api.PostAsync($"class-requests/{r.Id}/answer", request), accept ? $"Class moved. {first} has been told." : $"{first} has been told the class stays as booked."))
-            await LoadAsync();
+        if (!await Run(() => Api.PostAsync($"class-requests/{r.Id}/answer", request), accept ? $"Class moved. {first} has been told." : $"{first} has been told the class stays as booked."))
+            return;
+        await LoadAsync();
+        // The student's class left its time: the teacher's other classes of that day can be moved into it.
+        if (accept && _free is not null && Me is not null) await _free.OfferAsync(r.TeacherId, r.TeacherName, r.SessionStartUtc, r.SessionEndUtc);
     }
 
     private static string StatusTone(string s) => s switch { "Accepted" => "green", "Declined" => "slate", "Withdrawn" => "slate", _ => "amber" };

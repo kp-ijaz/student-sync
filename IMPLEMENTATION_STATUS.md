@@ -2,6 +2,64 @@
 
 Last updated: 2026-11-04. "Verified" means exercised by an automated test that was run and passed, or checked in a real browser. Anything not listed as verified has only been built/compiled.
 
+## Add classes: booked classes, hours first, own time (2026-12-26, owner request)
+
+Built: on `/sessions/new` the picked student's hours ("Add hours for … first" blocks; `GET /sessions/student-hours/{id}`),
+unpaid fees (admin, warning only) and already-booked classes with their weekly pattern; Change (date, start, length, and
+for admins the teacher; optionally the later classes of that weekday in the weekly plan) and Cancel from that list and
+from the student's page (`Shared/StudentClasses.razor`); times typed in the signed-in person's own zone with "X sees …"
+lines (the time-zone switch and "Times are in …" were removed); per-day subject, teacher, start time and length;
+Cancel/Create as the last row. `ScheduleChangeType.TeacherChanged` added (enum stored as text: no migration).
+
+Independent review the same day found and fixed: a teacher could cancel another teacher's classes through "cancel all
+later classes" once a plan had two teachers; the series change used one teacher for clashes, history and notifications
+(now per class); moved classes could land on each other; repeat changes were not notified (dedupe keys); the teacher was
+not told about an office cancellation; a pending student request did not follow the class to its new teacher.
+
+Verified locally (PostgreSQL 18 in Docker): unit 341/341; integration 175 tests, `ChangeClassTests` 5/5 and `HoursRuleTests`
+pass; full runs end 174–175/175, the one recurring failure being the known `LearningProfileTests.Demo_seeder…` (counts
+rows while other tests add them); `FeesTests` and `StudentAdmissionTests` each failed once in a full run and passed when
+rerun (shared demo data, not investigated further); `tests/e2e/puppeteer/add-classes-flow.mjs` at 1440, 768 and 375 with an axe scan of the screen and both dialogs;
+`hours-rule.mjs` and `daily-class-planner.mjs` updated and passing. Not run: the Playwright suite (its browser is not
+installed on this machine). Not committed, not deployed.
+
+Limits: the later-classes option follows one weekday of one weekly plan; classes booked one by one are changed one by
+one. A teacher change does not check that the new teacher teaches the subject (the list shows subject teachers first).
+
+### A time that became free (2026-12-26, owner request)
+
+Built: when a class is cancelled or moved away, the screen says "This time is free now" and lists that teacher's other
+classes of the day with "Move to …" (`Shared/FreeSlotDialog.razor`). Shown after Cancel or Change on the student's page
+and on Add classes, after Reschedule or Cancel on the class page, and after a teacher or admin accepts a student's
+request on Class change requests; a cancelled class that has not started keeps a "Move another class here" button on
+its own page. Not offered when the class was cancelled as "Teacher absent" or "Holiday", when the teacher has approved
+leave that day, or when no class of the day fits. The server decides what is offered (`GET /sessions/free-time`,
+`SchedulingService.FreeTimeAsync`: admins any teacher, a teacher her own day; 403 otherwise) and says upfront when a
+class is too long or its student has another class then. The move is `POST /sessions/{id}/move-to` (`MoveToAsync`): same
+length, same teacher, the class keeps the time zone it was booked in; with "later weeks" the later classes of the weekly
+plan with the same teacher follow (all or none). Otherwise the ordinary reschedule rules (clashes, hours, history,
+notifications). "Move anyway" confirms only clashes that are on screen (later weeks' clashes are listed first). After a
+move the time that class left is offered in turn. No schema change.
+
+Independent review the same day found and fixed: a move (and any change typed in the viewer's own zone) rewrote the
+class's time zone to the viewer's, so the student could be told the time in the mover's zone (a class now always keeps
+its zone); accepting a student's request at the time the class already had answered "moved" and saved nothing (now
+refused); "Move anyway" could confirm unseen clashes of later weeks; the offer appeared when the teacher was away and
+when nothing fitted; later weeks could move another teacher's class; doubled or wrong messages and a tappable stale
+list during a move; keyboard focus was left outside the dialog.
+
+Verified locally: `FreeTimeTests` 5/5 and a new `ClassChangeTests` case; full runs unit 341/341 and integration 181/181;
+`tests/e2e/puppeteer/free-slot.mjs` in a browser (admin cancels on the student's page and moves two classes in turn; a
+whole weekly plan cancelled on the class page, busy student listed before "Move anyway", later weeks, reopened from the
+cancelled class; class-page Reschedule; no offer for "Teacher absent"; a student's request accepted by the teacher on a
+phone in India time, class zone unchanged) at 1440, 768 and 375 with axe scans of the dialog, no console errors or
+failed requests; `add-classes-flow.mjs` passes.
+
+Limits: only classes of the same teacher on the same day (of the asker's calendar) are offered, at their own length. A
+time freed by moving a class (not cancelling) can only be filled from the dialog shown at that moment. Institute
+holidays are not checked by the lookup (only the "Holiday" cancel reason). Notifications to the student name the time in
+the class's zone, not the student's own. If the page behind the dialog fails to reload, the dialog closes with it.
+
 ## Play & learn (2026-12-22)
 
 Built: student hub `/play` with brain questions (37 starter teasers and maths questions by class band, plus the

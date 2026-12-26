@@ -1,0 +1,184 @@
+@inherits AppComponent
+
+@* "This time is free now" (owner request 2026-12-26): when a class is cancelled or moved away, the teacher's other classes
+   of that day are offered for the free time, one tap each ("Move to 3:00 PM"). The server decides what is offered
+   (`GET sessions/free-time`: admins any teacher, teachers their own day) and says upfront when a class does not fit or
+   its student is busy then. The move (`POST sessions/{id}/move-to`) keeps the class's length, teacher and own time zone
+   and is otherwise an ordinary reschedule: clashes, hours, history and notifications apply. A weekly class can take the
+   time for the later weeks as well. After a move, the time that class left is offered in turn. *@
+<Modal Open="_open" OpenChanged="_ => Close()" Title="This time is free now">
+    <div class="stack">
+        <p class="fs-lead" tabindex="-1" role="status" @ref="_lead"><strong>@(IsAdmin ? People.ShortName(_teacherName) + " is" : "You are") free on @Day, @Clock(_startUtc)–@Clock(_endUtc).</strong> Move another class of that day here?</p>
+        <ul class="sc-list fs-list">
+            @foreach (var c in _classes)
+            {
+                var every = _later && c.LaterInPlan > 0;
+                // "Move anyway" confirms exactly what is on screen: this week's clash (on the row), or the listed clashes of the later weeks.
+                var anyway = _ack == (c.SessionId, every) || (c.StudentBusy && !every);
+                <li class="sc-row">
+                    <span class="sc-when"><strong>@Clock(c.StartUtc)–@Clock(c.EndUtc)</strong><span>@Length(c)@(c.LaterInPlan > 0 ? " · weekly" : "")</span></span>
+                    <span class="sc-what"><strong>@(string.IsNullOrEmpty(c.Students) ? c.Title : c.Students)</strong>
+                        <span class="@(c.Fits && !c.StudentBusy ? null : "fs-note")">@(!c.Fits ? "Too long to fit in this time" : c.StudentBusy ? "The student has another class at that time" : string.IsNullOrEmpty(c.Students) ? TeachingRules.DeliveryModeLabel(c.DeliveryMode) : c.Title)</span></span>
+                    @if (c.Fits)
+                    {
+                        <span class="sc-actions">
+                            <button type="button" class="btn btn-secondary btn-sm" disabled="@_working" @onclick="() => Move(c)">
+                                @(anyway ? "Move anyway" : every ? $"Move every {Weekday} ({c.LaterInPlan + 1} classes)" : $"Move to {Clock(_startUtc)}")<span class="sr-only">@(anyway ? $" to {Clock(_startUtc)}{(every ? $", every {Weekday}" : "")}" : ""): @c.Title, now at @Clock(c.StartUtc)</span>
+                            </button>
+                        </span>
+                    }
+                </li>
+            }
+        </ul>
+        @if (_classes.Any(c => c.Fits && c.LaterInPlan > 0))
+        {
+            <label class="check"><input type="checkbox" checked="@_later" @onchange="LaterChanged" disabled="@_working" /> For weekly classes, also move the later @Weekday classes to this time</label>
+        }
+        @if (_notice is not null)
+        {
+            <div class="warn-panel" role="alert">
+                <strong>@_notice</strong>
+                @if (_clashes.Count > 0) { <ul>@foreach (var line in _clashes) { <li>@line</li> }</ul> }
+            </div>
+        }
+        <p class="help">@(IsAdmin ? "The student and the teacher are told about the new time." : "The student is told about the new time.")</p>
+        <div class="form-actions"><button type="button" class="btn btn-secondary" @onclick="Close">Not now</button></div>
+    </div>
+</Modal>
+
+@code {
+    /// <summary>Raised after a class was moved into the free time.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private bool _open, _later, _working, _focus;
+    private ElementReference _lead;
+    private Guid _teacherId;
+    private string _teacherName = "";
+    private DateTime _startUtc, _endUtc;
+    private List<FreeTimeClassDto> _classes = [];
+    // The clash the person was shown and may confirm: one class, with or without its later weeks. Nothing else is confirmed.
+    private (Guid Session, bool Later)? _ack;
+    private string? _notice;
+    private List<string> _clashes = [];
+
+    private bool IsAdmin => Me.Role == UserRole.InstitutionAdmin;
+    private string Day => Time.ToLocal(_startUtc, Tz).ToString("ddd d MMM");
+    private string Weekday => Time.ToLocal(_startUtc, Tz).DayOfWeek.ToString();
+    private string Clock(DateTime utc) => Time.ToLocal(utc, Tz).ToString("h:mm tt");
+    private static string Length(FreeTimeClassDto c) => $"{(int)(c.EndUtc - c.StartUtc).TotalMinutes} min";
+
+    /// <summary>
+    /// Offers the teacher's other classes of that day for a time that has just become free. Does nothing (returns false)
+    /// when the time has passed, was filled meanwhile, the teacher is on leave, or no class of that day fits and can be
+    /// moved by this person, so callers can always ask. A failed lookup is said (toast) and also returns false; see
+    /// <see cref="Failed"/>. <paramref name="everyWeek"/>: a whole weekly plan left this time, so "also the later weeks" starts ticked.
+    /// </summary>
+    public async Task<bool> OfferAsync(Guid teacherId, string teacherName, DateTime startUtc, DateTime endUtc, bool everyWeek = false)
+    {
+        Failed = false;
+        if (startUtc <= DateTime.UtcNow) return false;
+        if (!IsAdmin && !(Me.Role == UserRole.Teacher && teacherId == Me.Id)) return false;
+        (_teacherId, _teacherName, _startUtc, _endUtc, _later) = (teacherId, teacherName, startUtc, endUtc, everyWeek);
+        ClearNotice();
+        await LoadAsync();
+        (_open, _focus) = (_classes.Any(c => c.Fits), true);
+        StateHasChanged();
+        return _open;
+    }
+
+    /// <summary>The last <see cref="OfferAsync"/> could not ask the server (already said in a toast): not the same as "nothing to move".</summary>
+    public bool Failed { get; private set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The dialog often follows another one that just closed: put the keyboard and the screen reader in it.
+        if (!_focus || !_open) return;
+        _focus = false;
+        try { await _lead.FocusAsync(); } catch (Exception e) when (e is InvalidOperationException or Microsoft.JSInterop.JSException) { /* not rendered yet or gone */ }
+    }
+
+    private async Task LoadAsync()
+    {
+        var (free, error) = await Fetch(() => Api.GetAsync<FreeTimeDto>(
+            $"sessions/free-time?teacherId={_teacherId}&startUtc={_startUtc:O}&endUtc={_endUtc:O}&timeZoneId={Uri.EscapeDataString(Tz)}"));
+        if (error is not null) { Failed = true; Toasts.Show(error.Describe(), ToastKind.Error); }
+        _classes = free is { IsFree: true } ? free.Classes.ToList() : [];
+    }
+
+    private void ClearNotice() => (_ack, _notice, _clashes) = (null, null, []);
+
+    private void LaterChanged(ChangeEventArgs e)
+    {
+        _later = e.Value is true;
+        ClearNotice(); // what was shown no longer describes what would move
+    }
+
+    private async Task Move(FreeTimeClassDto c)
+    {
+        if (_working) return;
+        _working = true;
+        try
+        {
+            var later = _later && c.LaterInPlan > 0;
+            // Confirmed only for what was shown: this week's clash is on the row itself; later weeks' clashes are listed first.
+            var ack = _ack == (c.SessionId, later) || (c.StudentBusy && !later);
+            ClearNotice();
+            RescheduleSessionResponse moved;
+            try
+            {
+                moved = await Api.PostAsync<RescheduleSessionResponse>($"sessions/{c.SessionId}/move-to", new MoveSessionRequest(_startUtc, c.RowVersion, later, ack));
+            }
+            catch (ApiException ex)
+            {
+                await RefusedAsync(c, later, ex);
+                return;
+            }
+            foreach (var w in moved.Warnings) Toasts.Show(w, ToastKind.Info);
+            Toasts.Show(moved.Changed > 1 ? $"{c.Title}: {moved.Changed} classes moved to {Clock(_startUtc)}." : $"{c.Title} moved to {Clock(_startUtc)}.", ToastKind.Success);
+            // The time this class left is free now: offer it in turn, or finish when nothing can go there.
+            (_startUtc, _endUtc, _later) = (c.StartUtc, c.EndUtc, later);
+            await LoadAsync();
+            (_open, _focus) = (_classes.Any(x => x.Fits), true);
+            await OnChanged.InvokeAsync();
+        }
+        finally { _working = false; StateHasChanged(); }
+    }
+
+    private async Task RefusedAsync(FreeTimeClassDto c, bool later, ApiException ex)
+    {
+        var clashes = ex.Status == 409 ? Clashes(ex) : [];
+        if (ex.Code == "student_conflict" && clashes.Count > 0)
+        {
+            (_ack, _clashes) = ((c.SessionId, later), clashes);
+            _notice = "The student is busy then. Choose “Move anyway” to move the class all the same.";
+            return;
+        }
+        // Anything else: the day is not as shown any more (or a later week is taken). Show it as it is now.
+        await LoadAsync();
+        if (!_classes.Any(x => x.Fits))
+        {
+            _open = false;
+            if (!Failed) Toasts.Show("That time is no longer free.", ToastKind.Info);
+        }
+        else if (later && ex.Code is "teacher_conflict" or "classes_overlap")
+        {
+            (_later, _clashes) = (false, clashes);
+            _notice = $"{Clock(_startUtc)} is not free in every later week, so the later classes cannot follow. You can still move this one class.";
+        }
+        else Toasts.Show(ex.Describe(), ToastKind.Error);
+    }
+
+    /// <summary>The clashes the server found, in the viewer's time ("Zayd has Physics on Mon 8 Feb at 3:00 PM").</summary>
+    private List<string> Clashes(ApiException ex)
+    {
+        if (ex.Details is not { ValueKind: System.Text.Json.JsonValueKind.Array } d) return [];
+        var lines = d.EnumerateArray().Where(x => x.TryGetProperty("personName", out _) && x.TryGetProperty("startUtc", out _)).Select(x =>
+        {
+            var from = Time.ToLocal(x.GetProperty("startUtc").GetDateTime(), Tz);
+            return $"{People.ShortName(x.GetProperty("personName").GetString())} has {x.GetProperty("sessionTitle").GetString()} on {from:ddd d MMM} at {from:h:mm tt}";
+        }).Distinct().ToList();
+        return lines.Count > 5 ? [.. lines.Take(4), $"and {lines.Count - 4} more"] : lines;
+    }
+
+    private void Close() { _open = false; StateHasChanged(); }
+}

@@ -42,7 +42,38 @@ double-booking check, reschedule/cancel with `SessionScheduleChange` history, we
 `TeacherAvailability`, ICS export, hourly timetable views on web and Flutter.
 Missing: a student-teacher-**subject** assignment with status (Requested / Approved / Active /
 Ended), effective dates, who approved, and history; a student "preferred teacher" request flow;
-teacher capacity; student-availability conflict check; teacher substitution with history.
+teacher capacity; student-availability conflict check. (Teacher substitution with history exists since 2026-12-26.)
+
+## Add classes screen (owner request 2026-12-26)
+
+- As soon as the student is picked, `NewSession.razor` shows their hours (`GET /sessions/student-hours/{id}`: "Add hours for …
+  first" blocks the plan; otherwise "N h free to book"), unpaid fees (admin only, a warning, not a block) and the classes
+  already booked (`Shared/StudentClasses.razor`, also on the student's page) with Change (date, time, length) and Cancel.
+- Times are typed in the signed-in person's own time zone. There is no time-zone switch and no "Times are in …" line; when
+  the student or teacher lives elsewhere the screen says what they will see ("Priya sees 9:00 AM India time"). Every other
+  screen already shows times in the viewer's own zone.
+- "Different each day" gives each weekday its own subject, teacher and start time. A subject with exactly one teacher fills
+  the teacher in. Cancel and Create are the last row of the page (on phones Create is in the floating bar).
+- "Different each day" also gives each weekday its own length. The booked list starts with the weekly pattern
+  ("Fri 3:10 AM · Physics · Daniel · 2 classes").
+- Change dialog (`StudentClasses.razor` → `POST /sessions/{id}/reschedule`, `SchedulingService.ChangeAsync`): date, start,
+  length, and for admins the teacher (`TeacherId`; history `ScheduleChangeType.TeacherChanged`, both teachers notified).
+  `ApplyToLaterInSeries` gives the same change to the later classes of the weekly plan on that weekday; clashes and hours
+  are checked for all of them first, then all change or none. A teacher cannot hand a class to someone else (403).
+  A weekly plan can therefore hold classes of different teachers: anything that walks a series (change, cancel) must
+  filter with `AccessPolicy.CanManageSession` and work out the teacher per class, never from the first class.
+- Browser check: `tests/e2e/puppeteer/add-classes-flow.mjs` (includes an axe scan of the screen and both dialogs); API:
+  `HoursRuleTests.The_hours_are_known_before_any_class_is_planned`, `ChangeClassTests`.
+- A time that became free: after a class is cancelled or moved (student's page, Add classes, the class page, an accepted
+  student request) `Shared/FreeSlotDialog.razor` offers the teacher's other classes of that day for it ("Move to 3:00 PM").
+  What is offered comes from `GET /sessions/free-time` (`SchedulingService.FreeTimeAsync`: fits, student busy, later
+  classes of the weekly plan; admins any teacher, teachers their own day; not on approved leave). The move is
+  `POST /sessions/{id}/move-to` (`MoveToAsync`: UTC start, same length and teacher, later weeks of the same teacher only).
+  Any new place that cancels or moves a class should call `OfferAsync(teacherId, teacherName, oldStartUtc, oldEndUtc,
+  everyWeek)`, except when the class was cancelled as Teacher absent or Holiday. Tests: `FreeTimeTests`,
+  `tests/e2e/puppeteer/free-slot.mjs`.
+- A class keeps the time zone it was booked in: `ChangeAsync` never writes the caller's zone onto the class (callers
+  send their own zone only to say what the typed time means). Accepting a student's request needs a new time.
 
 ## Rules that must hold (addendum D–E)
 

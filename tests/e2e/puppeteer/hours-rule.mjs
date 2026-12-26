@@ -1,5 +1,5 @@
 // Classes must fit the student's hours (owner decision 2026-11-17), in a real browser on local fictional data:
-// a new student without hours cannot be booked ("No hours added yet" + Add hours), then with 1.5 h added four 45-minute
+// a new student without hours cannot be booked ("Add hours for … first" + Add hours, shown as soon as the student is picked), then with 1.5 h added four 45-minute
 // classes do not fit, "Book only the first 2 classes" trims the plan and Create books exactly those.
 import assert from 'node:assert/strict';
 import { launch, newPage, signIn, users, viewports, demoPassword, BASE_URL, SCREENSHOT_DIR } from './browser.mjs';
@@ -47,11 +47,12 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('.day-picks .day-pick[aria-pressed=true]').length >= 1);
   await page.$$eval('.day-picks .day-pick', (bs) => bs.find((b) => b.getAttribute('aria-pressed') !== 'true').click());
 
-  // 1. No hours at all.
-  await waitSummary(page, /No hours added yet/);
+  // 1. No hours at all: said under the student as soon as they are picked, before any class is planned.
+  await page.waitForFunction(() => /Add hours for Hoursrule first/.test(document.querySelector('.bk-ready')?.innerText ?? ''));
+  await waitSummary(page, /Add hours for Hoursrule/);
   assert.equal(await page.$eval('.planner-create', (b) => b.disabled), true, 'Create is disabled without hours');
-  assert.ok(await page.$(`.hours-fix a[href="/students/${student.id}#fees"]`), 'Add hours goes to the Fees section');
-  console.log('no hours:', (await summary(page)).match(/No hours added yet.*?classes\./)?.[0] ?? (await summary(page)).slice(0, 120));
+  assert.ok(await page.$(`.bk-ready .hours-fix a[href="/students/${student.id}#fees"]`), 'Add hours goes to the Fees section');
+  console.log('no hours:', (await page.$eval('.bk-ready', (el) => el.innerText.replace(/\s+/g, ' '))).slice(0, 140));
   for (const [label, vp] of [['mobile', viewports.mobile], ['desktop', viewports.desktop]]) {
     await page.setViewport(vp); await wait(400);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `overflow at ${label}`);
@@ -61,7 +62,8 @@ try {
 
   // 2. 1.5 h added: 4 × 45 min = 3 h needed, 2 fit.
   await fetch(`${API}/students/${student.id}/packages`, { method: 'POST', headers: h, body: JSON.stringify({ hours: 1.5, price: 750 }) });
-  await setValue(page, '#start', '05:15'); // re-check
+  await page.$$eval('.bk-ready .hours-fix button', (bs) => bs.find((b) => /Check again/.test(b.innerText)).click());
+  await page.waitForFunction(() => /free to book/.test(document.querySelector('.bk-ready')?.innerText ?? ''));
   await waitSummary(page, /Only 1\.5 h free/);
   console.log('short:', (await summary(page)).match(/Only 1\.5 h free.*?\./)?.[0]);
   await page.screenshot({ path: `${SCREENSHOT_DIR}/hours-short-mobile.png` });

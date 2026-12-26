@@ -149,6 +149,8 @@ public sealed class ClassChangeService(IAppDbContext db, ICurrentUser user, Acce
         var tz = s.TimeZoneId;
         var start = ZonedTime.ToUtc(date, time, tz).Utc;
         if (start <= clock.UtcNow) throw RequestValidationException.For("newDate", "The new time must be in the future.");
+        // Accepting means moving the class; "no change" would save nothing and still tell the student it moved.
+        if (start == s.StartUtc) throw RequestValidationException.For("newDate", "That is the time the class already has. Choose another time, or keep the class as booked.");
         (r.Status, r.NewStartUtc) = (ClassChangeStatus.Accepted, start);
         await notify.NotifyAsync([r.StudentId], NotificationType.ClassChangeAnswered, $"Class moved: {s.Title}",
             $"Now {SchedulingService.DescribeLocal(start, tz)}.{(note is null ? "" : $" {note}")}", $"/sessions/{s.Id}", $"class-change-answer:{r.Id}", ct);

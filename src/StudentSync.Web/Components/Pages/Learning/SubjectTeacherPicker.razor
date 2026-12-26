@@ -3,7 +3,7 @@
    Teachers (admins only): the teachers of that subject, with "Other teacher…" for anyone else (e.g. a substitute).
    @key re-creates a select when its options change, so the browser always shows the bound value. *@
 
-<div class="form-grid easy-pick">
+<div class="form-grid easy-pick @(ChildContent is null ? "" : "has-extra")">
     <div class="field">
         <label for="@($"{IdPrefix}subject")">@if (DayName is not null) { <span class="sr-only">@DayName </span> }Subject *</label>
         <select id="@($"{IdPrefix}subject")" class="select" @key="(StudentSubjectIds, Row.AllSubjects)" @ref="_subjectSelect"
@@ -61,6 +61,7 @@
             <span class="help" id="@($"{IdPrefix}teacher-help")">@TeacherHelp</span>
         </div>
     }
+    @ChildContent
 </div>
 
 @code {
@@ -90,6 +91,8 @@
     /// <summary>Weekday of a per-day row, read out before "Subject"/"Teacher" for screen readers.</summary>
     [Parameter] public string? DayName { get; set; }
     [Parameter] public EventCallback OnChanged { get; set; }
+    /// <summary>An extra field in the same row (the day's own start time on per-day rows).</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
 
     private ElementReference _subjectSelect, _teacherSelect;
     private string? _focusNext;

@@ -135,6 +135,24 @@ public class LearningSession : TenantEntity
         return change;
     }
 
+    /// <summary>Gives a class that has not happened yet to another teacher; the history says who had it before.</summary>
+    /// <param name="description">"Previous teacher → new teacher", plus the reason when one was given.</param>
+    public SessionScheduleChange ChangeTeacher(Guid newTeacherId, string description, Guid userId, DateTime nowUtc)
+    {
+        if (Status != SessionStatus.Scheduled)
+            throw new DomainException("Only a class that has not started can be given to another teacher.", "invalid_session_state");
+        TeacherId = newTeacherId;
+        return new SessionScheduleChange
+        {
+            TenantId = TenantId,
+            SessionId = Id,
+            ChangeType = ScheduleChangeType.TeacherChanged,
+            Reason = description,
+            ChangedByUserId = userId,
+            ChangedAtUtc = nowUtc,
+        };
+    }
+
     public SessionScheduleChange Cancel(string reason, Guid userId, DateTime nowUtc, CancellationKind kind = CancellationKind.Other)
     {
         if (Status is SessionStatus.Cancelled) throw new DomainException("The session is already cancelled.", "invalid_session_state");
@@ -182,7 +200,7 @@ public class SessionParticipant : TenantEntity
     public string? RemovalReason { get; set; }
 }
 
-public enum ScheduleChangeType { Rescheduled, Cancelled, ParticipantAdded, ParticipantRemoved }
+public enum ScheduleChangeType { Rescheduled, Cancelled, ParticipantAdded, ParticipantRemoved, TeacherChanged }
 
 /// <summary>Immutable history of schedule and participant changes.</summary>
 public class SessionScheduleChange : TenantEntity

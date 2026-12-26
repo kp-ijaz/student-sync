@@ -34,6 +34,28 @@ public static class Time
         return text == "now" ? "just now" : past ? $"{text} ago" : $"in {text}";
     }
 
+    /// <summary>Plain names for the time zones the centre works with ("India time"); others use their city.</summary>
+    public static string ZoneName(string tz) => tz switch
+    {
+        "Asia/Dubai" => "UAE time",
+        "Asia/Kolkata" or "Asia/Calcutta" => "India time",
+        "Asia/Riyadh" => "Saudi time",
+        "Asia/Qatar" => "Qatar time",
+        "Asia/Muscat" => "Oman time",
+        "Asia/Kuwait" => "Kuwait time",
+        "Asia/Bahrain" => "Bahrain time",
+        "Europe/London" => "UK time",
+        _ => $"{tz[(tz.LastIndexOf('/') + 1)..].Replace('_', ' ')} time",
+    };
+
+    /// <summary>"7:30 PM India time": a wall-clock time typed in one zone as someone in another zone sees it (with "next day" when the date differs).</summary>
+    public static string SeenAt(DateOnly date, TimeOnly time, string fromTz, string tz)
+    {
+        var local = ToLocal(ZonedTime.ToUtc(date, time, fromTz).Utc, tz);
+        var shift = DateOnly.FromDateTime(local).DayNumber - date.DayNumber;
+        return $"{local:h:mm tt} {ZoneName(tz)}" + (shift switch { 0 => "", > 0 => " (next day)", _ => " (day before)" });
+    }
+
     public static string Abbrev(string tz) => tz.Contains('/') ? tz[(tz.LastIndexOf('/') + 1)..].Replace('_', ' ') : tz;
 
     public static readonly string[] Common =

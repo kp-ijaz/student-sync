@@ -29,21 +29,123 @@ public sealed class SchedulingService(
     private async Task<ConflictCheckResponse> CheckPlanAsync(Plan plan, CancellationToken ct)
     {
         var conflicts = await FindConflictsAsync(plan.Teacher.Id, plan.Students.Select(s => s.Id).ToList(),
-            plan.Occurrences.Select(o => (o.StartUtc, o.EndUtc)).ToList(), excludeSessionId: null, ct);
+            plan.Occurrences.Select(o => (o.StartUtc, o.EndUtc)).ToList(), excludeSessionIds: [], ct);
         var preview = plan.Occurrences.Select(o => new OccurrencePreviewDto(o.LocalDate, o.StartUtc, o.EndUtc, o.Resolution.ToString(), false))
             .Concat(plan.SkippedHolidays.Select(h => new OccurrencePreviewDto(h.Date, default, default, $"Skipped: {h.Name}", true)))
             .OrderBy(o => o.LocalDate).ToList();
-        var hoursCheck = await hours.CheckAsync(plan.Students.Select(x => x.Id).ToList(), plan.Occurrences.Select(o => (o.StartUtc, o.EndUtc)).ToList(), null, ct);
+        var hoursCheck = await hours.CheckAsync(plan.Students.Select(x => x.Id).ToList(), plan.Occurrences.Select(o => (o.StartUtc, o.EndUtc)).ToList(), [], ct);
         return new ConflictCheckResponse(conflicts.Any(c => c.Kind == "Teacher"), conflicts, preview, plan.Warnings, hoursCheck);
+    }
+
+    /// <summary>
+    /// A student's prepaid hours before any class is planned (Needed and Classes are 0), so "Add classes" can say
+    /// "add hours first" as soon as the student is picked. Same audience and numbers as the plan check.
+    /// </summary>
+    public async Task<HoursCheckDto> StudentHoursAsync(Guid studentId, CancellationToken ct)
+    {
+        if (!user.Has(Permissions.SessionsManageAll) && !(user.Has(Permissions.SessionsManageOwn) && user.Role == UserRole.Teacher))
+            throw new ForbiddenException();
+        if (!await db.Students.AnyAsync(s => s.Id == studentId && s.Status != PersonStatus.Archived, ct)) throw new NotFoundException("Student");
+        return (await hours.CheckAsync([studentId], [], [], ct)).Single();
+    }
+
+    /// <summary>
+    /// A time of a teacher's day that has become free (a class was cancelled or moved away): the teacher's other classes
+    /// of that day (in the caller's time zone) that could be moved into it with <see cref="MoveToAsync"/>. Each class keeps
+    /// its length; the answer says whether it fits between the teacher's other classes, whether its student is busy then,
+    /// and how many later classes of its weekly plan would follow. Admins: any teacher. Teachers: their own day only.
+    /// The time is not free when it has passed, something else sits in it, or the teacher is on approved leave that day.
+    /// </summary>
+    public async Task<FreeTimeDto> FreeTimeAsync(Guid teacherId, DateTime startUtc, DateTime endUtc, string timeZoneId, CancellationToken ct)
+    {
+        if (!user.Has(Permissions.SessionsManageAll) && !(user.Has(Permissions.SessionsManageOwn) && teacherId == user.UserId))
+            throw new ForbiddenException();
+        if (!ZonedTime.TryFind(timeZoneId, out _)) throw RequestValidationException.For("timeZoneId", "Choose a valid time zone.");
+        startUtc = DateTime.SpecifyKind(startUtc, DateTimeKind.Utc);
+        endUtc = DateTime.SpecifyKind(endUtc, DateTimeKind.Utc);
+        if (endUtc <= startUtc || endUtc - startUtc > TimeSpan.FromHours(12)) throw RequestValidationException.For("endUtc", "Choose a time of up to 12 hours.");
+        if (!await db.Teachers.AnyAsync(t => t.Id == teacherId && t.Status != PersonStatus.Archived, ct)) throw new NotFoundException("Teacher");
+
+        var now = clock.UtcNow;
+        var date = DateOnly.FromDateTime(ZonedTime.ToLocal(startUtc, timeZoneId));
+        var from = ZonedTime.ToUtc(date, TimeOnly.MinValue, timeZoneId).Utc;
+        var to = ZonedTime.ToUtc(date.AddDays(1), TimeOnly.MinValue, timeZoneId).Utc;
+        if (startUtc <= now) return new FreeTimeDto(false, []);
+        // A teacher on approved leave that day is not free: her other classes are not pulled into the gap.
+        if (await db.LeaveRequests.AnyAsync(l => l.UserId == teacherId && l.Status == Domain.Hr.LeaveStatus.Approved && l.FromDay <= date && l.ToDay >= date, ct))
+            return new FreeTimeDto(false, []);
+
+        // Everything the teacher has that day, plus what follows it closely (a class moved late in the day must not run into the next morning's).
+        var until = to.AddHours(12);
+        var day = await db.Sessions.AsNoTracking()
+            .Where(x => x.TeacherId == teacherId && x.Status != SessionStatus.Cancelled && x.StartUtc < until && x.EndUtc > from)
+            .OrderBy(x => x.StartUtc)
+            .Select(x => new
+            {
+                x.Id, x.Title, x.Status, x.StartUtc, x.EndUtc, x.TimeZoneId, x.SeriesId, x.DeliveryMode, x.RowVersion,
+                // Deleted students are on no working screen.
+                Students = x.Participants.Where(p => p.Status == ParticipantStatus.Active && p.Student!.Status != PersonStatus.Archived)
+                    .Select(p => new { p.StudentId, p.Student!.User!.FullName }).ToList(),
+            })
+            .ToListAsync(ct);
+        if (day.Any(x => x.StartUtc < endUtc && startUtc < x.EndUtc)) return new FreeTimeDto(false, []);
+
+        var movable = day.Where(x => x.Status == SessionStatus.Scheduled && x.StartUtc > now && x.StartUtc >= from && x.StartUtc < to).ToList();
+        if (movable.Count == 0) return new FreeTimeDto(true, []);
+
+        // What the students of those classes have around the free time (with any teacher).
+        var studentIds = movable.SelectMany(x => x.Students.Select(p => p.StudentId)).Distinct().ToList();
+        var longest = startUtc.AddMinutes(movable.Max(x => (x.EndUtc - x.StartUtc).TotalMinutes));
+        var studentClasses = await db.Sessions
+            .Where(x => x.Status != SessionStatus.Cancelled && x.StartUtc < longest && x.EndUtc > startUtc)
+            .SelectMany(x => x.Participants.Where(p => p.Status == ParticipantStatus.Active && studentIds.Contains(p.StudentId)), (x, p) => new { x.Id, x.StartUtc, x.EndUtc, p.StudentId })
+            .ToListAsync(ct);
+        // Later classes of the same weekly plans with this teacher: what "also the later weeks" would move (see MoveToAsync).
+        var seriesIds = movable.Where(x => x.SeriesId != null).Select(x => x.SeriesId!.Value).Distinct().ToList();
+        var laterInPlans = seriesIds.Count == 0 ? [] : await db.Sessions
+            .Where(x => x.SeriesId != null && seriesIds.Contains(x.SeriesId.Value) && x.Status == SessionStatus.Scheduled && x.StartUtc > from && x.TeacherId == teacherId)
+            .Select(x => new { SeriesId = x.SeriesId!.Value, x.StartUtc }).ToListAsync(ct);
+
+        var classes = movable.Select(x =>
+        {
+            var end = startUtc.Add(x.EndUtc - x.StartUtc);
+            var ids = x.Students.Select(p => p.StudentId).ToHashSet();
+            // The weekday of a weekly plan is the class's own (the zone it was booked in), as in MoveToAsync.
+            var weekday = ZonedTime.ToLocal(x.StartUtc, x.TimeZoneId).DayOfWeek;
+            return new FreeTimeClassDto(x.Id, x.Title, string.Join(", ", x.Students.Select(p => p.FullName).Order()), x.StartUtc, x.EndUtc, x.DeliveryMode,
+                RowVersions.Encode(x.RowVersion),
+                Fits: !day.Any(o => o.Id != x.Id && o.StartUtc < end && startUtc < o.EndUtc),
+                StudentBusy: studentClasses.Any(o => o.Id != x.Id && ids.Contains(o.StudentId) && o.StartUtc < end && startUtc < o.EndUtc),
+                LaterInPlan: x.SeriesId is { } sid ? laterInPlans.Count(l => l.SeriesId == sid && l.StartUtc > x.StartUtc && ZonedTime.ToLocal(l.StartUtc, x.TimeZoneId).DayOfWeek == weekday) : 0);
+        })
+        // Later classes first (pulling a class earlier is the usual wish), then the earlier ones.
+        .OrderBy(c => c.StartUtc > startUtc ? 0 : 1).ThenBy(c => c.StartUtc).ToList();
+        return new FreeTimeDto(true, classes);
+    }
+
+    /// <summary>
+    /// Moves a class into a time that became free: same length, same teacher, and the class keeps the time zone it was
+    /// booked in (whoever moves it, from whatever zone). With <c>LaterInPlan</c> the later classes of its weekly plan on
+    /// that weekday follow, but only those of the same teacher. Otherwise an ordinary reschedule: clashes, hours, history
+    /// and notifications apply, and all classes move or none.
+    /// </summary>
+    public async Task<RescheduleSessionResponse> MoveToAsync(Guid id, MoveSessionRequest r, CancellationToken ct)
+    {
+        var s = await access.GetManageableSessionAsync(id, ct, includeParticipants: true);
+        var start = DateTime.SpecifyKind(r.StartUtc, DateTimeKind.Utc);
+        if (start <= clock.UtcNow) throw RequestValidationException.For("startUtc", "That time has already passed.");
+        var local = ZonedTime.ToLocal(start, s.TimeZoneId);
+        return await ChangeAsync(id, new RescheduleSessionRequest(s.TimeZoneId, DateOnly.FromDateTime(local), TimeOnly.FromDateTime(local),
+            (int)(s.EndUtc - s.StartUtc).TotalMinutes, "Moved into a time that became free", r.RowVersion, r.AcknowledgeConflicts, ApplyToLaterInSeries: r.LaterInPlan), ct, sameTeacherOnly: true);
     }
 
     public async Task<CreateSessionResponse> CreateAsync(CreateSessionRequest request, CancellationToken ct)
     {
         var plan = await BuildPlanAsync(request, ct);
         var conflicts = await FindConflictsAsync(plan.Teacher.Id, plan.Students.Select(s => s.Id).ToList(),
-            plan.Occurrences.Select(o => (o.StartUtc, o.EndUtc)).ToList(), null, ct);
+            plan.Occurrences.Select(o => (o.StartUtc, o.EndUtc)).ToList(), [], ct);
         ThrowIfConflicts(conflicts, request.AcknowledgeConflicts);
-        await hours.EnsureFitsAsync(plan.Students.Select(x => x.Id).ToList(), plan.Occurrences.Select(o => (o.StartUtc, o.EndUtc)).ToList(), null, ct);
+        await hours.EnsureFitsAsync(plan.Students.Select(x => x.Id).ToList(), plan.Occurrences.Select(o => (o.StartUtc, o.EndUtc)).ToList(), [], ct);
         var response = await AddPlanAsync(plan, ct);
         await db.SaveChangesAsync(ct);
         return response;
@@ -85,7 +187,7 @@ public sealed class SchedulingService(
         }
 
         // Hours are checked for the whole plan together (all parts use the same student's hours).
-        var hoursCheck = await hours.CheckAsync(studentIds, plans.SelectMany(p => p.Occurrences).Select(o => (o.StartUtc, o.EndUtc)).ToList(), null, ct);
+        var hoursCheck = await hours.CheckAsync(studentIds, plans.SelectMany(p => p.Occurrences).Select(o => (o.StartUtc, o.EndUtc)).ToList(), [], ct);
         return new WeeklyPlanCheckResponse(
             results.Any(r => r.HasBlockingConflicts),
             results.SelectMany(r => r.Conflicts).DistinctBy(c => (c.Kind, c.PersonId, c.SessionId)).Take(100).ToList(),
@@ -164,9 +266,9 @@ public sealed class SchedulingService(
         var conflicts = new List<ScheduleConflictDto>();
         foreach (var plan in plans)
             conflicts.AddRange(await FindConflictsAsync(plan.Teacher.Id, plan.Students.Select(s => s.Id).ToList(),
-                plan.Occurrences.Select(o => (o.StartUtc, o.EndUtc)).ToList(), null, ct));
+                plan.Occurrences.Select(o => (o.StartUtc, o.EndUtc)).ToList(), [], ct));
         ThrowIfConflicts(conflicts.DistinctBy(c => (c.Kind, c.PersonId, c.SessionId)).ToList(), request.AcknowledgeConflicts);
-        await hours.EnsureFitsAsync(plans[0].Students.Select(x => x.Id).ToList(), plans.SelectMany(p => p.Occurrences).Select(o => (o.StartUtc, o.EndUtc)).ToList(), null, ct);
+        await hours.EnsureFitsAsync(plans[0].Students.Select(x => x.Id).ToList(), plans.SelectMany(p => p.Occurrences).Select(o => (o.StartUtc, o.EndUtc)).ToList(), [], ct);
 
         var responses = new List<CreateSessionResponse>();
         foreach (var plan in plans) responses.Add(await AddPlanAsync(plan, ct));
@@ -407,13 +509,14 @@ public sealed class SchedulingService(
 
     // ---------------- Conflicts ----------------
 
-    private async Task<List<ScheduleConflictDto>> FindConflictsAsync(Guid teacherId, List<Guid> studentIds, List<(DateTime Start, DateTime End)> slots, Guid? excludeSessionId, CancellationToken ct)
+    /// <param name="excludeSessionIds">Classes being moved: they do not clash with themselves or with each other's old times.</param>
+    private async Task<List<ScheduleConflictDto>> FindConflictsAsync(Guid teacherId, List<Guid> studentIds, List<(DateTime Start, DateTime End)> slots, List<Guid> excludeSessionIds, CancellationToken ct)
     {
         if (slots.Count == 0) return [];
         var min = slots.Min(s => s.Start);
         var max = slots.Max(s => s.End);
         var candidates = await db.Sessions
-            .Where(s => s.Status != SessionStatus.Cancelled && s.StartUtc < max && s.EndUtc > min && s.Id != excludeSessionId
+            .Where(s => s.Status != SessionStatus.Cancelled && s.StartUtc < max && s.EndUtc > min && !excludeSessionIds.Contains(s.Id)
                         && (s.TeacherId == teacherId || s.Participants.Any(p => studentIds.Contains(p.StudentId) && p.Status == ParticipantStatus.Active)))
             .Select(s => new
             {
@@ -528,7 +631,7 @@ public sealed class SchedulingService(
             s.SubjectId, detail.SubjectName, s.ChapterId, detail.ChapterTitle, s.DeliveryMode, s.MeetingProvider,
             s.Status == SessionStatus.Cancelled ? null : s.MeetingUrl, s.Location, s.Objectives, s.CancellationReason,
             canManage, canManage && user.Has(Permissions.AttendanceMark) && s.Status != SessionStatus.Cancelled,
-            count, participantDtos, RowVersions.Encode(s.RowVersion), photos.For(detail.TeacherPhotoFileId));
+            count, participantDtos, RowVersions.Encode(s.RowVersion), photos.For(detail.TeacherPhotoFileId), s.CancelledBecause);
     }
 
     public async Task<IReadOnlyList<ScheduleChangeDto>> HistoryAsync(Guid id, CancellationToken ct)
@@ -568,35 +671,156 @@ public sealed class SchedulingService(
     }
 
     public async Task<IReadOnlyList<string>> RescheduleAsync(Guid id, RescheduleSessionRequest r, CancellationToken ct)
+        => (await ChangeAsync(id, r, ct)).Warnings;
+
+    /// <summary>
+    /// Changes when a class happens (date, start, length) and, for admins, who teaches it. With
+    /// <see cref="RescheduleSessionRequest.ApplyToLaterInSeries"/> the later classes of the same weekly plan on the same
+    /// weekday get the same change. Clashes and the student's hours are checked for all of them first: all change, or none.
+    /// </summary>
+    /// <remarks>
+    /// A weekly plan can hold classes of different teachers (one class may have been given away earlier), so the teacher is
+    /// decided per class: the teacher named in the request for every class when one is named, otherwise each class keeps
+    /// its own. Clashes, history, audit and notifications all follow that per-class teacher.
+    /// </remarks>
+    public async Task<RescheduleSessionResponse> ChangeAsync(Guid id, RescheduleSessionRequest r, CancellationToken ct, bool sameTeacherOnly = false)
     {
         var s = await access.GetManageableSessionAsync(id, ct, includeParticipants: true);
         RowVersions.Apply(db, s, r.RowVersion);
         if (r.DurationMinutes is < 15 or > 720) throw RequestValidationException.For("durationMinutes", "Duration must be between 15 and 720 minutes.");
         if (!ZonedTime.TryFind(r.TimeZoneId, out _)) throw RequestValidationException.For("timeZoneId", "Choose a valid time zone.");
-        var zoned = ZonedTime.ToUtc(r.LocalDate, r.LocalStartTime, r.TimeZoneId);
-        var end = zoned.Utc.AddMinutes(r.DurationMinutes);
-        var studentIds = s.Participants.Where(p => p.Status == ParticipantStatus.Active).Select(p => p.StudentId).ToList();
+        var reason = Text.Optional(r.Reason, "reason", 500);
+        var warnings = new List<string>();
+
+        // This class, plus (when asked) the later classes of its weekly plan on the same weekday that the caller may change.
+        var targets = new List<LearningSession> { s };
+        var weekday = ZonedTime.ToLocal(s.StartUtc, r.TimeZoneId).DayOfWeek;
+        if (r.ApplyToLaterInSeries && s.SeriesId is { } seriesId)
+        {
+            var later = (await db.Sessions.Include(x => x.Participants)
+                .Where(x => x.SeriesId == seriesId && x.Id != s.Id && x.StartUtc > s.StartUtc && x.Status == SessionStatus.Scheduled)
+                .OrderBy(x => x.StartUtc).ToListAsync(ct))
+                // sameTeacherOnly: a class given to another teacher is on that teacher's calendar and is left alone.
+                .Where(x => ZonedTime.ToLocal(x.StartUtc, r.TimeZoneId).DayOfWeek == weekday && (!sameTeacherOnly || x.TeacherId == s.TeacherId)).ToList();
+            targets.AddRange(later.Where(access.CanManageSession));
+            if (later.Count(x => !access.CanManageSession(x)) is var skipped and > 0)
+                warnings.Add(skipped == 1 ? "1 later class belongs to another teacher and was not changed." : $"{skipped} later classes belong to another teacher and were not changed.");
+        }
+        var targetIds = targets.Select(t => t.Id).ToList();
+
+        // Another teacher: the admin's decision only, and only someone who is working at the centre now.
+        Teacher? named = null;
+        if (r.TeacherId is { } wanted && targets.Any(t => t.TeacherId != wanted))
+        {
+            if (!user.Has(Permissions.SessionsManageAll)) throw new ForbiddenException("Only an admin can give a class to another teacher.");
+            named = await db.Teachers.Include(t => t.User).FirstOrDefaultAsync(t => t.Id == wanted, ct)
+                    ?? throw RequestValidationException.For("teacherId", "Teacher not found.");
+            if (named.Status != PersonStatus.Active) throw RequestValidationException.For("teacherId", "Choose a teacher who is active.");
+        }
+
+        var dayShift = r.LocalDate.DayNumber - DateOnly.FromDateTime(ZonedTime.ToLocal(s.StartUtc, r.TimeZoneId)).DayNumber;
+        var moves = targets.Select(t =>
+        {
+            var date = DateOnly.FromDateTime(ZonedTime.ToLocal(t.StartUtc, r.TimeZoneId)).AddDays(dayShift);
+            var zoned = ZonedTime.ToUtc(date, r.LocalStartTime, r.TimeZoneId);
+            return (Session: t, Start: zoned.Utc, End: zoned.Utc.AddMinutes(r.DurationMinutes), Teacher: named?.Id ?? t.TeacherId, zoned.Resolution);
+        }).ToList();
+
+        // The moved classes must not land on each other (one of them may have been moved by hand before).
+        for (var i = 0; i < moves.Count; i++)
+            for (var j = i + 1; j < moves.Count; j++)
+                if (moves[i].Start < moves[j].End && moves[j].Start < moves[i].End)
+                    throw new DomainException($"Two of these classes would be at the same time ({DescribeLocal(moves[i].Start, r.TimeZoneId)}). Change them one by one.", "classes_overlap");
+
+        var studentIds = targets.SelectMany(t => t.Participants).Where(p => p.Status == ParticipantStatus.Active).Select(p => p.StudentId).Distinct().ToList();
         // A class cannot be moved for someone who was deleted (that would put them back on the calendar).
-        if (await db.Teachers.AnyAsync(t => t.Id == s.TeacherId && t.Status == PersonStatus.Archived, ct))
+        var teacherIds = moves.Select(m => m.Teacher).Distinct().ToList();
+        if (await db.Teachers.AnyAsync(t => teacherIds.Contains(t.Id) && t.Status == PersonStatus.Archived, ct))
             throw new DomainException("This class's teacher was deleted. It cannot be moved.", "person_deleted");
         if (studentIds.Count > 0 && !await db.Students.AnyAsync(x => studentIds.Contains(x.Id) && x.Status != PersonStatus.Archived, ct))
             throw new DomainException("This class's student was deleted. It cannot be moved.", "person_deleted");
-        var conflicts = await FindConflictsAsync(s.TeacherId, studentIds, [(zoned.Utc, end)], s.Id, ct);
-        ThrowIfConflicts(conflicts, r.AcknowledgeConflicts);
-        if (end - zoned.Utc > s.EndUtc - s.StartUtc) await hours.EnsureFitsAsync(studentIds, [(zoned.Utc, end)], s.Id, ct);
 
-        await VideoService.PinUnlockedAsync(db, s, clock.UtcNow, ct);
-        var change = s.Reschedule(zoned.Utc, end, r.TimeZoneId, Text.Optional(r.Reason, "reason", 500), user.UserId, clock.UtcNow);
-        db.SessionChanges.Add(change);
-        audit.Record("session.rescheduled", "LearningSession", s.Id, $"{change.PreviousStartUtc:u} -> {change.NewStartUtc:u}");
+        // Clashes are looked up per teacher: each class is checked against the calendar of whoever will teach it.
+        var conflicts = new List<ScheduleConflictDto>();
+        foreach (var group in moves.GroupBy(m => m.Teacher))
+        {
+            var groupStudents = group.SelectMany(m => m.Session.Participants).Where(p => p.Status == ParticipantStatus.Active).Select(p => p.StudentId).Distinct().ToList();
+            conflicts.AddRange(await FindConflictsAsync(group.Key, groupStudents, group.Select(m => (m.Start, m.End)).ToList(), targetIds, ct));
+        }
+        ThrowIfConflicts(conflicts.DistinctBy(c => (c.Kind, c.PersonId, c.SessionId)).ToList(), r.AcknowledgeConflicts);
+        var slots = moves.Select(m => (m.Start, m.End)).ToList();
+        if (moves.Sum(m => (m.End - m.Start).Ticks) > targets.Sum(t => (t.EndUtc - t.StartUtc).Ticks)) await hours.EnsureFitsAsync(studentIds, slots, targetIds, ct);
+
+        // People involved, read once: names for the history, time zones for "in your time" notifications.
+        var peopleIds = targets.Select(t => t.TeacherId).Concat(teacherIds).Distinct().ToList();
+        var people = await db.Users.Where(u => peopleIds.Contains(u.Id)).Select(u => new { u.Id, u.FullName, u.TimeZoneId }).ToDictionaryAsync(u => u.Id, ct);
+        string NameOf(Guid userId) => people.TryGetValue(userId, out var u) ? u.FullName : "Previous teacher";
+        string ZoneOf(Guid userId) => people.TryGetValue(userId, out var u) && ZonedTime.TryFind(u.TimeZoneId, out _) ? u.TimeZoneId : r.TimeZoneId;
+
+        var movedInTime = new List<(LearningSession Session, Guid Teacher)>();
+        var givenAway = new List<(LearningSession Session, Guid From, Guid To)>();
+        foreach (var m in moves)
+        {
+            var t = m.Session;
+            if (m.Start != t.StartUtc || m.End != t.EndUtc)
+            {
+                await VideoService.PinUnlockedAsync(db, t, clock.UtcNow, ct);
+                // The class keeps the time zone it was booked in: the person changing it only typed the time in their own.
+                var change = t.Reschedule(m.Start, m.End, t.TimeZoneId, reason, user.UserId, clock.UtcNow);
+                db.SessionChanges.Add(change);
+                audit.Record("session.rescheduled", "LearningSession", t.Id, $"{change.PreviousStartUtc:u} -> {change.NewStartUtc:u}");
+                movedInTime.Add((t, m.Teacher));
+            }
+            if (m.Teacher != t.TeacherId)
+            {
+                var from = t.TeacherId;
+                var who = $"{NameOf(from)} → {NameOf(m.Teacher)}";
+                var text = reason is null ? who : $"{who}. {reason}";
+                db.SessionChanges.Add(t.ChangeTeacher(m.Teacher, text.Length > 500 ? text[..500] : text, user.UserId, clock.UtcNow));
+                audit.Record("session.teacher_changed", "LearningSession", t.Id, $"{from} -> {m.Teacher}");
+                givenAway.Add((t, from, m.Teacher));
+            }
+        }
+        var changedIds = movedInTime.Select(x => x.Session.Id).Concat(givenAway.Select(x => x.Session.Id)).Distinct().ToList();
+        if (changedIds.Count == 0) return new RescheduleSessionResponse(warnings, 0);
+
+        // A student's pending postpone/reschedule request follows the class to its new teacher, who answers it now.
+        if (givenAway.Count > 0)
+        {
+            var movedIds = givenAway.Select(g => g.Session.Id).ToList();
+            foreach (var request in await db.ClassChangeRequests.Where(q => movedIds.Contains(q.SessionId) && q.Status == ClassChangeStatus.Pending).ToListAsync(ct))
+                request.TeacherId = givenAway.First(g => g.Session.Id == request.SessionId).To;
+        }
+
+        // Notifications. The key carries the moment of the change: the same class can be changed again later, and each
+        // change must be told (a key without it would silently drop the second one).
+        var stamp = clock.UtcNow.Ticks;
+        static string Count(int n) => n == 1 ? "1 class" : $"{n} classes";
+        var firstChanged = moves.First(m => changedIds.Contains(m.Session.Id));
+        var more = changedIds.Count > 1 ? $" and {Count(changedIds.Count - 1)} after it" : "";
+        var newTeacherText = givenAway.Count > 0 ? $" Teacher: {NameOf(givenAway[0].To)}." : "";
         await notify.NotifyAsync(await notify.WithGuardiansAsync(studentIds, ct), NotificationType.SessionRescheduled,
-            $"Class rescheduled: {s.Title}", $"Now {DescribeLocal(zoned.Utc, r.TimeZoneId)}.", $"/sessions/{s.Id}",
-            $"session-rescheduled:{s.Id}:{zoned.Utc.Ticks}", ct);
+            movedInTime.Count == 0 ? $"New teacher for your class: {s.Title}" : $"Class rescheduled: {s.Title}",
+            $"{(movedInTime.Count > 0 ? "Now " : "")}{DescribeLocal(firstChanged.Start, firstChanged.Session.TimeZoneId)}{more}.{newTeacherText}", $"/sessions/{firstChanged.Session.Id}",
+            $"session-changed:{s.Id}:{stamp}", ct);
+        foreach (var lost in givenAway.GroupBy(g => g.From).Where(g => g.Key != user.UserId))
+            await notify.NotifyAsync([lost.Key], NotificationType.SessionCancelled, $"{(lost.Count() == 1 ? "Class" : "Classes")} given to another teacher: {s.Title}",
+                $"{Count(lost.Count())}, from {DescribeLocal(moves.First(m => m.Session.Id == lost.First().Session.Id).Start, ZoneOf(lost.Key))}, now with {NameOf(lost.First().To)}.",
+                "/sessions", $"session-teacher-left:{s.Id}:{stamp}", ct);
+        foreach (var gained in givenAway.GroupBy(g => g.To).Where(g => g.Key != user.UserId))
+            await notify.NotifyAsync([gained.Key], NotificationType.SessionScheduled, gained.Count() == 1 ? $"New class for you: {s.Title}" : $"New classes for you: {s.Title}",
+                $"{Count(gained.Count())}, from {DescribeLocal(moves.First(m => m.Session.Id == gained.First().Session.Id).Start, ZoneOf(gained.Key))}.",
+                $"/sessions/{gained.First().Session.Id}", $"session-assigned:{s.Id}:{stamp}", ct);
+        // The office moved a teacher's class (and it stays theirs): the teacher is told too, in their own time.
+        var gainedIds = givenAway.Select(g => g.Session.Id).ToHashSet();
+        foreach (var kept in movedInTime.Where(x => !gainedIds.Contains(x.Session.Id) && x.Teacher != user.UserId).GroupBy(x => x.Teacher))
+            await notify.NotifyAsync([kept.Key], NotificationType.SessionRescheduled, $"Class rescheduled: {s.Title}",
+                $"Now {DescribeLocal(kept.First().Session.StartUtc, ZoneOf(kept.Key))}{(kept.Count() > 1 ? $" and {Count(kept.Count() - 1)} after it" : "")}.",
+                $"/sessions/{kept.First().Session.Id}", $"session-rescheduled-teacher:{s.Id}:{stamp}", ct);
         await db.SaveChangesAsync(ct);
 
-        var warnings = new List<string>();
-        if (zoned.Resolution != LocalTimeResolution.Exact) warnings.Add($"The local time was adjusted for daylight saving ({zoned.Resolution}).");
-        return warnings;
+        if (moves.Any(m => m.Resolution != LocalTimeResolution.Exact)) warnings.Add("A local time was adjusted for daylight saving.");
+        return new RescheduleSessionResponse(warnings, changedIds.Count);
     }
 
     public async Task<int> CancelAsync(Guid id, CancelSessionRequest r, CancellationToken ct)
@@ -607,11 +831,16 @@ public sealed class SchedulingService(
         var targets = new List<LearningSession> { s };
         if (r.CancelFutureSeriesOccurrences && s.SeriesId is { } seriesId)
         {
-            targets.AddRange(await db.Sessions.Include(x => x.Participants)
+            // A weekly plan can hold classes that were given to another teacher: a teacher cancels only their own.
+            var later = await db.Sessions.Include(x => x.Participants)
                 .Where(x => x.SeriesId == seriesId && x.Id != s.Id && x.StartUtc > s.StartUtc && x.Status == SessionStatus.Scheduled)
-                .ToListAsync(ct));
-            var series = await db.SessionSeries.FirstAsync(x => x.Id == seriesId, ct);
-            series.IsActive = false;
+                .ToListAsync(ct);
+            targets.AddRange(later.Where(access.CanManageSession));
+            if (later.All(access.CanManageSession))
+            {
+                var series = await db.SessionSeries.FirstAsync(x => x.Id == seriesId, ct);
+                series.IsActive = false;
+            }
         }
         foreach (var t in targets) db.SessionChanges.Add(t.Cancel(reason, user.UserId, clock.UtcNow, r.Kind));
         // Unresolved doubts scheduled for these classes must be carried forward again (one update for the whole series).
@@ -623,6 +852,11 @@ public sealed class SchedulingService(
         await notify.NotifyAsync(await notify.WithGuardiansAsync(studentIds, ct), NotificationType.SessionCancelled,
             $"Class cancelled: {s.Title}", targets.Count > 1 ? $"{targets.Count} sessions cancelled. Reason: {reason}" : $"{DescribeLocal(s.StartUtc, s.TimeZoneId)} — {reason}",
             $"/sessions/{s.Id}", $"session-cancelled:{s.Id}", ct);
+        // The teacher is told when someone else (the office) cancels their class.
+        foreach (var mine in targets.Where(t => t.TeacherId != user.UserId).GroupBy(t => t.TeacherId))
+            await notify.NotifyAsync([mine.Key], NotificationType.SessionCancelled, $"Class cancelled: {s.Title}",
+                mine.Count() > 1 ? $"{mine.Count()} classes cancelled. Reason: {reason}" : $"{DescribeLocal(mine.First().StartUtc, mine.First().TimeZoneId)} — {reason}",
+                $"/sessions/{mine.First().Id}", $"session-cancelled-teacher:{mine.First().Id}", ct);
         await db.SaveChangesAsync(ct);
         return targets.Count;
     }
@@ -646,9 +880,9 @@ public sealed class SchedulingService(
         if (existing?.Status == ParticipantStatus.Active) throw new ConflictException("The student is already a participant.", "duplicate_participant");
         var activeAfter = s.Participants.Count(p => p.Status == ParticipantStatus.Active) + 1;
         LearningSession.ValidateShape(s.SessionType, s.BatchId, activeAfter);
-        var conflicts = await FindConflictsAsync(Guid.Empty, [student.Id], [(s.StartUtc, s.EndUtc)], s.Id, ct);
+        var conflicts = await FindConflictsAsync(Guid.Empty, [student.Id], [(s.StartUtc, s.EndUtc)], [s.Id], ct);
         if (conflicts.Count > 0) throw new ConflictException($"{student.User!.FullName} already has a session at this time.", "student_conflict", conflicts);
-        if (s.Status is SessionStatus.Scheduled or SessionStatus.Live) await hours.EnsureFitsAsync([student.Id], [(s.StartUtc, s.EndUtc)], null, ct);
+        if (s.Status is SessionStatus.Scheduled or SessionStatus.Live) await hours.EnsureFitsAsync([student.Id], [(s.StartUtc, s.EndUtc)], [], ct);
 
         if (existing is not null) { existing.Status = ParticipantStatus.Active; existing.RemovedAtUtc = null; existing.RemovalReason = null; }
         else s.Participants.Add(new SessionParticipant { TenantId = s.TenantId, SessionId = s.Id, StudentId = student.Id });

@@ -1066,6 +1066,7 @@ summary.st-chapter-head .chev { transition: transform .18s ease-out; }
 .planner-step-number { display:grid; place-items:center; width:28px; height:28px; border-radius:var(--r-pill); background:var(--ss-main-50); color:var(--ss-main-700); font:700 13px/1 var(--font-head); flex-shrink:0; }
 .easy-picked { display:flex; align-items:center; gap:var(--sp-3); padding:var(--sp-3); background:var(--ss-main-50); border-radius:var(--r-control); box-shadow:inset 0 0 0 1px var(--ss-main); }
 .easy-picked > span { min-width:0; overflow-wrap:anywhere; }
+.easy-picked .btn-ghost { color:var(--ss-main-700); } /* AA contrast on the tinted surface */
 .easy-picked .caption { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .planner-fields .card > .field + .form-grid { margin-block-start:var(--sp-4); }
 .easy-link { display:inline-flex; align-items:center; min-height:44px; padding:0; border:0; background:none; color:var(--ss-main); font:inherit; font-weight:600; cursor:pointer; text-align:start; }
@@ -1208,11 +1209,59 @@ summary.st-chapter-head .chev { transition: transform .18s ease-out; }
 @media (prefers-reduced-motion:reduce) { .easy-status-dot { animation:none; } }
 .easy-ack { margin-block-start:var(--sp-2); font-size:14px; }
 
+/* Add classes: what is known about the student before planning (hours, unpaid fees) and the classes already booked. */
+.bk-ready { display:grid; gap:var(--sp-2); margin-block-start:var(--sp-3); }
+.bk-ready:empty { display:none; }
+.bk-ready-line { display:flex; align-items:center; gap:var(--sp-2); margin:0; font-size:13px; line-height:20px; color:var(--ss-text-2); }
+.bk-ready-line svg { width:16px; height:16px; flex:none; color:var(--ss-main); }
+.bk-ready-line strong { color:var(--ss-ink); }
+.bk-ready .hours-fix { margin:0; }
+.bk-due { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--sp-2) var(--sp-4); font-size:13px; line-height:20px; }
+.bk-booked { margin-block-start:var(--sp-4); padding-block-start:var(--sp-4); border-block-start:1px solid var(--ss-border); }
+.bk-mode-help { margin:calc(-1 * var(--sp-2)) 0 var(--sp-3); }
+.bk-actions { grid-column:1 / -1; margin-block-start:0; }
+.bk-actions .btn { min-width:160px; }
+.sc-weekly { display:flex; flex-wrap:wrap; gap:var(--sp-2); margin:0 0 var(--sp-2); padding:0; list-style:none; }
+.sc-weekly li { display:inline-flex; align-items:center; gap:var(--sp-1); padding:2px var(--sp-3); border-radius:var(--r-pill); background:var(--ss-fill); font-size:12px; line-height:20px; color:var(--ss-text-2); }
+.sc-weekly strong { color:var(--ss-ink); font-weight:600; }
+.sc-sees { margin:calc(-1 * var(--sp-2)) 0 0; }
+
+/* A student's booked classes with Change / Cancel on each row (Add classes, student page). */
+.sc-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--sp-1) var(--sp-3); margin-block-end:var(--sp-2); }
+.sc-head h2, .sc-head h3 { margin:0; font:700 15px/22px var(--font-head); color:var(--ss-ink); }
+.sc-head h2 { font-size:18px; line-height:26px; }
+.sc-link { margin-inline-start:auto; font-weight:600; }
+.sc-list { list-style:none; margin:0; padding:0; }
+.sc-row { display:grid; grid-template-columns:112px minmax(0,1fr) auto; align-items:center; gap:var(--sp-2) var(--sp-4); padding:var(--sp-2) 0; }
+.sc-row + .sc-row { border-block-start:1px solid var(--ss-border); }
+.sc-when { display:grid; font-variant-numeric:tabular-nums; }
+.sc-when strong { font-weight:600; color:var(--ss-ink); }
+.sc-when span, .sc-what span { font-size:12px; line-height:16px; color:var(--ss-text-2); }
+/* "This time is free now" dialog: both clock times are spelt out, so the time column is wider (phones stack the row). */
+.fs-list .sc-row { grid-template-columns:150px minmax(0,1fr) auto; }
+.fs-list .sc-when strong { white-space:nowrap; }
+.fs-list .fs-note { color:var(--ss-warn-text); }
+.fs-lead:focus { outline:none; }
+.fs-lead strong { color:var(--ss-ink); }
+.fs-fill { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--sp-2) var(--sp-4); margin-block-start:var(--sp-4); padding:var(--sp-3) var(--sp-4); border-radius:var(--r-control); background:var(--ss-fill); }
+.sc-what { display:grid; min-width:0; color:inherit; }
+.sc-what strong { font-weight:600; color:var(--ss-ink); overflow-wrap:anywhere; }
+.sc-what:hover { text-decoration:none; }
+.sc-what:hover strong { color:var(--ss-main); text-decoration:underline; }
+.sc-actions { display:flex; gap:var(--sp-1); }
+.sc-cancel { color:var(--ss-error-deep); }
+.sc-cancel:hover { background:var(--ss-red-50); }
+@media (max-width:767px) {
+  .sc-row, .fs-list .sc-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); padding:var(--sp-3) 0; }
+  .sc-actions { grid-column:1 / -1; }
+  .sc-actions .btn { flex:1 1 0; background:var(--ss-fill); }
+}
+
 /* Phones/tablets: outcome + Create float above the tab bar (the summary card sits after the form). */
 .bk-bar { display:none; }
 @media (max-width:1023px) {
   .bk-page { padding-block-end:88px; }
-  .bk-summary .planner-create { display:none; }
+  .bk-actions .planner-create { display:none; }
   .bk-bar { position:fixed; z-index:31; inset-inline:var(--sp-4); bottom:calc(72px + var(--sp-3) + var(--sp-3) + env(safe-area-inset-bottom, 0px));
     display:flex; align-items:center; gap:var(--sp-3); padding:var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4); background:rgba(255,255,255,.94);
     -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); border:1px solid var(--ss-hairline); border-radius:var(--r-pill); box-shadow:var(--shadow-2); }

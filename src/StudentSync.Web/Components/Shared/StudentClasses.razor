@@ -1,0 +1,327 @@
+@inherits AppComponent
+
+@* A student's booked classes that have not happened yet, with Change (date, time, length) and Cancel on each row.
+   Used on "Add classes" (so the admin sees what is already booked before adding more) and on the student's page.
+   Times are shown and entered in the viewer's own time zone. Who may change a class is decided by the server
+   (admins: any class; teachers: their own); the buttons only appear where that is expected to succeed. *@
+<section class="sc @Class" aria-labelledby="@_id">
+    <div class="sc-head">
+        @if (TopLevel) { <h2 id="@_id">@Title</h2> } else { <h3 id="@_id">@Title</h3> }
+        @if (!_loading && _sessions.Count > 0) { <span class="caption">@_sessions.Count in the next @Days days</span> }
+        @if (LinkHref is not null) { <a class="sc-link" href="@LinkHref">@LinkLabel</a> }
+    </div>
+    @if (_loading) { <p class="muted small" role="status">Loading classes…</p> }
+    else if (_sessions.Count == 0) { <p class="muted small">@EmptyLine</p> }
+    else
+    {
+        @if (Weekly.Count > 0)
+        {
+            <ul class="sc-weekly" aria-label="Weekly pattern">
+                @foreach (var w in Weekly) { <li><strong>@w.Day</strong> @w.Text</li> }
+            </ul>
+        }
+        <ul class="sc-list">
+            @foreach (var s in _showAll ? _sessions : _sessions.Take(Limit))
+            {
+                var start = Time.ToLocal(s.StartUtc, Tz);
+                var end = Time.ToLocal(s.EndUtc, Tz);
+                <li class="sc-row">
+                    <span class="sc-when"><strong>@start.ToString("ddd d MMM")</strong><span>@start.ToString("h:mm")–@end.ToString("h:mm tt")</span></span>
+                    <a class="sc-what" href="@($"/sessions/{s.Id}")">
+                        <strong>@(s.SubjectName ?? s.Title)</strong>
+                        <span>@People.ShortName(s.TeacherName) · @TeachingRules.DeliveryModeLabel(s.DeliveryMode)</span>
+                    </a>
+                    @if (CanChange(s))
+                    {
+                        <span class="sc-actions">
+                            <button type="button" class="btn btn-ghost btn-sm" @onclick="() => OpenChange(s)">Change<span class="sr-only"> @Describe(s)</span></button>
+                            <button type="button" class="btn btn-ghost btn-sm sc-cancel" @onclick="() => OpenCancel(s)">Cancel<span class="sr-only"> @Describe(s)</span></button>
+                        </span>
+                    }
+                </li>
+            }
+        </ul>
+        @if (_sessions.Count > Limit)
+        {
+            <button type="button" class="easy-link" aria-expanded="@Aria.Bool(_showAll)" @onclick="() => _showAll = !_showAll">@(_showAll ? "Show fewer" : $"Show all {_sessions.Count} classes")</button>
+        }
+    }
+</section>
+
+<Modal Open="_changing is not null" OpenChanged="_ => _changing = null" Title="Change class">
+    @if (_changing is { } c)
+    {
+        <div class="stack">
+            <p class="small muted">@(c.SubjectName ?? c.Title) with @People.ShortName(c.TeacherName). The teacher and the student are told about the change.</p>
+            <div class="form-grid">
+                <div class="field"><label for="sc-date">Date *</label><input id="sc-date" type="date" class="input" @bind="_date" @bind:after="ClearConflicts" /></div>
+                <div class="field"><label for="sc-start">Start time *</label><input id="sc-start" type="time" class="input" @bind="_start" @bind:after="ClearConflicts" /></div>
+                <div class="field"><label for="sc-len">Length *</label>
+                    <select id="sc-len" class="select" @bind="_minutes" @bind:after="ClearConflicts">
+                        @foreach (var m in LengthsFor(_minutes)) { <option value="@m">@LengthLabel(m)</option> }
+                    </select>
+                </div>
+                @if (IsAdmin && _teachers.Count > 0)
+                {
+                    <div class="field"><label for="sc-teacher">Teacher *</label>
+                        <select id="sc-teacher" class="select" @bind="_teacherId" @bind:after="ClearConflicts">
+                            @* The class's own teacher is always listed, also when they are no longer active (otherwise the box would show someone else). *@
+                            @if (_detail is { } current && _teachers.All(t => t.Id != current.TeacherId)) { <option value="@current.TeacherId">@current.TeacherName (now)</option> }
+                            @if (SubjectTeachers.Count > 0 && SubjectTeachers.Count < _teachers.Count)
+                            {
+                                <optgroup label="@($"Teaches {_detail?.SubjectName}")">@foreach (var t in SubjectTeachers) { <option value="@t.Id">@t.FullName</option> }</optgroup>
+                                <optgroup label="Other teachers">@foreach (var t in _teachers.Except(SubjectTeachers)) { <option value="@t.Id">@t.FullName</option> }</optgroup>
+                            }
+                            else
+                            {
+                                @foreach (var t in _teachers) { <option value="@t.Id">@t.FullName</option> }
+                            }
+                        </select>
+                    </div>
+                }
+                <div class="field full"><label for="sc-why">Reason</label><input id="sc-why" class="input" maxlength="200" placeholder="For example: School event" @bind="_reason" /></div>
+            </div>
+            @if (SeesLine is { } sees) { <p class="help sc-sees">Your time. @sees</p> }
+            @if (_detail?.SeriesId is not null)
+            {
+                <label class="check"><input type="checkbox" @bind="_later" @bind:after="ClearConflicts" /> Also change the later @Time.ToLocal(_detail.StartUtc, Tz).DayOfWeek classes of this weekly plan the same way@(IsAdmin && _teachers.Count > 0 ? " (time, length and teacher)" : "")</label>
+            }
+            @if (_conflicts is not null)
+            {
+                <div class="warn-panel" role="alert"><strong>Someone is busy at that time</strong>
+                    <ul>@foreach (var line in _conflicts) { <li>@line</li> }</ul>
+                    @if (_studentOnly) { <label class="check"><input type="checkbox" @bind="_ack" /> The student has another class then. Move it anyway.</label> }
+                    else { <span>The teacher has another class then. Choose another time@(IsAdmin ? " or another teacher" : "").</span> }
+                </div>
+            }
+            <div class="form-actions">
+                <button type="button" class="btn btn-secondary" @onclick="() => _changing = null">Close</button>
+                <button type="button" class="btn btn-primary" @onclick="SaveChange" disabled="@Busy">@(Busy ? "Saving…" : "Save changes")</button>
+            </div>
+        </div>
+    }
+</Modal>
+
+<Modal Open="_cancelling is not null" OpenChanged="_ => _cancelling = null" Title="Cancel class">
+    @if (_cancelling is { } c)
+    {
+        <div class="stack">
+            <p>@Describe(c). The teacher and the student are told, and the hours go back to the student.</p>
+            <fieldset class="field">
+                <legend>Why is it cancelled? *</legend>
+                <div class="pick-group cols-2">
+                    @foreach (var (kind, label) in CancelKinds)
+                    { <button type="button" class="pick" aria-pressed="@Aria.Bool(_kind == kind)" @onclick="() => _kind = kind">@label</button> }
+                </div>
+            </fieldset>
+            <div class="field"><label for="sc-note">Note *</label><input id="sc-note" class="input" maxlength="200" placeholder="For example: Family trip" @bind="_note" @bind:event="oninput" /></div>
+            @if (_detail?.SeriesId is not null) { <label class="check"><input type="checkbox" @bind="_series" /> Also cancel all later classes of this weekly plan</label> }
+            <div class="form-actions">
+                <button type="button" class="btn btn-secondary" @onclick="() => _cancelling = null">Keep class</button>
+                <button type="button" class="btn btn-danger" @onclick="Cancel" disabled="@(Busy || string.IsNullOrWhiteSpace(_note))">@(Busy ? "Cancelling…" : "Cancel class")</button>
+            </div>
+        </div>
+    }
+</Modal>
+
+<FreeSlotDialog @ref="_free" Me="Me" OnChanged="FreeTimeUsed" />
+
+@code {
+    private FreeSlotDialog? _free;
+
+    /// <summary>A class was pulled into a time that became free: the list and the page behind it are different now.</summary>
+    private async Task FreeTimeUsed()
+    {
+        await ReloadAsync();
+        await OnChanged.InvokeAsync();
+    }
+
+    private static readonly int[] Lengths = [30, 45, 60, 90, 120];
+    private static readonly (CancellationKind, string)[] CancelKinds =
+        [(CancellationKind.TeacherAbsent, "Teacher absent"), (CancellationKind.StudentAbsent, "Student absent"), (CancellationKind.Holiday, "Holiday"), (CancellationKind.Other, "Other reason")];
+
+    private readonly string _id = "sc-" + Guid.NewGuid().ToString("N")[..8];
+
+    [Parameter, EditorRequired] public Guid StudentId { get; set; }
+    [Parameter] public string Title { get; set; } = "Upcoming classes";
+    [Parameter] public string EmptyText { get; set; } = "No classes booked yet.";
+    /// <summary>How far ahead to look.</summary>
+    [Parameter] public int Days { get; set; } = 60;
+    /// <summary>Rows shown before "Show all".</summary>
+    [Parameter] public int Limit { get; set; } = 4;
+    [Parameter] public string? LinkHref { get; set; }
+    [Parameter] public string LinkLabel { get; set; } = "Add classes";
+    [Parameter] public string? Class { get; set; }
+    /// <summary>The list is a card of its own (heading level 2) and not a part of another section.</summary>
+    [Parameter] public bool TopLevel { get; set; }
+    /// <summary>A teacher sees only their own classes with the student: the empty text then says "with you".</summary>
+    private string EmptyLine => Me.Role == UserRole.Teacher ? EmptyText.TrimEnd('.') + " with you." : EmptyText;
+    /// <summary>The student's name and time zone: the Change dialog then says what the student will see when they live elsewhere.</summary>
+    [Parameter] public string? StudentName { get; set; }
+    [Parameter] public string? StudentZone { get; set; }
+    /// <summary>Raised after a class was moved or cancelled (the page re-checks its plan, hours and clashes).</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private List<SessionListItemDto> _sessions = [];
+    private bool _loading = true, _showAll, _ack, _studentOnly, _series, _later;
+    private List<TeacherDto> _teachers = [];
+    private Guid _teacherId;
+    private Guid _loadedFor;
+    private SessionListItemDto? _changing, _cancelling;
+    private SessionDetailDto? _detail;
+    private DateOnly _date;
+    private TimeOnly _start;
+    private int _minutes = 60;
+    private string? _reason;
+    private string _note = "";
+    private CancellationKind _kind = CancellationKind.Other;
+    private List<string>? _conflicts;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == StudentId) return;
+        _loadedFor = StudentId;
+        _showAll = false;
+        await ReloadAsync();
+    }
+
+    public async Task ReloadAsync()
+    {
+        _loading = true;
+        var now = DateTime.UtcNow;
+        // A teacher who does not teach this student yet may not read their classes: the list is then simply empty.
+        var all = (await Fetch(() => Api.GetAsync<List<SessionListItemDto>>($"sessions?studentId={StudentId}&fromUtc={now:O}&toUtc={now.AddDays(Days):O}"))).Value ?? [];
+        _sessions = all.Where(s => s.Status is SessionStatus.Scheduled or SessionStatus.Live).OrderBy(s => s.StartUtc).ToList();
+        _loading = false;
+        StateHasChanged();
+    }
+
+    private bool IsAdmin => Me.Role == UserRole.InstitutionAdmin;
+    private List<TeacherDto> SubjectTeachers => _detail?.SubjectId is { } subject ? _teachers.Where(t => t.Subjects.Any(x => x.Id == subject)).ToList() : [];
+    private static string First(string? name) => People.ShortName(name).Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+
+    private sealed record Pattern(string Day, string Text);
+
+    /// <summary>
+    /// The weekly pattern behind the list ("Wed 5:10 AM Physics · Daniel"): classes that repeat on the same weekday at the
+    /// same time with the same subject and teacher, so a month of classes reads as a few lines.
+    /// </summary>
+    private List<Pattern> Weekly => _sessions
+        .Select(s => (Local: Time.ToLocal(s.StartUtc, Tz), s))
+        .GroupBy(x => (x.Local.DayOfWeek, x.Local.TimeOfDay, Subject: x.s.SubjectName ?? x.s.Title, x.s.TeacherId))
+        .Where(g => g.Count() > 1)
+        .OrderBy(g => ((int)g.Key.DayOfWeek + 6) % 7).ThenBy(g => g.Key.TimeOfDay)
+        .Select(g => new Pattern(g.Key.DayOfWeek.ToString()[..3], $"{g.First().Local:h:mm tt} · {g.Key.Subject} · {First(g.First().s.TeacherName)} · {g.Count()} classes"))
+        .ToList();
+
+    /// <summary>What the teacher and the student will see for the time typed in the dialog, when they live in another time zone.</summary>
+    private string? SeesLine
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (_teachers.FirstOrDefault(t => t.Id == _teacherId) is { } teacher && !string.IsNullOrEmpty(teacher.TimeZoneId) && teacher.TimeZoneId != Tz)
+                parts.Add($"{First(teacher.FullName)} sees {Time.SeenAt(_date, _start, Tz, teacher.TimeZoneId)}");
+            if (!string.IsNullOrEmpty(StudentZone) && StudentZone != Tz) parts.Add($"{First(StudentName)} sees {Time.SeenAt(_date, _start, Tz, StudentZone)}");
+            return parts.Count > 0 ? string.Join(" · ", parts) + "." : null;
+        }
+    }
+
+    private void ClearConflicts() => (_conflicts, _ack) = (null, false);
+
+    private bool CanChange(SessionListItemDto s) => s.Status == SessionStatus.Scheduled && s.StartUtc > DateTime.UtcNow
+        && (Me.Role == UserRole.InstitutionAdmin || (Me.Role == UserRole.Teacher && s.TeacherId == Me.Id));
+
+    private string Describe(SessionListItemDto s)
+    {
+        var start = Time.ToLocal(s.StartUtc, Tz);
+        return $"{s.SubjectName ?? s.Title} on {start:ddd d MMM}, {start:h:mm tt}";
+    }
+
+    private static IEnumerable<int> LengthsFor(int current) => Lengths.Contains(current) ? Lengths : Lengths.Append(current).Order();
+    private static string LengthLabel(int minutes) => minutes switch { 60 => "1 hour", 90 => "1½ hours", 120 => "2 hours", _ => $"{minutes} min" };
+
+    /// <summary>The class as it is now: its row version guards against two people changing it at once.</summary>
+    private async Task<bool> LoadDetail(SessionListItemDto s)
+    {
+        var (detail, error) = await Fetch(() => Api.GetAsync<SessionDetailDto>($"sessions/{s.Id}"));
+        if (detail is null) { Toasts.Show(error?.Describe() ?? "This class could not be opened.", ToastKind.Error); return false; }
+        _detail = detail;
+        return true;
+    }
+
+    private async Task OpenChange(SessionListItemDto s)
+    {
+        if (!await LoadDetail(s)) return;
+        var local = Time.ToLocal(_detail!.StartUtc, Tz);
+        (_date, _start, _minutes) = (DateOnly.FromDateTime(local), TimeOnly.FromDateTime(local), (int)(_detail.EndUtc - _detail.StartUtc).TotalMinutes);
+        (_reason, _conflicts, _ack, _studentOnly, _later, _teacherId) = (null, null, false, false, false, _detail.TeacherId);
+        // Admins may give the class to another teacher; the list is read once, when first needed.
+        if (IsAdmin && _teachers.Count == 0)
+            _teachers = (await Fetch(() => Api.GetAsync<PagedResult<TeacherDto>>("teachers?pageSize=100&status=Active"))).Value?.Items.OrderBy(t => t.FullName).ToList() ?? [];
+        _changing = s;
+        StateHasChanged();
+    }
+
+    private async Task SaveChange()
+    {
+        if (_changing is null || _detail is null) return;
+        var changed = 1;
+        var applyLater = _later && _detail.SeriesId is not null;
+        var ok = await Run(async () =>
+        {
+            try
+            {
+                var r = await Api.PostAsync<RescheduleSessionResponse>($"sessions/{_detail.Id}/reschedule",
+                    new RescheduleSessionRequest(Tz, _date, _start, _minutes, string.IsNullOrWhiteSpace(_reason) ? null : _reason.Trim(), _detail.RowVersion, _ack,
+                        IsAdmin && (_teacherId != _detail.TeacherId || applyLater) ? _teacherId : null, applyLater));
+                changed = r.Changed;
+                foreach (var w in r.Warnings) Toasts.Show(w, ToastKind.Info);
+            }
+            catch (ApiException ex) when (ex.Status == 409 && ex.Details is { ValueKind: System.Text.Json.JsonValueKind.Array } d
+                                          && d.EnumerateArray().All(c => c.TryGetProperty("kind", out _) && c.TryGetProperty("personName", out _)))
+            {
+                var rows = d.EnumerateArray().ToList();
+                _studentOnly = rows.All(c => c.GetProperty("kind").GetString() == "Student");
+                _conflicts = rows.Select(c =>
+                {
+                    var from = Time.ToLocal(c.GetProperty("startUtc").GetDateTime(), Tz);
+                    return $"{People.ShortName(c.GetProperty("personName").GetString())} has {c.GetProperty("sessionTitle").GetString()} on {from:ddd d MMM} at {from:h:mm tt}";
+                }).Distinct().ToList();
+                if (_conflicts.Count > 5) _conflicts = [.. _conflicts.Take(4), $"and {_conflicts.Count - 4} more dates"];
+                throw;
+            }
+        });
+        if (!ok) return;
+        Toasts.Show(changed switch { 0 => "Nothing was different, so nothing was changed.", 1 => "Class changed.", _ => $"{changed} classes changed." }, changed == 0 ? ToastKind.Info : ToastKind.Success);
+        if (changed == 0) { _changing = null; return; }
+        // What the class was, read before anything is reloaded (another row may be opened meanwhile).
+        var was = _detail;
+        var left = ZonedTime.ToUtc(_date, _start, Tz).Utc != was.StartUtc || (IsAdmin && _teacherId != was.TeacherId);
+        _changing = null;
+        await ReloadAsync();
+        await OnChanged.InvokeAsync();
+        // The class left its time (moved, or given to another teacher): that teacher's other classes of the day can take it.
+        if (left && _free is not null) await _free.OfferAsync(was.TeacherId, was.TeacherName, was.StartUtc, was.EndUtc, everyWeek: applyLater);
+    }
+
+    private async Task OpenCancel(SessionListItemDto s)
+    {
+        if (!await LoadDetail(s)) return;
+        (_note, _kind, _series) = ("", CancellationKind.Other, false);
+        _cancelling = s;
+    }
+
+    private async Task Cancel()
+    {
+        if (_cancelling is null || _detail is null) return;
+        var (was, series, kind) = (_detail, _series, _kind);
+        if (!await Run(() => Api.PostAsync($"sessions/{was.Id}/cancel", new CancelSessionRequest(_note.Trim(), series, kind)), "Class cancelled.")) return;
+        _cancelling = null;
+        await ReloadAsync();
+        await OnChanged.InvokeAsync();
+        // The teacher's other classes can take the time, unless it is free because the teacher is away or it is a holiday.
+        if (_free is not null && kind is not (CancellationKind.TeacherAbsent or CancellationKind.Holiday))
+            await _free.OfferAsync(was.TeacherId, was.TeacherName, was.StartUtc, was.EndUtc, everyWeek: series);
+    }
+}

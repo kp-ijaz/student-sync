@@ -28,6 +28,36 @@
                         <span class="caption">@string.Join(" · ", new[] { picked.Detail, StudentSubjectsLine }.Where(x => !string.IsNullOrEmpty(x)))</span></span>
                     <button type="button" class="btn btn-ghost btn-sm" @onclick="() => _pickStudent = true">Change<span class="sr-only"> student</span></button>
                 </div>
+                @* Said before anything is planned: classes can only be booked into prepaid hours. *@
+                <div class="bk-ready" role="status" aria-live="polite">
+                    @if (_hours is { } h)
+                    {
+                        @if (NoFreeHours)
+                        {
+                            <div class="easy-status bad"><Icon Name="timer" />
+                                <span><strong>@(h.HasHours ? $"{FirstName(picked.Name)} has no free hours" : $"Add hours for {FirstName(picked.Name)} first")</strong>
+                                    @(h.HasHours ? $"{Money.Hours(Math.Max(0, h.Left))} left, and {Money.Hours(h.Booked)} of them already booked. Add hours, or cancel a booked class, before adding classes."
+                                                 : "No hours have been added yet, so classes cannot be booked.")
+                                    @(IsAdmin ? "" : " Ask the office to add hours.")</span>
+                            </div>
+                            <div class="hours-fix">
+                                @if (IsAdmin) { <a class="btn btn-primary btn-sm" href="@($"/students/{picked.Id}#fees")"><Icon Name="plus" /> Add hours</a> }
+                                <button type="button" class="btn btn-secondary btn-sm" @onclick="BookedChanged">Check again</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="bk-ready-line"><Icon Name="timer" /><span><strong>@Money.Hours(h.Free) free to book</strong> · @Money.Hours(h.Left) left@(h.Booked > 0 ? $", {Money.Hours(h.Booked)} already booked" : "")</span></p>
+                        }
+                    }
+                    @if (_fees is { Due: > 0 } f)
+                    {
+                        <div class="warn-panel bk-due"><span><strong>@Money.Format(f.Due, f.CurrencyCode) of fees not paid yet</strong>@(f.OldestDueOn is { } since ? $" (since {since:d MMM})" : ""). You can still book classes.</span>
+                            <a class="easy-link inline" href="@($"/students/{picked.Id}#fees")">Open fees</a></div>
+                    }
+                </div>
+                <StudentClasses @ref="_booked" StudentId="picked.Id" Me="Me!" Title="Already booked" Class="bk-booked" StudentName="@picked.Name" StudentZone="@_studentZone"
+                                EmptyText="@($"{FirstName(picked.Name)} has no upcoming classes yet.")" OnChanged="BookedChanged" />
             }
             else
             {
@@ -123,16 +153,9 @@
                 <label class="bk-label" for="start">Start time *</label>
                 <div class="bk-control">
                     <div class="bk-time">
-                        <input id="start" type="time" class="input" @bind="_start" @bind:after="Changed" aria-describedby="tz-help" />
-                        @if (StudentZoneDiffers)
-                        {
-                            <div class="pair" role="group" aria-label="Time zone of this time">
-                                <button type="button" aria-pressed="@(Aria.Bool(_zone == Tz))" @onclick="() => SetZone(Tz)">@ZoneName(Tz)</button>
-                                <button type="button" aria-pressed="@(Aria.Bool(_zone == _studentZone))" @onclick="() => SetZone(_studentZone!)">@FirstName(SelectedStudent?.Name)’s time</button>
-                            </div>
-                        }
+                        <input id="start" type="time" class="input" @bind="_start" @bind:after="Changed" aria-describedby="@(ZoneHelp is null ? null : "tz-help")" />
                     </div>
-                    <span class="help" id="tz-help">@ZoneHelp</span>
+                    @if (ZoneHelp is { } zoneHelp) { <span class="help" id="tz-help">@zoneHelp</span> }
                 </div>
             </div>
 
@@ -152,10 +175,11 @@
             <h2 id="what-h" class="easy-step"><span class="planner-step-number" aria-hidden="true">3</span> Subjects and teachers</h2>
             @if (CanSplitByDay)
             {
-                <div class="pair bk-mode" role="group" aria-label="Subjects">
+                <div class="pair bk-mode" role="group" aria-label="Subject, teacher and time">
                     <button type="button" aria-pressed="@(Aria.Bool(!_perDay))" @onclick="() => SetPerDay(false)">Same every day</button>
                     <button type="button" aria-pressed="@(Aria.Bool(_perDay))" @onclick="() => SetPerDay(true)">Different each day</button>
                 </div>
+                @if (_perDay) { <p class="help bk-mode-help">Each day has its own subject, teacher, start time and length.</p> }
             }
             @if (!PerDayActive)
             {
@@ -175,21 +199,34 @@
                         <li class="wk-row @(PerDayActive ? "picker" : "") @(issue is { Blocking: true } ? "bad" : issue is not null ? "warn" : "")" id="@($"day-{Short(d).ToLowerInvariant()}")">
                             <div class="wk-day">
                                 <strong>@(Repeats ? Short(d) : _date.ToString("ddd"))</strong>
-                                <span>@(Repeats ? TimeOf(d).ToString("h:mm tt") : _date.ToString("d MMM"))</span>
+                                <span>@(Repeats ? $"{TimeOf(d):h:mm}–{TimeOf(d).AddMinutes(LengthOf(d)):h:mm tt}" : _date.ToString("d MMM"))</span>
                                 @* With two selects in the row, the status sits under the day so the teacher names are not cut off. *@
                                 @if (PerDayActive) { @DayState(d, issue) }
                             </div>
                             <div class="wk-what">
                                 @if (PerDayActive)
                                 {
+                                    var dayId = $"{Short(d).ToLowerInvariant()}-time";
                                     <SubjectTeacherPicker @key="d" Row="RowFor(d)" Subjects="_subjects" StudentSubjectIds="_studentSubjectIds" Teachers="_teachers"
                                                           StudentFirstName="@FirstName(SelectedStudent?.Name)" HasStudent="_studentId is not null" ShowTeacher="IsAdmin"
-                                                          LoadingSubjects="_loadingSubjects" Compact="true" IdPrefix="@($"{Short(d).ToLowerInvariant()}-")" DayName="@d.ToString()" OnChanged="Changed" />
+                                                          LoadingSubjects="_loadingSubjects" Compact="true" IdPrefix="@($"{Short(d).ToLowerInvariant()}-")" DayName="@d.ToString()" OnChanged="Changed">
+                                        <div class="field wk-time">
+                                            <label for="@dayId"><span class="sr-only">@d </span>Start time *</label>
+                                            <input id="@dayId" @key="(d, _dayInputVersion)" type="time" class="input" value="@TimeOf(d).ToString("HH:mm")" @onchange="e => DayTimePicked(d, e)" />
+                                        </div>
+                                        <div class="field wk-len">
+                                            <label for="@($"{Short(d).ToLowerInvariant()}-len")"><span class="sr-only">@d </span>Length *</label>
+                                            <select id="@($"{Short(d).ToLowerInvariant()}-len")" class="select" value="@LengthOf(d)" @onchange="e => DayLengthPicked(d, e)">
+                                                @foreach (var m in Lengths) { <option value="@m">@LengthLabel(m)</option> }
+                                            </select>
+                                        </div>
+                                    </SubjectTeacherPicker>
+                                    @if (SeesLine(d) is { } seesDay) { <span class="caption">@seesDay</span> }
                                 }
                                 else
                                 {
                                     <strong>@(SubjectName(row) is { Length: > 0 } sn ? $"{sn} · {TeacherShort(row)}".TrimEnd(' ', '·') : "Choose the subject above")</strong>
-                                    <span class="caption">@TimeOf(d).ToString("h:mm")–@TimeOf(d).AddMinutes(_duration).ToString("h:mm tt") @ZoneName(_zone)@if (_dayTimes.ContainsKey(d)) { <text> · </text><button type="button" class="easy-link inline" @onclick="() => ResetDayTime(d)">Use @_start.ToString("h:mm tt")<span class="sr-only"> on @d</span></button> }</span>
+                                    <span class="caption">@TimeOf(d).ToString("h:mm")–@TimeOf(d).AddMinutes(LengthOf(d)).ToString("h:mm tt")@if (SeesLine(d) is { } seesDay) { <text> · @seesDay</text> }@if (_dayTimes.ContainsKey(d)) { <text> · </text><button type="button" class="easy-link inline" @onclick="() => ResetDayTime(d)">Use @_start.ToString("h:mm tt")<span class="sr-only"> on @d</span></button> }</span>
                                 }
                             </div>
                             @if (!PerDayActive) { @DayState(d, issue) }
@@ -303,11 +340,13 @@
                 }
             }
         }
-        <div class="form-actions">
-            <button type="button" class="btn btn-primary planner-create" @onclick="Create" disabled="@(Busy || !CanCreate)">@(Busy ? "Creating…" : CreateLabel)</button>
-            <a class="btn btn-secondary" href="/sessions">Cancel</a>
-        </div>
     </aside>
+
+    @* The last thing on the page: Cancel and Create. On phones Create lives in the floating bar just below. *@
+    <div class="form-actions bk-actions">
+        <a class="btn btn-secondary" href="@(StudentParam is not null && _studentId is { } back ? $"/students/{back}" : "/sessions")">Cancel</a>
+        <button type="button" class="btn btn-primary planner-create" @onclick="Create" disabled="@(Busy || !CanCreate)">@(Busy ? "Creating…" : CreateLabel)</button>
+    </div>
 
     @* Phones and tablets: the summary sits below the form, so the outcome and Create float above the tab bar. *@
     <div class="bk-bar">
@@ -322,7 +361,7 @@
 
     private enum StartChoice { Today, Tomorrow, NextWeek, Pick }
     private enum Span { Once, Week1, Week2, Month1, Month3, Until }
-    private sealed record Part(WeekDays Days, SubjectTeacherPicker.PlanRow Row, TimeOnly Time);
+    private sealed record Part(WeekDays Days, SubjectTeacherPicker.PlanRow Row, TimeOnly Time, int Minutes);
     /// <summary>A problem on one weekday of the plan, in plain words, with what can fix it.</summary>
     private sealed record Issue(WeekDays Day, string DayName, bool Blocking, string Title, IReadOnlyList<string> Details, string Short,
         IReadOnlyList<LookupItem> FreeTeachers, IReadOnlyList<TimeOnly> FreeTimes, IReadOnlyList<DateOnly> Dates, int DayClassCount);
@@ -342,6 +381,9 @@
     private Guid? _studentId;
     private string? _studentZone;
     private string _zone = "UTC";
+    private HoursCheckDto? _hours;
+    private StudentFeesDto? _fees;
+    private StudentClasses? _booked;
     private bool _pickStudent = true, _online, _ack, _loadingSubjects, _perDay;
     private string _search = "";
     private string? _meetingUrl;
@@ -355,6 +397,8 @@
     private SubjectTeacherPicker.PlanRow _same = new();
     private readonly Dictionary<WeekDays, SubjectTeacherPicker.PlanRow> _dayRows = [];
     private readonly Dictionary<WeekDays, TimeOnly> _dayTimes = [];
+    private readonly Dictionary<WeekDays, int> _dayLengths = [];
+    private int _dayInputVersion;
     private readonly HashSet<DateOnly> _skip = [];
 
     private WeeklyPlanCheckResponse? _check;
@@ -370,6 +414,8 @@
     private bool PerDayActive => _perDay && CanSplitByDay;
     private LookupItem? SelectedStudent => _students.FirstOrDefault(s => s.Id == _studentId);
     private bool StudentZoneDiffers => _studentZone is not null && _studentZone != Tz;
+    /// <summary>Known as soon as the student is picked: nothing can be booked until hours are added (or a booked class is cancelled).</summary>
+    private bool NoFreeHours => _hours is { } h && (!h.HasHours || h.Free <= 0);
     private IEnumerable<LookupItem> FilteredStudents => string.IsNullOrWhiteSpace(_search) ? _students
         : _students.Where(s => s.Name.Contains(_search, StringComparison.OrdinalIgnoreCase) || (s.Detail ?? "").Contains(_search, StringComparison.OrdinalIgnoreCase));
 
@@ -401,6 +447,8 @@
     private static WeekDays Flag(DateOnly d) => RecurrencePattern.ToFlag(d.DayOfWeek);
     private SubjectTeacherPicker.PlanRow RowOf(WeekDays d) => PerDayActive ? RowFor(d) : _same;
     private TimeOnly TimeOf(WeekDays d) => _dayTimes.TryGetValue(d, out var t) ? t : _start;
+    /// <summary>A day's own length applies only while "Different each day" is on; otherwise every class has the chosen length.</summary>
+    private int LengthOf(WeekDays d) => PerDayActive && _dayLengths.TryGetValue(d, out var m) ? m : _duration;
 
     private SubjectTeacherPicker.PlanRow RowFor(WeekDays d)
     {
@@ -411,10 +459,10 @@
     /// <summary>The parts of the plan, in request order: days that share subject, teacher and time become one series.</summary>
     private List<Part> Parts()
     {
-        if (!Repeats) return [new Part(Flag(_date), _same, TimeOf(Flag(_date)))];
-        return SelectedDays.Select(d => (Day: d, Row: RowOf(d), Time: TimeOf(d)))
-            .GroupBy(x => (x.Row.SubjectId, x.Row.TeacherId, x.Time))
-            .Select(g => new Part(g.Aggregate(WeekDays.None, (all, x) => all | x.Day), g.First().Row, g.Key.Time))
+        if (!Repeats) return [new Part(Flag(_date), _same, TimeOf(Flag(_date)), _duration)];
+        return SelectedDays.Select(d => (Day: d, Row: RowOf(d), Time: TimeOf(d), Minutes: LengthOf(d)))
+            .GroupBy(x => (x.Row.SubjectId, x.Row.TeacherId, x.Time, x.Minutes))
+            .Select(g => new Part(g.Aggregate(WeekDays.None, (all, x) => all | x.Day), g.First().Row, g.Key.Time, g.Key.Minutes))
             .ToList();
     }
 
@@ -426,6 +474,7 @@
         {
             var list = new List<string>();
             if (_studentId is null) list.Add("Choose a student");
+            else if (NoFreeHours) list.Add(_hours!.HasHours ? $"Free some hours for {FirstName(SelectedStudent?.Name)}" : $"Add hours for {FirstName(SelectedStudent?.Name)}");
             if (Repeats && _days == WeekDays.None) list.Add("Pick at least one day");
             if (_span == Span.Until && (_until is null || _until < _date)) list.Add("Pick an end date after the start date");
             if (_loadingSubjects) { list.Add("Loading the student’s subjects…"); return list; }
@@ -466,17 +515,6 @@
     }
     private string CreateLabel => CheckIsCurrent && ClassCount > 0 ? (ClassCount == 1 ? "Create class" : $"Create {ClassCount} classes") : "Create classes";
 
-    private string WhenLabel
-    {
-        get
-        {
-            string Range(TimeOnly t) => $"{t:h:mm tt}–{t.AddMinutes(_duration):h:mm tt}";
-            var days = Repeats ? string.Join(", ", SelectedDays.Select(Short)) : _date.ToString("ddd d MMM yyyy");
-            var extra = _dayTimes.Where(x => !Repeats ? x.Key == Flag(_date) : _days.HasFlag(x.Key)).Select(x => $"{Short(x.Key)} {Range(x.Value)}").ToList();
-            return $"{days} · {Range(Repeats ? _start : TimeOf(Flag(_date)))} {ZoneName(_zone)}" + (extra.Count > 0 && Repeats ? $" (except {string.Join(", ", extra)})" : "");
-        }
-    }
-
     private string DatesLabel => !Repeats ? $"Once, {_date:ddd d MMM yyyy}"
         : EndDate is { } end ? $"{_date:d MMM} – {end:d MMM yyyy}" : "Pick an end date";
 
@@ -485,7 +523,10 @@
         var days = Repeats ? string.Join(", ", AllDays.Where(d => p.Days.HasFlag(d)).Select(Short)) : _date.ToString("ddd d MMM");
         var subject = _subjects.FirstOrDefault(s => s.Id == p.Row.SubjectId)?.Name ?? "—";
         var teacher = IsAdmin ? _teachers.FirstOrDefault(t => t.Id == p.Row.TeacherId)?.FullName : Me?.FullName;
-        var time = p.Time != _start || !Repeats ? $" · {p.Time:h:mm tt}" : "";
+        // Once any day has its own time, every line says its time.
+        var parts = Parts();
+        var time = !Repeats || parts.Any(x => x.Time != _start) ? $" · {p.Time:h:mm tt}" : "";
+        if (parts.Any(x => x.Minutes != _duration)) time += $" · {LengthLabel(p.Minutes)}";
         return ($"{days} · {subject} · {People.ShortName(teacher)}{time}", AllDays.FirstOrDefault(d => p.Days.HasFlag(d)));
     });
 
@@ -493,9 +534,34 @@
         ? $"{FirstName(SelectedStudent?.Name)} sees {Time.ToLocal(first.StartUtc, _studentZone!):h:mm tt} {ZoneName(_studentZone!)}; you see {Time.ToLocal(first.StartUtc, Tz):h:mm tt} {ZoneName(Tz)}."
         : null;
 
-    private string ZoneHelp => StudentZoneDiffers
-        ? $"{FirstName(SelectedStudent?.Name)} lives in another time zone and always sees classes in their own time."
-        : $"Times are in {ZoneName(Tz)}.";
+    /// <summary>
+    /// Times are typed in the admin's (or teacher's) own time. Everyone else sees the class in their own time, so the
+    /// screen only speaks about time zones when the student's differs, and then says what the student will see.
+    /// </summary>
+    private string? ZoneHelp => StudentZoneDiffers
+        ? $"Your time. {FirstName(SelectedStudent?.Name)} sees {SeenAt(Repeats ? FirstDateOn(_days) : _date, _start, _studentZone!)}."
+        : null;
+
+    /// <summary>"7:30 pm India time": a wall-clock time of the plan as someone in another time zone sees it.</summary>
+    private string SeenAt(DateOnly date, TimeOnly time, string tz) => Time.SeenAt(date, time, _zone, tz);
+
+    /// <summary>The first date of the plan that falls on one of these weekdays (the start date when none is chosen).</summary>
+    private DateOnly FirstDateOn(WeekDays days)
+    {
+        for (var i = 0; i < 7; i++) if (days.HasFlag(Flag(_date.AddDays(i)))) return _date.AddDays(i);
+        return _date;
+    }
+
+    /// <summary>What the teacher and the student see for a day's class, when they live in another time zone.</summary>
+    private string? SeesLine(WeekDays d)
+    {
+        var date = Repeats ? FirstDateOn(d) : _date;
+        var parts = new List<string>();
+        if (IsAdmin && _teachers.FirstOrDefault(t => t.Id == RowOf(d).TeacherId) is { } teacher && !string.IsNullOrEmpty(teacher.TimeZoneId) && teacher.TimeZoneId != Tz)
+            parts.Add($"{FirstName(teacher.FullName)} sees {SeenAt(date, TimeOf(d), teacher.TimeZoneId)}");
+        if (StudentZoneDiffers) parts.Add($"{FirstName(SelectedStudent?.Name)} sees {SeenAt(date, TimeOf(d), _studentZone!)}");
+        return parts.Count > 0 ? string.Join(" · ", parts) : null;
+    }
 
     // ---------- Clashes, per weekday ----------
     private IEnumerable<WeekDays> IssueDays => (Repeats ? SelectedDays : [Flag(_date)]).Where(d => IssueFor(d) is not null);
@@ -619,6 +685,7 @@
 
     private string BarTitle => BarKind switch
     {
+        "todo" when NoFreeHours => _hours!.HasHours ? "No free hours" : "Add hours first",
         "todo" => "Not ready yet",
         "wait" => "Checking dates…",
         "bad" when _checkError is not null => "Could not check the dates",
@@ -632,6 +699,7 @@
 
     private string? BarSub => BarKind switch
     {
+        "todo" when NoFreeHours => $"{FirstName(SelectedStudent?.Name)} needs hours to book classes",
         "todo" => Missing.Count == 1 ? "1 thing left to choose" : $"{Missing.Count} things left to choose",
         "bad" when HoursShort is not null => "Add hours or book fewer classes",
         "bad" when _checkError is null && ClassCount > 0 => "Fix it in the week list",
@@ -644,19 +712,7 @@
     private static string LengthLabel(int minutes) => minutes switch { 60 => "1 hour", 90 => "1½ hours", 120 => "2 hours", _ => $"{minutes} min" };
     private static string FirstName(string? name) => (People.ShortName(name)).Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
 
-    /// <summary>Plain names for the time zones the centre works with; others use their city.</summary>
-    private static string ZoneName(string tz) => tz switch
-    {
-        "Asia/Dubai" => "UAE time",
-        "Asia/Kolkata" or "Asia/Calcutta" => "India time",
-        "Asia/Riyadh" => "Saudi time",
-        "Asia/Qatar" => "Qatar time",
-        "Asia/Muscat" => "Oman time",
-        "Asia/Kuwait" => "Kuwait time",
-        "Asia/Bahrain" => "Bahrain time",
-        "Europe/London" => "UK time",
-        _ => $"{tz[(tz.LastIndexOf('/') + 1)..].Replace('_', ' ')} time",
-    };
+    private static string ZoneName(string tz) => Time.ZoneName(tz);
 
     // ---------- Loading ----------
     protected override async Task LoadAsync()
@@ -690,6 +746,8 @@
         _search = "";
         _studentSubjectIds = [];
         _studentZone = null;
+        _hours = null;
+        _fees = null;
         _zone = Tz;
         _skip.Clear();
         _loadingSubjects = true;
@@ -698,9 +756,16 @@
         // Teachers can read both only for students they already teach; otherwise all subjects and their own time are used.
         var subjects = Fetch(() => Api.GetAsync<StudentSubjectsDto>($"students/{id}/subjects"));
         var profile = Fetch(() => Api.GetAsync<StudentProfileDto>($"students/{id}"));
-        if ((await subjects).Value is { } s)
+        // Hours first (everyone who books), unpaid fees for the admin only: both are said before any class is planned.
+        var hours = Fetch(() => Api.GetAsync<HoursCheckDto>($"sessions/student-hours/{id}"));
+        var fees = IsAdmin ? Fetch(() => Api.GetAsync<StudentFeesDto>($"students/{id}/fees")) : Task.FromResult<(StudentFeesDto?, ApiException?)>((null, null));
+        var (subjectsResult, profileResult, hoursResult, feesResult) = (await subjects, await profile, await hours, await fees);
+        if (_studentId != id) return; // another student was picked meanwhile
+        if (subjectsResult.Value is { } s)
             _studentSubjectIds = s.Core.Select(x => x.Id).Concat(s.ChoiceGroups.SelectMany(g => g.ChosenSubjectIds)).Concat(s.Additional.Select(x => x.Id)).ToHashSet();
-        if ((await profile).Value is { } p && !string.IsNullOrEmpty(p.Student.TimeZoneId)) _studentZone = p.Student.TimeZoneId;
+        if (profileResult.Value is { } p && !string.IsNullOrEmpty(p.Student.TimeZoneId)) _studentZone = p.Student.TimeZoneId;
+        _hours = hoursResult.Value;
+        _fees = feesResult.Item1;
         _loadingSubjects = false;
         foreach (var row in _dayRows.Values.Append(_same))
         {
@@ -736,20 +801,48 @@
     private Task ToggleDay(WeekDays d)
     {
         _days ^= d;
-        if (!_days.HasFlag(d)) _dayTimes.Remove(d);
+        if (!_days.HasFlag(d)) { _dayTimes.Remove(d); _dayLengths.Remove(d); }
         _skip.RemoveWhere(x => Flag(x) == d);
         return Changed();
     }
 
     private Task SetDuration(int minutes) { _duration = minutes; return Changed(); }
-    private Task SetZone(string tz) { _zone = tz; _skip.Clear(); return Changed(); }
+
+    /// <summary>A day's own start time ("Different each day"); the same time as the others removes the exception.</summary>
+    private Task DayTimePicked(WeekDays d, ChangeEventArgs e)
+    {
+        if (TimeOnly.TryParse(e.Value as string, System.Globalization.CultureInfo.InvariantCulture, out var time)) return MoveDay(d, time);
+        // The box was emptied: the day goes back to the shared start time, and the box shows it again.
+        _dayTimes.Remove(d);
+        _dayInputVersion++;
+        return Changed();
+    }
+
+    /// <summary>A day's own length ("Different each day"); the same length as the others removes the exception.</summary>
+    private Task DayLengthPicked(WeekDays d, ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value as string, out var minutes) || !Lengths.Contains(minutes)) return Task.CompletedTask;
+        if (minutes == _duration) _dayLengths.Remove(d); else _dayLengths[d] = minutes;
+        return Changed();
+    }
+
+    /// <summary>A booked class was moved or cancelled from this screen: hours and clashes are different now.</summary>
+    private async Task BookedChanged()
+    {
+        if (_studentId is { } id)
+        {
+            var fresh = (await Fetch(() => Api.GetAsync<HoursCheckDto>($"sessions/student-hours/{id}"))).Value;
+            if (_studentId == id && fresh is not null) _hours = fresh;
+        }
+        await Changed();
+    }
     private Task ResetDayTime(WeekDays d) { _dayTimes.Remove(d); return Changed(); }
     private Task UndoSkip() { _skip.Clear(); return Changed(); }
 
     private Task SetPerDay(bool perDay)
     {
         // Each day starts from the shared choice, so only the days that differ need changing.
-        if (perDay && !_perDay) { _dayRows.Clear(); foreach (var d in SelectedDays) _dayRows[d] = _same.Copy(); }
+        if (perDay && !_perDay) { _dayRows.Clear(); _dayLengths.Clear(); foreach (var d in SelectedDays) _dayRows[d] = _same.Copy(); }
         _perDay = perDay;
         return Changed();
     }
@@ -787,7 +880,7 @@
             var skip = _skip.Where(x => Repeats ? p.Days.HasFlag(Flag(x)) : x == _date).Order().ToList();
             return new CreateSessionRequest(
                 string.IsNullOrEmpty(student) ? subject : $"{subject} · {student}", SessionType.OneToOne, IsAdmin ? p.Row.TeacherId : null,
-                null, null, null, p.Row.SubjectId, null, _studentId is { } id ? [id] : [], _zone, _date, p.Time, _duration,
+                null, null, null, p.Row.SubjectId, null, _studentId is { } id ? [id] : [], _zone, _date, p.Time, p.Minutes,
                 _online ? DeliveryMode.Online : DeliveryMode.InPerson, _online ? _meetingUrl : null, null, null, recurrence,
                 false, skip.Count > 0 ? skip : null);
         }).ToList();
