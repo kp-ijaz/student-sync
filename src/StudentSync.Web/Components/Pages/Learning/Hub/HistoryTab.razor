@@ -22,6 +22,7 @@
         ScheduleChangeType.Rescheduled => $"Rescheduled from {Time.Short(c.PreviousStartUtc!.Value, Tz)} to {Time.Short(c.NewStartUtc!.Value, Tz)}",
         ScheduleChangeType.Cancelled => "Cancelled",
         ScheduleChangeType.TeacherChanged => "Teacher changed",
+        ScheduleChangeType.SubjectChanged => "Subject changed",
         ScheduleChangeType.ParticipantAdded => $"{c.StudentName} added",
         _ => $"{c.StudentName} removed",
     };

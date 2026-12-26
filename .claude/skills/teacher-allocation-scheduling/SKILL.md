@@ -72,6 +72,8 @@ teacher capacity; student-availability conflict check. (Teacher substitution wit
   Any new place that cancels or moves a class should call `OfferAsync(teacherId, teacherName, oldStartUtc, oldEndUtc,
   everyWeek)`, except when the class was cancelled as Teacher absent or Holiday. Tests: `FreeTimeTests`,
   `tests/e2e/puppeteer/free-slot.mjs`.
+- The Change dialog also changes the subject (`RescheduleSessionRequest.SubjectId` → `LearningSession.ChangeSubject`,
+  history `SubjectChanged`): admins any subject in use, teachers only their own; a subject with one teacher fills it in.
 - A class keeps the time zone it was booked in: `ChangeAsync` never writes the caller's zone onto the class (callers
   send their own zone only to say what the typed time means). Accepting a student's request needs a new time.
 

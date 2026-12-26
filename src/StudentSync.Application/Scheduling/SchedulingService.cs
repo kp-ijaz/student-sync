@@ -718,6 +718,15 @@ public sealed class SchedulingService(
             if (named.Status != PersonStatus.Active) throw RequestValidationException.For("teacherId", "Choose a teacher who is active.");
         }
 
+        // Another subject: anyone who may change the class, but a teacher only into a subject they teach.
+        Subject? subject = null;
+        if (r.SubjectId is { } wantedSubject && targets.Any(t => t.SubjectId != wantedSubject))
+        {
+            subject = await db.Subjects.FirstOrDefaultAsync(x => x.Id == wantedSubject, ct) ?? throw RequestValidationException.For("subjectId", "Subject not found.");
+            if (subject.Status != CatalogStatus.Active) throw RequestValidationException.For("subjectId", "Choose a subject that is in use.");
+            await access.EnsureTeachesSubjectAsync(wantedSubject, "teach classes", ct);
+        }
+
         var dayShift = r.LocalDate.DayNumber - DateOnly.FromDateTime(ZonedTime.ToLocal(s.StartUtc, r.TimeZoneId)).DayNumber;
         var moves = targets.Select(t =>
         {
@@ -781,7 +790,27 @@ public sealed class SchedulingService(
                 givenAway.Add((t, from, m.Teacher));
             }
         }
-        var changedIds = movedInTime.Select(x => x.Session.Id).Concat(givenAway.Select(x => x.Session.Id)).Distinct().ToList();
+        var newSubject = new List<LearningSession>();
+        if (subject is not null)
+        {
+            var oldIds = targets.Where(t => t.SubjectId is not null && t.SubjectId != subject.Id).Select(t => t.SubjectId!.Value).Distinct().ToList();
+            var oldNames = await db.Subjects.Where(x => oldIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
+            foreach (var t in targets.Where(t => t.SubjectId != subject.Id))
+            {
+                var old = t.SubjectId is { } o && oldNames.TryGetValue(o, out var n) ? n : null;
+                var what = $"{old ?? "No subject"} → {subject.Name}";
+                var text = reason is null ? what : $"{what}. {reason}";
+                db.SessionChanges.Add(t.ChangeSubject(subject.Id, subject.CourseId, old, subject.Name, text.Length > 500 ? text[..500] : text, user.UserId, clock.UtcNow));
+                audit.Record("session.subject_changed", "LearningSession", t.Id, what);
+                newSubject.Add(t);
+            }
+            // Said, not refused: a substitute may take a class in a subject that is not on their profile.
+            var finalTeachers = moves.Where(m => newSubject.Contains(m.Session)).Select(m => m.Teacher).Distinct().ToList();
+            var listed = await db.TeacherSubjects.Where(x => x.SubjectId == subject.Id && finalTeachers.Contains(x.TeacherId)).Select(x => x.TeacherId).ToListAsync(ct);
+            foreach (var teacherId in finalTeachers.Except(listed))
+                warnings.Add($"{NameOf(teacherId)} is not listed as a teacher of {subject.Name}.");
+        }
+        var changedIds = movedInTime.Select(x => x.Session.Id).Concat(givenAway.Select(x => x.Session.Id)).Concat(newSubject.Select(x => x.Id)).Distinct().ToList();
         if (changedIds.Count == 0) return new RescheduleSessionResponse(warnings, 0);
 
         // A student's pending postpone/reschedule request follows the class to its new teacher, who answers it now.
@@ -800,8 +829,8 @@ public sealed class SchedulingService(
         var more = changedIds.Count > 1 ? $" and {Count(changedIds.Count - 1)} after it" : "";
         var newTeacherText = givenAway.Count > 0 ? $" Teacher: {NameOf(givenAway[0].To)}." : "";
         await notify.NotifyAsync(await notify.WithGuardiansAsync(studentIds, ct), NotificationType.SessionRescheduled,
-            movedInTime.Count == 0 ? $"New teacher for your class: {s.Title}" : $"Class rescheduled: {s.Title}",
-            $"{(movedInTime.Count > 0 ? "Now " : "")}{DescribeLocal(firstChanged.Start, firstChanged.Session.TimeZoneId)}{more}.{newTeacherText}", $"/sessions/{firstChanged.Session.Id}",
+            movedInTime.Count > 0 ? $"Class rescheduled: {s.Title}" : givenAway.Count > 0 ? $"New teacher for your class: {s.Title}" : $"Subject changed: {s.Title}",
+            $"{(movedInTime.Count > 0 ? "Now " : "")}{DescribeLocal(firstChanged.Start, firstChanged.Session.TimeZoneId)}{more}.{newTeacherText}{(newSubject.Count > 0 ? $" Subject: {subject!.Name}." : "")}", $"/sessions/{firstChanged.Session.Id}",
             $"session-changed:{s.Id}:{stamp}", ct);
         foreach (var lost in givenAway.GroupBy(g => g.From).Where(g => g.Key != user.UserId))
             await notify.NotifyAsync([lost.Key], NotificationType.SessionCancelled, $"{(lost.Count() == 1 ? "Class" : "Classes")} given to another teacher: {s.Title}",
@@ -817,6 +846,12 @@ public sealed class SchedulingService(
             await notify.NotifyAsync([kept.Key], NotificationType.SessionRescheduled, $"Class rescheduled: {s.Title}",
                 $"Now {DescribeLocal(kept.First().Session.StartUtc, ZoneOf(kept.Key))}{(kept.Count() > 1 ? $" and {Count(kept.Count() - 1)} after it" : "")}.",
                 $"/sessions/{kept.First().Session.Id}", $"session-rescheduled-teacher:{s.Id}:{stamp}", ct);
+        // The office changed only the subject of a teacher's class: the teacher is told that too.
+        var movedIdSet = movedInTime.Select(x => x.Session.Id).ToHashSet();
+        foreach (var same in newSubject.Where(x => !gainedIds.Contains(x.Id) && !movedIdSet.Contains(x.Id) && x.TeacherId != user.UserId).GroupBy(x => x.TeacherId))
+            await notify.NotifyAsync([same.Key], NotificationType.SessionRescheduled, $"Subject changed: {s.Title}",
+                $"{subject!.Name}, {DescribeLocal(same.First().StartUtc, ZoneOf(same.Key))}{(same.Count() > 1 ? $" and {Count(same.Count() - 1)} after it" : "")}.",
+                $"/sessions/{same.First().Id}", $"session-subject-teacher:{s.Id}:{stamp}", ct);
         await db.SaveChangesAsync(ct);
 
         if (moves.Any(m => m.Resolution != LocalTimeResolution.Exact)) warnings.Add("A local time was adjusted for daylight saving.");

@@ -26,6 +26,23 @@ installed on this machine). Not committed, not deployed.
 Limits: the later-classes option follows one weekday of one weekly plan; classes booked one by one are changed one by
 one. A teacher change does not check that the new teacher teaches the subject (the list shows subject teachers first).
 
+### Change class: the subject too (2026-12-27, owner request)
+
+Built: the Change dialog (Add classes ▸ Already booked, and the student's page) now changes everything about a booked
+class in one save: subject (the student's subjects first, then every subject grouped by class), date, start time,
+length and, for admins, the teacher; optionally for the later classes of the weekly plan. Picking a subject with exactly
+one teacher fills that teacher in; a teacher who is not listed for the subject is said, not refused. Admins: any subject
+in use; a teacher: only subjects she teaches. Server: `RescheduleSessionRequest.SubjectId`, `LearningSession.ChangeSubject`
+(chapter cleared, a title that names the old subject follows the new one), history `ScheduleChangeType.SubjectChanged`
+(enum stored as text: no migration), student and teacher told.
+
+Verified locally: `ChangeClassTests` 7/7 (two new cases) and the other scheduling test classes pass; unit 341/341;
+`add-classes-flow.mjs` (subject changed in the dialog, teacher filled in, later weekly class and title follow) and
+`free-slot.mjs` pass in a browser. The full integration run (183 tests) was made between 20:00 and 24:00 UTC and had
+3–5 failures: `MarketingTests` (2) and `DeletedPeopleTests` (1) fail at that hour on the previous commit too (they take
+"today" in UTC while the institute's day has already changed), plus the known intermittent `StudentAdmissionTests`
+duplicate and one `ClassChangeTests` case that passed when rerun. Not deployed.
+
 ### A time that became free (2026-12-26, owner request)
 
 Built: when a class is cancelled or moved away, the screen says "This time is free now" and lists that teacher's other

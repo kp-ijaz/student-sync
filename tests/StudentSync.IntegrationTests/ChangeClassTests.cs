@@ -173,6 +173,78 @@ public sealed class ChangeClassTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task The_subject_can_be_changed_for_one_class_or_for_the_later_classes_too()
+    {
+        var x = await SetupAsync(76);
+        // The plan was booked as "Maths · Change class (demo)" in Amira's first subject; Priya's first subject is another one.
+        var other = x.Priya.Subjects.First(su => x.Amira.Subjects.All(a => a.Id != su.Id));
+        var sundays = x.Classes.Where(c => UaeDay(c) == DayOfWeek.Sunday).ToList();
+        var keep = new RescheduleSessionRequest("Asia/Dubai", x.Sunday, new TimeOnly(3, 0), 60, "Needs help there (test)", "");
+
+        // One class: only that class has the new subject; time and teacher stay; history says what it was.
+        var one = await ChangeAsync(x.Admin, sundays[0], keep with { SubjectId = other.Id });
+        var changed = (await one.Content.ReadFromJsonAsync<RescheduleSessionResponse>(ApiFixture.Json))!;
+        Assert.Equal(1, changed.Changed);
+        Assert.Contains(changed.Warnings, w => w.Contains("is not listed as a teacher of"));
+        var detail = await x.Admin.Get<SessionDetailDto>($"sessions/{sundays[0].Id}");
+        Assert.Equal((other.Id, x.Amira.Id, sundays[0].StartUtc), (detail.SubjectId!.Value, detail.TeacherId, detail.StartUtc));
+        Assert.Null(detail.ChapterId);
+        Assert.Equal(x.Subject, (await x.Admin.Get<SessionDetailDto>($"sessions/{sundays[1].Id}")).SubjectId);
+        Assert.Contains(await x.Admin.Get<List<ScheduleChangeDto>>($"sessions/{sundays[0].Id}/history"),
+            h => h.ChangeType == ScheduleChangeType.SubjectChanged && h.Reason!.Contains("→") && h.Reason.Contains("Needs help there (test)"));
+
+        // Saving the same again changes nothing.
+        var again = await ChangeAsync(x.Admin, sundays[0], keep with { SubjectId = other.Id });
+        Assert.Equal(0, (await again.Content.ReadFromJsonAsync<RescheduleSessionResponse>(ApiFixture.Json))!.Changed);
+
+        // Subject and teacher together, for this and the later Sundays: all three are Priya's classes in her subject.
+        var all = await ChangeAsync(x.Admin, sundays[0], keep with { SubjectId = other.Id, TeacherId = x.Priya.Id, ApplyToLaterInSeries = true });
+        Assert.Equal(3, (await all.Content.ReadFromJsonAsync<RescheduleSessionResponse>(ApiFixture.Json))!.Changed);
+        foreach (var c in sundays)
+        {
+            var d = await x.Admin.Get<SessionDetailDto>($"sessions/{c.Id}");
+            Assert.Equal((other.Id, x.Priya.Id), (d.SubjectId!.Value, d.TeacherId));
+        }
+        // Tuesdays are untouched.
+        Assert.All(x.Classes.Where(c => UaeDay(c) == DayOfWeek.Tuesday), c => Assert.Equal(x.Amira.Id, c.TeacherId));
+
+        // A teacher may change her own class only into a subject she teaches; an unknown subject is refused.
+        var amira = await api.LoginAsync(Accounts.Amira);
+        var tuesday = x.Classes.First(c => UaeDay(c) == DayOfWeek.Tuesday);
+        var tuesdayTime = new RescheduleSessionRequest("Asia/Dubai", x.Sunday.AddDays(2), new TimeOnly(3, 0), 60, null, "");
+        Assert.Equal(HttpStatusCode.BadRequest, (await ChangeAsync(amira, tuesday, tuesdayTime with { SubjectId = other.Id })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ChangeAsync(x.Admin, tuesday, tuesdayTime with { SubjectId = Guid.NewGuid() })).StatusCode);
+        Assert.Equal(x.Subject, (await x.Admin.Get<SessionDetailDto>($"sessions/{tuesday.Id}")).SubjectId);
+    }
+
+    [Fact]
+    public async Task A_title_that_names_the_subject_follows_the_new_subject()
+    {
+        var admin = await api.LoginAsync(Accounts.Admin);
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var student = (await admin.Post<CreatedPersonResponse>("students", new CreateStudentRequest($"Subject Change {tag} (Demo Student)", $"subject-{tag}@horizon.example.test", $"SC-{tag}", null, null, "Asia/Dubai"))).Id;
+        await admin.Post<IdResponse>($"students/{student}/packages", new SavePackageRequest(2, 1000));
+        var teachers = (await admin.Get<PagedResult<TeacherDto>>("teachers?pageSize=100")).Items;
+        var amira = teachers.Single(t => t.Email == Accounts.Amira);
+        var from = amira.Subjects.First();
+        var to = teachers.Single(t => t.Email == Accounts.Priya).Subjects.First(su => su.Id != from.Id);
+        var day = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7 * 74);
+        var created = await admin.Post<CreateSessionResponse>("sessions/batch", new CreateSessionBatchRequest([new CreateSessionRequest($"{from.Name} · Tag{tag}", SessionType.OneToOne,
+            amira.Id, null, null, null, from.Id, null, [student], "Asia/Dubai", day, new TimeOnly(1, 5), 60, DeliveryMode.InPerson, null, null, null, null)]));
+        var id = created.SessionIds.Single();
+        var detail = await admin.Get<SessionDetailDto>($"sessions/{id}");
+
+        var response = await admin.PostRaw($"sessions/{id}/reschedule", new RescheduleSessionRequest("Asia/Dubai", day, new TimeOnly(1, 5), 60, null, detail.RowVersion, SubjectId: to.Id));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        detail = await admin.Get<SessionDetailDto>($"sessions/{id}");
+        Assert.Equal($"{to.Name} · Tag{tag}", detail.Title);
+        Assert.Equal(to.Name, detail.SubjectName);
+        // The teacher is told that the office changed the subject of her class.
+        var inbox = await (await api.LoginAsync(Accounts.Amira)).Get<PagedResult<NotificationDto>>("notifications?pageSize=50");
+        Assert.Contains(inbox.Items, n => n.Link == $"/sessions/{id}" && n.Title.StartsWith("Subject changed"));
+    }
+
+    [Fact]
     public async Task Classes_changed_together_cannot_land_on_each_other()
     {
         var x = await SetupAsync(88);

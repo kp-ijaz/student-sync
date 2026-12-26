@@ -54,6 +54,28 @@
         <div class="stack">
             <p class="small muted">@(c.SubjectName ?? c.Title) with @People.ShortName(c.TeacherName). The teacher and the student are told about the change.</p>
             <div class="form-grid">
+                @if (_subjects.Count > 0)
+                {
+                    <div class="field full"><label for="sc-subject">Subject *</label>
+                        <select id="sc-subject" class="select" value="@(_subjectId?.ToString() ?? "")" @onchange="SubjectPicked">
+                            @* The class's own subject is always listed, also when it is no longer in use or not one the teacher teaches. *@
+                            @if (_detail is { SubjectId: { } now } && _subjects.All(x => x.Id != now)) { <option value="@now">@_detail.SubjectName (now)</option> }
+                            @if (_detail is { SubjectId: null }) { <option value="">No subject</option> }
+                            @if (StudentSubjects.Count > 0)
+                            {
+                                <optgroup label="@(First(StudentName) is { Length: > 0 } first ? $"{first}’s subjects" : "This student’s subjects")">
+                                    @foreach (var x in StudentSubjects) { <option value="@x.Id">@x.Name (@x.CourseName)</option> }
+                                </optgroup>
+                            }
+                            @foreach (var course in _subjects.Where(x => !_studentSubjectIds.Contains(x.Id)).GroupBy(x => x.CourseName))
+                            {
+                                <optgroup label="@course.Key">
+                                    @foreach (var x in course) { <option value="@x.Id">@x.Name</option> }
+                                </optgroup>
+                            }
+                        </select>
+                    </div>
+                }
                 <div class="field"><label for="sc-date">Date *</label><input id="sc-date" type="date" class="input" @bind="_date" @bind:after="ClearConflicts" /></div>
                 <div class="field"><label for="sc-start">Start time *</label><input id="sc-start" type="time" class="input" @bind="_start" @bind:after="ClearConflicts" /></div>
                 <div class="field"><label for="sc-len">Length *</label>
@@ -69,7 +91,7 @@
                             @if (_detail is { } current && _teachers.All(t => t.Id != current.TeacherId)) { <option value="@current.TeacherId">@current.TeacherName (now)</option> }
                             @if (SubjectTeachers.Count > 0 && SubjectTeachers.Count < _teachers.Count)
                             {
-                                <optgroup label="@($"Teaches {_detail?.SubjectName}")">@foreach (var t in SubjectTeachers) { <option value="@t.Id">@t.FullName</option> }</optgroup>
+                                <optgroup label="@($"Teaches {PickedSubjectName}")">@foreach (var t in SubjectTeachers) { <option value="@t.Id">@t.FullName</option> }</optgroup>
                                 <optgroup label="Other teachers">@foreach (var t in _teachers.Except(SubjectTeachers)) { <option value="@t.Id">@t.FullName</option> }</optgroup>
                             }
                             else
@@ -77,6 +99,7 @@
                                 @foreach (var t in _teachers) { <option value="@t.Id">@t.FullName</option> }
                             }
                         </select>
+                        @if (TeacherNotListed is { } notListed) { <span class="help">@notListed</span> }
                     </div>
                 }
                 <div class="field full"><label for="sc-why">Reason</label><input id="sc-why" class="input" maxlength="200" placeholder="For example: School event" @bind="_reason" /></div>
@@ -84,7 +107,7 @@
             @if (SeesLine is { } sees) { <p class="help sc-sees">Your time. @sees</p> }
             @if (_detail?.SeriesId is not null)
             {
-                <label class="check"><input type="checkbox" @bind="_later" @bind:after="ClearConflicts" /> Also change the later @Time.ToLocal(_detail.StartUtc, Tz).DayOfWeek classes of this weekly plan the same way@(IsAdmin && _teachers.Count > 0 ? " (time, length and teacher)" : "")</label>
+                <label class="check"><input type="checkbox" @bind="_later" @bind:after="ClearConflicts" /> Also change the later @Time.ToLocal(_detail.StartUtc, Tz).DayOfWeek classes of this weekly plan the same way@(IsAdmin && _teachers.Count > 0 ? " (subject, time, length and teacher)" : _subjects.Count > 0 ? " (subject, time and length)" : "")</label>
             }
             @if (_conflicts is not null)
             {
@@ -165,6 +188,10 @@
     private List<SessionListItemDto> _sessions = [];
     private bool _loading = true, _showAll, _ack, _studentOnly, _series, _later;
     private List<TeacherDto> _teachers = [];
+    private List<SubjectDto> _subjects = [];
+    private HashSet<Guid> _studentSubjectIds = [];
+    private bool _subjectsLoaded;
+    private Guid? _subjectId;
     private Guid _teacherId;
     private Guid _loadedFor;
     private SessionListItemDto? _changing, _cancelling;
@@ -181,6 +208,7 @@
     {
         if (_loadedFor == StudentId) return;
         _loadedFor = StudentId;
+        _subjectsLoaded = false; // another student: their own subjects are listed first
         _showAll = false;
         await ReloadAsync();
     }
@@ -197,7 +225,20 @@
     }
 
     private bool IsAdmin => Me.Role == UserRole.InstitutionAdmin;
-    private List<TeacherDto> SubjectTeachers => _detail?.SubjectId is { } subject ? _teachers.Where(t => t.Subjects.Any(x => x.Id == subject)).ToList() : [];
+    private List<TeacherDto> SubjectTeachers => _subjectId is { } subject ? _teachers.Where(t => t.Subjects.Any(x => x.Id == subject)).ToList() : [];
+    private List<SubjectDto> StudentSubjects => _subjects.Where(x => _studentSubjectIds.Contains(x.Id)).ToList();
+    private string? PickedSubjectName => _subjects.FirstOrDefault(x => x.Id == _subjectId)?.Name ?? _detail?.SubjectName;
+    /// <summary>Said, not refused: a substitute may take a class in a subject that is not on their profile.</summary>
+    private string? TeacherNotListed => _subjectId is not null && SubjectTeachers.Count > 0 && SubjectTeachers.All(t => t.Id != _teacherId)
+        && _teachers.FirstOrDefault(t => t.Id == _teacherId) is { } teacher ? $"{First(teacher.FullName)} is not listed as a teacher of {PickedSubjectName}." : null;
+
+    /// <summary>Another subject: when the class's teacher does not teach it and exactly one teacher does, that teacher is filled in (admins).</summary>
+    private void SubjectPicked(ChangeEventArgs e)
+    {
+        _subjectId = Guid.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        if (IsAdmin && SubjectTeachers is { Count: 1 } only && only[0].Id != _teacherId) _teacherId = only[0].Id;
+        ClearConflicts();
+    }
     private static string First(string? name) => People.ShortName(name).Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
 
     private sealed record Pattern(string Day, string Text);
@@ -255,7 +296,17 @@
         if (!await LoadDetail(s)) return;
         var local = Time.ToLocal(_detail!.StartUtc, Tz);
         (_date, _start, _minutes) = (DateOnly.FromDateTime(local), TimeOnly.FromDateTime(local), (int)(_detail.EndUtc - _detail.StartUtc).TotalMinutes);
-        (_reason, _conflicts, _ack, _studentOnly, _later, _teacherId) = (null, null, false, false, false, _detail.TeacherId);
+        (_reason, _conflicts, _ack, _studentOnly, _later, _teacherId, _subjectId) = (null, null, false, false, false, _detail.TeacherId, _detail.SubjectId);
+        // Subjects, read once: every subject for admins, their own for teachers; the student's subjects are listed first.
+        if (!_subjectsLoaded)
+        {
+            _subjectsLoaded = true;
+            var subjects = Fetch(() => Api.GetAsync<List<SubjectDto>>(IsAdmin ? "academics/subjects" : "academics/subjects?mine=true"));
+            var own = Fetch(() => Api.GetAsync<StudentSubjectsDto>($"students/{StudentId}/subjects"));
+            _subjects = (await subjects).Value?.Where(x => x.Status == CatalogStatus.Active).ToList() ?? [];
+            if ((await own).Value is { } mine)
+                _studentSubjectIds = mine.Core.Select(x => x.Id).Concat(mine.ChoiceGroups.SelectMany(g => g.ChosenSubjectIds)).Concat(mine.Additional.Select(x => x.Id)).ToHashSet();
+        }
         // Admins may give the class to another teacher; the list is read once, when first needed.
         if (IsAdmin && _teachers.Count == 0)
             _teachers = (await Fetch(() => Api.GetAsync<PagedResult<TeacherDto>>("teachers?pageSize=100&status=Active"))).Value?.Items.OrderBy(t => t.FullName).ToList() ?? [];
@@ -274,7 +325,8 @@
             {
                 var r = await Api.PostAsync<RescheduleSessionResponse>($"sessions/{_detail.Id}/reschedule",
                     new RescheduleSessionRequest(Tz, _date, _start, _minutes, string.IsNullOrWhiteSpace(_reason) ? null : _reason.Trim(), _detail.RowVersion, _ack,
-                        IsAdmin && (_teacherId != _detail.TeacherId || applyLater) ? _teacherId : null, applyLater));
+                        IsAdmin && (_teacherId != _detail.TeacherId || applyLater) ? _teacherId : null, applyLater,
+                        _subjectId is { } subject && (subject != _detail.SubjectId || applyLater) ? subject : null));
                 changed = r.Changed;
                 foreach (var w in r.Warnings) Toasts.Show(w, ToastKind.Info);
             }

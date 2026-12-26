@@ -131,19 +131,24 @@ try {
   await page.setViewport(viewports.desktop); await wait(300);
   await axe(page, 'Add classes, plan ready');
 
-  // ---- 2b. Change the booked weekly classes (new time, another teacher, this and the later ones) and cancel one ----
+  // ---- 2b. Change the booked weekly classes (another subject, its teacher, a new time; this and the later ones) and cancel one ----
   await page.$$eval('.bk-booked .sc-row', (rows) => rows[0].querySelector('.sc-actions .btn').click());
   await page.waitForSelector('#sc-start');
   await setValue(page, '#sc-start', '03:40');
-  const priyaId = chemistry.teachers[0].id;
-  await page.select('#sc-teacher', priyaId);
+  // Everything about the class can be changed here. Another subject: the student's own first, the rest by class;
+  // the subject's only teacher is filled in.
+  assert.equal(await page.$eval('#sc-subject', (x) => x.value), physics.id, 'the class\'s subject is selected');
+  assert.ok(await page.$eval('#sc-subject', (x) => x.querySelectorAll('optgroup').length) >= 1, 'subjects are grouped by class');
+  assert.match(await page.$eval('#sc-teacher', (x) => x.selectedOptions[0].textContent), /Daniel/);
+  await page.select('#sc-subject', chemistry.id);
+  await page.waitForFunction(() => /Priya/.test(document.querySelector('#sc-teacher').selectedOptions[0].textContent));
   await waitText(page, '.sc-sees', new RegExp(`Priya sees 5:10 AM India time · ${first} sees 2:40 AM Saudi time`));
   await page.$$eval('.modal label.check input', (xs) => xs.at(-1).click()); // also the later classes of this weekly plan
   await page.screenshot({ path: `${SCREENSHOT_DIR}/add-classes-change-dialog.png` });
   await axe(page, 'Change class dialog', '.modal');
   await clickText(page, '.modal .form-actions .btn', /Save changes/);
-  await page.waitForFunction(() => { const rows = [...document.querySelectorAll('.bk-booked .sc-row')].map((r) => r.innerText.replace(/\s+/g, ' ')); return rows.length === 2 && rows.every((r) => /3:40–4:40 AM Physics Priya/.test(r)); });
-  assert.match(await text(page, '.bk-booked .sc-weekly'), /3:40 AM · Physics · Priya · 2 classes/);
+  await page.waitForFunction(() => { const rows = [...document.querySelectorAll('.bk-booked .sc-row')].map((r) => r.innerText.replace(/\s+/g, ' ')); return rows.length === 2 && rows.every((r) => /3:40–4:40 AM Chemistry Priya/.test(r)); });
+  assert.match(await text(page, '.bk-booked .sc-weekly'), /3:40 AM · Chemistry · Priya · 2 classes/);
   await dismissFreeTime(page);
   await page.$$eval('.bk-booked .sc-row', (rows) => rows[1].querySelector('.sc-cancel').click());
   await page.waitForSelector('#sc-note');
@@ -169,8 +174,9 @@ try {
   const from = new Date(Date.now()).toISOString(), to = new Date(Date.now() + 864e5 * 70).toISOString();
   const all = (await get(`sessions?studentId=${student.id}&fromUtc=${from}&toUtc=${to}`)).filter((s) => s.status === 'Scheduled').sort((a, b) => a.startUtc.localeCompare(b.startUtc));
   const chem = all.filter((s) => s.subjectName === 'Chemistry');
-  assert.deepEqual(chem.map((s) => `${s.startUtc.slice(11, 16)} ${(new Date(s.endUtc) - new Date(s.startUtc)) / 6e4}`).sort(), ['03:30 60', '04:45 90'], '07:30 (1 h) and 08:45 (1½ h) UAE time are stored in UTC');
-  assert.deepEqual(all.filter((s) => s.subjectName === 'Physics').map((s) => `${s.startUtc.slice(11, 16)} ${s.teacherName.split(' ')[0]}`), ['23:40 Priya'], 'one Physics class left, moved to 03:40 UAE time and given to Priya');
+  assert.deepEqual(chem.map((s) => `${s.startUtc.slice(11, 16)} ${(new Date(s.endUtc) - new Date(s.startUtc)) / 6e4}`).sort(), ['03:30 60', '04:45 90', '23:40 60'], '07:30 (1 h) and 08:45 (1½ h) UAE time are stored in UTC; the changed class is Chemistry now');
+  assert.deepEqual(all.filter((s) => s.subjectName === 'Physics'), [], 'no Physics class is left');
+  assert.deepEqual(chem.filter((s) => s.startUtc.slice(11, 16) === '23:40').map((s) => `${s.title} | ${s.teacherName.split(' ')[0]}`), [`Chemistry · ${first} | Priya`], 'the changed class: 03:40 UAE time, Chemistry in its title, given to Priya');
 
   // The student's page: the same list, with Change / Cancel.
   await page.goto(`${BASE_URL}/students/${student.id}`, { waitUntil: 'networkidle0' });
@@ -194,7 +200,7 @@ try {
   await t.page.waitForFunction(() => document.querySelectorAll('#classes .sc-row').length === 3);
   const teacherRows = await t.page.$$eval('#classes .sc-row', (rows) => rows.map((r) => r.innerText.replace(/\s+/g, ' ')));
   console.log('teacher (India) sees:', teacherRows);
-  assert.ok(teacherRows.some((r) => /9:00–10:00 AM Chemistry/.test(r)) && teacherRows.some((r) => /10:15–11:45 AM Chemistry/.test(r)) && teacherRows.some((r) => /5:10–6:10 AM Physics/.test(r)), 'India time for the teacher');
+  assert.ok(teacherRows.some((r) => /9:00–10:00 AM Chemistry/.test(r)) && teacherRows.some((r) => /10:15–11:45 AM Chemistry/.test(r)) && teacherRows.some((r) => /5:10–6:10 AM Chemistry/.test(r)), 'India time for the teacher');
   // A teacher can move her own class but is not offered the teacher list (giving a class away is the admin's decision).
   await t.page.$$eval('#classes .sc-row', (rows) => rows[0].querySelector('.sc-actions .btn').click());
   await t.page.waitForSelector('#sc-start');

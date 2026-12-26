@@ -135,6 +135,32 @@ public class LearningSession : TenantEntity
         return change;
     }
 
+    /// <summary>
+    /// Another subject for a class that has not happened yet. The chapter belonged to the old subject and is cleared; a
+    /// title that names the old subject ("Physics · Zayd") names the new one. The history says what it was before.
+    /// </summary>
+    /// <param name="description">"Previous subject → new subject", plus the reason when one was given.</param>
+    public SessionScheduleChange ChangeSubject(Guid newSubjectId, Guid newCourseId, string? oldName, string newName, string description, Guid userId, DateTime nowUtc)
+    {
+        if (Status != SessionStatus.Scheduled)
+            throw new DomainException("Only a class that has not started can change its subject.", "invalid_session_state");
+        (SubjectId, CourseId, ChapterId) = (newSubjectId, newCourseId, null);
+        if (!string.IsNullOrEmpty(oldName))
+        {
+            if (Title == oldName) Title = newName;
+            else if (Title.StartsWith(oldName + " · ", StringComparison.Ordinal)) Title = newName + Title[oldName.Length..];
+        }
+        return new SessionScheduleChange
+        {
+            TenantId = TenantId,
+            SessionId = Id,
+            ChangeType = ScheduleChangeType.SubjectChanged,
+            Reason = description,
+            ChangedByUserId = userId,
+            ChangedAtUtc = nowUtc,
+        };
+    }
+
     /// <summary>Gives a class that has not happened yet to another teacher; the history says who had it before.</summary>
     /// <param name="description">"Previous teacher → new teacher", plus the reason when one was given.</param>
     public SessionScheduleChange ChangeTeacher(Guid newTeacherId, string description, Guid userId, DateTime nowUtc)
@@ -200,7 +226,7 @@ public class SessionParticipant : TenantEntity
     public string? RemovalReason { get; set; }
 }
 
-public enum ScheduleChangeType { Rescheduled, Cancelled, ParticipantAdded, ParticipantRemoved, TeacherChanged }
+public enum ScheduleChangeType { Rescheduled, Cancelled, ParticipantAdded, ParticipantRemoved, TeacherChanged, SubjectChanged }
 
 /// <summary>Immutable history of schedule and participant changes.</summary>
 public class SessionScheduleChange : TenantEntity

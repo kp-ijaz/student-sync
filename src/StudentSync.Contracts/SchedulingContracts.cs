@@ -73,7 +73,7 @@ public sealed record OccurrencePreviewDto(DateOnly LocalDate, DateTime StartUtc,
 /// teacher, each moved by the same number of days as this class. All of them change, or none.
 /// </param>
 public sealed record RescheduleSessionRequest(string TimeZoneId, DateOnly LocalDate, TimeOnly LocalStartTime, int DurationMinutes, string? Reason, string RowVersion, bool AcknowledgeConflicts = false,
-    Guid? TeacherId = null, bool ApplyToLaterInSeries = false);
+    Guid? TeacherId = null, bool ApplyToLaterInSeries = false, Guid? SubjectId = null);
 /// <param name="Changed">How many classes were changed (more than one when the later classes of the weekly plan were included).</param>
 public sealed record RescheduleSessionResponse(IReadOnlyList<string> Warnings, int Changed);
 /// <summary>Kind: why the class did not happen (teacher absent = the teacher's missed hours; student absent = the student's).</summary>
