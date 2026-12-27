@@ -135,6 +135,58 @@ public static partial class PostMarkup
             .Select(l => (HeadingId(l[3..], ids), ToPlainText(l[3..]))).ToList();
     }
 
+    /// <summary>
+    /// The questions a post answers: each "## " heading that ends with "?" (a number in front, as in "3. Why?", is
+    /// dropped), with the plain text below it up to the next heading. Search engines and AI assistants are given
+    /// these as question-and-answer data, so only what a reader also sees on the page is included.
+    /// </summary>
+    public static IReadOnlyList<(string Question, string Answer)> Questions(string? text)
+    {
+        var found = new List<(string, string)>();
+        string? question = null;
+        var answer = new List<string>();
+        void End()
+        {
+            var said = ToPlainText(string.Join('\n', answer));
+            // A very long answer is left out, never shortened: the data must say what the page says.
+            if (question is not null && said.Length is > 0 and <= MaxAnswer) found.Add((question, said));
+            (question, answer) = (null, []);
+        }
+        foreach (var line in (text ?? "").Replace('\r', '\n').Split('\n').Select(l => l.Trim()))
+        {
+            if (line.StartsWith("## ", StringComparison.Ordinal) || line.StartsWith("### ", StringComparison.Ordinal))
+            {
+                End();
+                var heading = ToPlainText(line);
+                heading = heading[Numbered().Match(heading).Length..];
+                if (line.StartsWith("## ", StringComparison.Ordinal) && heading.EndsWith('?')) question = heading;
+            }
+            else if (question is not null) answer.Add(line);
+        }
+        End();
+        return found;
+    }
+
+    private const int MaxAnswer = 1200;
+
+    /// <summary>
+    /// The questions of a post that is itself a list of questions and answers: three or more, and at least half of
+    /// its "## " headings. An article that merely asks one or two things along the way gives none, so a page is
+    /// described as questions and answers only when a reader would call it that.
+    /// </summary>
+    public static IReadOnlyList<(string Question, string Answer)> Faq(string? text)
+    {
+        var asked = Questions(text);
+        return asked.Count >= 3 && asked.Count * 2 >= Headings(text).Count ? asked : [];
+    }
+
+    /// <summary>
+    /// Typed text as one line of a plain-text list (the website's guide for AI assistants): no line breaks, and
+    /// nothing that could start a heading, a quote, a list item or a link of its own.
+    /// </summary>
+    public static string GuideLine(string? text) =>
+        string.Join(' ', (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Replace('[', '(').Replace(']', ')').TrimStart('#', '>', '-', '*', ' ');
+
     // Letters and digits only, so the id is safe inside an attribute; a repeated heading gets "-2", "-3"…
     // The "s-" in front keeps a heading from taking an id the page itself uses (such as "site-main").
     private static string HeadingId(string heading, HashSet<string> used)

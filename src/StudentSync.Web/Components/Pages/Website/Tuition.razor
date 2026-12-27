@@ -155,6 +155,11 @@ else
                         ("datePublished", _post.PublishedAtUtc.ToString("o")), ("dateModified", (_post.UpdatedAtUtc ?? _post.PublishedAtUtc).ToString("o")),
                         ("keywords", _post.Topics.Count > 0 ? string.Join(", ", _post.Topics) : null), ("wordCount", global::StudentSync.Domain.Website.PostMarkup.ToPlainText(_post.Body).Split(' ', StringSplitOptions.RemoveEmptyEntries).Length),
                         ("author", Node(null, ("@id", $"{Home}#organization"))), ("publisher", Node(null, ("@id", $"{Home}#organization"))), ("isPartOf", Node(null, ("@id", $"{Home}/blog#blog")))));
+                    // A post that is a list of questions and answers says so, with exactly the text the page shows.
+                    // This helps search engines and AI assistants read it; it is not a promise of a special listing.
+                    if (global::StudentSync.Domain.Website.PostMarkup.Faq(_post.Body) is { Count: > 0 } asked)
+                        graph.Add(Node("FAQPage", ("@id", $"{Canonical}#questions"), ("name", _post.Title), ("url", Canonical), ("isPartOf", Node(null, ("@id", $"{Home}#website"))),
+                            ("mainEntity", asked.Select(q => Node("Question", ("name", q.Question), ("acceptedAnswer", Node("Answer", ("text", q.Answer))))).ToList())));
                     crumbs.Add((_post.Title, Canonical));
                 }
             }

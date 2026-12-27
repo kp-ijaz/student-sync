@@ -2585,6 +2585,17 @@ html:has(.site:not(.preview)), html:has(.site:not(.preview)) body { overflow-x: 
 .blog-list { list-style: none; margin: 0 0 var(--sp-4); padding-block: var(--sp-2); }
 .blog-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: var(--sp-3) 0; border-bottom: 1px solid var(--ss-fill); }
 .blog-list li:last-child { border-bottom: 0; }
+.blog-pick { list-style: none; margin: 0 0 var(--sp-2); padding: 0; max-height: 280px; overflow-y: auto; border: 1px solid var(--ss-border); border-radius: var(--r-control); }
+.blog-pick li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--ss-fill); }
+.blog-pick li:last-child { border-bottom: 0; }
+.blog-pick .check { min-width: 0; }
+.blog-pick .check { align-items: flex-start; font-weight: 500; }
+.blog-pick .check input { flex: none; margin-top: 2px; }
+.blog-pick .caption { font-weight: 400; }
+.blog-pick-move { display: flex; flex: none; }
+/* On phones the dialog itself scrolls; a second scrolling box inside it is hard to use with a thumb. */
+@media (max-width: 767px) { .blog-pick { max-height: none; } }
+.blog-pick-move .btn { min-width: 36px; padding-inline: var(--sp-2); }
 .blog-list li > .grow { display: flex; flex-direction: column; gap: var(--sp-1); min-width: min(100%, 240px); }
 .blog-tips { margin-bottom: var(--sp-4); }
 .blog-tips summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }

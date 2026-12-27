@@ -41,6 +41,7 @@ public static class WebsiteEndpoints
         w.MapPost("/posts", (SaveSitePostRequest r, SitePostService s, CancellationToken ct) => s.CreateAsync(r, ct));
         w.MapPut("/posts/{id:guid}", (Guid id, SaveSitePostRequest r, SitePostService s, CancellationToken ct) => s.UpdateAsync(id, r, ct));
         w.MapDelete("/posts/{id:guid}", async (Guid id, SitePostService s, CancellationToken ct) => { await s.DeleteAsync(id, ct); return Results.NoContent(); });
+        w.MapPost("/posts/publish", (PublishDraftsRequest r, SitePostService s, CancellationToken ct) => s.PublishDraftsAsync(r, ct));
         w.MapPost("/posts/starters", async (SitePostService s, CancellationToken ct) => new StarterPostsResult(await s.AddStarterDraftsAsync(ct)));
     }
 }

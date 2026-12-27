@@ -101,7 +101,7 @@ app.MapBrand();
 
 // ---------- Public website: what search engines may read ----------
 app.MapGet("/robots.txt", (HttpContext http) => Results.Text(
-    $"User-agent: *\nAllow: /$\nAllow: /tuition/\nAllow: /enquire/\nAllow: /css/\nAllow: /images/\nDisallow: /\nSitemap: {http.Request.Scheme}://{http.Request.Host}/sitemap.xml\n",
+    $"User-agent: *\nAllow: /$\nAllow: /llms.txt$\nAllow: /tuition/\nAllow: /enquire/\nAllow: /css/\nAllow: /images/\nDisallow: /\nSitemap: {http.Request.Scheme}://{http.Request.Host}/sitemap.xml\n",
     "text/plain")).AllowAnonymous();
 
 app.MapGet("/sitemap.xml", async (HttpContext http, PublicSiteReader reader, CancellationToken ct) =>
@@ -131,6 +131,46 @@ app.MapGet("/sitemap.xml", async (HttpContext http, PublicSiteReader reader, Can
     var xml = new System.Xml.Linq.XElement(ns + "urlset", pages.Select(p => new System.Xml.Linq.XElement(ns + "url", new System.Xml.Linq.XElement(ns + "loc", new Uri(p.Url).AbsoluteUri),
         p.Changed is { } changed ? new System.Xml.Linq.XElement(ns + "lastmod", changed.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)) : null)));
     return Results.Text(xml.ToString(), "application/xml");
+}).AllowAnonymous();
+
+// A plain-text guide to the public website for AI assistants (the llms.txt convention): the same published pages
+// and posts as the sitemap, with a line on each. Nothing here that the website does not already show.
+app.MapGet("/llms.txt", async (HttpContext http, PublicSiteReader reader, CancellationToken ct) =>
+{
+    var origin = $"{http.Request.Scheme}://{http.Request.Host}";
+    if (await reader.PublishedCodesAsync(ct) is not { } codes) return Results.StatusCode(503);
+    // Typed text goes on one line and cannot start a heading or a link of its own.
+    static string Line(string? text) => StudentSync.Domain.Website.PostMarkup.GuideLine(text);
+    var text = new System.Text.StringBuilder();
+    foreach (var code in codes)
+    {
+        var (site, failed) = await reader.ReadAsync(code, ct);
+        if (failed) return Results.StatusCode(503);
+        if (site is null) continue;
+        var home = $"{origin}/tuition/{site.Code}";
+        var c = site.Content;
+        text.Append("# ").Append(Line(site.InstituteName)).Append("\n\n");
+        if (Line(string.IsNullOrWhiteSpace(c.SearchDescription) ? c.Intro : c.SearchDescription) is { Length: > 0 } about) text.Append("> ").Append(about).Append("\n\n");
+        text.Append("One-to-one online tuition for school students. Classes are live, with one teacher and one student.\n\n## Pages\n\n");
+        text.Append($"- [Home]({home})\n");
+        foreach (var p in PublicSitePages.All) text.Append($"- [{p.Label}]({home}/{p.Slug}): {p.Description}\n");
+        if (site.Offerings.Count > 0)
+        {
+            text.Append("\n## Classes and subjects\n\n");
+            foreach (var o in site.Offerings) text.Append($"- [{Line(o.Grade)} {Line(o.Subject)} online tuition]({home}/{o.GradeSlug}/{o.SubjectSlug}){(o.Syllabi.Count > 0 ? ": " + Line(string.Join(", ", o.Syllabi)) : "")}\n");
+        }
+        if (site.Posts.Count > 0)
+        {
+            text.Append($"\n## Articles\n\n- [All articles]({home}/blog)\n");
+            foreach (var p in site.Posts) text.Append($"- [{Line(p.Title)}]({home}/blog/{p.Slug}): {Line(p.Summary)}\n");
+        }
+        if (site.EnquiryOpen) text.Append($"\n## Contact\n\n- [Ask for a free demo class]({home}/contact)\n");
+        text.Append('\n');
+    }
+    if (text.Length == 0) return Results.NotFound();
+    // Read by crawlers in bursts; a few minutes old is fine (a newly published post shows after that).
+    http.Response.Headers.CacheControl = "public, max-age=300";
+    return Results.Text(text.ToString(), "text/plain; charset=utf-8");
 }).AllowAnonymous();
 
 // The blog as a feed, for readers and for services that announce new posts.

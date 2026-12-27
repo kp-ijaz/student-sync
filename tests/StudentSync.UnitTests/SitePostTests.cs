@@ -128,13 +128,19 @@ public class SitePostTests
     public void Starter_articles_are_valid_posts_with_working_links_and_no_claims()
     {
         var starters = StarterPosts.For("demo");
-        Assert.Equal(8, starters.Count);
+        Assert.Equal(24, starters.Count);
         Assert.Equal(starters.Count, starters.Select(s => s.Slug).Distinct().Count());
         Assert.All(starters, s =>
         {
             Assert.Equal(s.Slug, SitePost.SlugFrom(s.Slug));
-            Assert.InRange(s.Title.Length, 20, SitePost.MaxTitle);
-            Assert.InRange(s.Summary.Length, 100, SitePost.MaxSummary);
+            // What a search result shows before it is cut: about 65 characters of title and 160 of summary.
+            Assert.InRange(s.Title.Length, 20, 65);
+            Assert.InRange(s.Summary.Length, 110, 160);
+            // Topics name a subject, not a service the institute may not offer ("ICSE", never "ICSE tuition").
+            Assert.DoesNotContain(SitePost.Topics(s.Keywords), topic => topic.EndsWith(" tuition", StringComparison.OrdinalIgnoreCase) && topic is not ("online tuition" or "one-to-one tuition" or "home tuition"));
+            // Parents have no sign-in, so no article may say they see something in the system.
+            Assert.DoesNotContain("the parent and the teacher", s.Body);
+            Assert.DoesNotContain(PostMarkup.Questions(s.Body), q => q.Answer.StartsWith("Ask ", StringComparison.Ordinal));
             Assert.InRange(s.Body.Length, 1200, SitePost.MaxBody);
             Assert.True(s.Keywords.Length <= SitePost.MaxKeywords);
             var html = PostMarkup.ToHtml(s.Body);
@@ -146,6 +152,45 @@ public class SitePostTests
             Assert.DoesNotContain("](", html);
             Assert.DoesNotContain("##", html);
             Assert.DoesNotContain("%", s.Body);
+            // A topic page and "Keep reading" need company: every article shares a topic with another one.
+            Assert.Contains(SitePost.Topics(s.Keywords), topic => starters.Any(o => o != s && SitePost.Topics(o.Keywords).Contains(topic, StringComparer.OrdinalIgnoreCase)));
         });
+        // The newer articles open a section with the question a family would type, answered straight away.
+        Assert.True(starters.Count(s => PostMarkup.Questions(s.Body).Count >= 1) >= 14);
+        // Only the article that is a list of questions and answers is described as one, with exactly its ten.
+        Assert.Equal(["online-tuition-questions-parents-ask"], starters.Where(s => PostMarkup.Faq(s.Body).Count > 0).Select(s => s.Slug));
+        Assert.Equal(10, PostMarkup.Faq(starters.Single(s => s.Slug == "online-tuition-questions-parents-ask").Body).Count);
+        // Every article has one place in the suggested order of publishing.
+        Assert.Equal(starters.Select(s => s.Slug).Order(), StarterPosts.PublishOrder.Order());
+        Assert.Equal(0, StarterPosts.OrderOf(StarterPosts.PublishOrder[0]));
+        Assert.Null(StarterPosts.OrderOf("my-own-post"));
+        // The wellbeing article tells a parent what to do at once, not only whom to see.
+        Assert.Contains("get help the same day", starters.Single(s => s.Slug == "exam-stress-how-parents-can-help").Body);
     }
+
+    [Fact]
+    public void Questions_are_the_headings_that_ask_with_the_text_below_them()
+    {
+        var asked = PostMarkup.Questions("Opening words.\n\n## 1. Is it **safe**?\n\nYes, with a [named teacher](/x).\n- one\n\n### A detail\n\nNot part of the answer.\n\n## Not a question\n\nText.\n\n## Empty?\n\n## How long?\n\nAn hour.");
+        Assert.Equal([("Is it safe?", "Yes, with a named teacher. one"), ("How long?", "An hour.")], asked);
+        Assert.Empty(PostMarkup.Questions(null));
+        // An answer too long to give whole is left out, never cut: the data must match the page.
+        Assert.Empty(PostMarkup.Questions("## Why?\n\n" + string.Join(' ', Enumerable.Repeat("word", 400))));
+    }
+
+    [Fact]
+    public void Only_a_post_that_is_mostly_questions_is_a_list_of_questions()
+    {
+        Assert.Empty(PostMarkup.Faq("## One?\n\nA.\n\n## Two?\n\nB."));
+        Assert.Empty(PostMarkup.Faq("## One?\n\nA.\n\n## Two?\n\nB.\n\n## Three?\n\nC.\n\n## x\n\n.\n\n## y\n\n.\n\n## z\n\n.\n\n## w\n\n."));
+        Assert.Equal(3, PostMarkup.Faq("## One?\n\nA.\n\n## Two?\n\nB.\n\n## Three?\n\nC.\n\n## Next steps\n\nD.").Count);
+    }
+
+    [Theory]
+    [InlineData("# Not a heading", "Not a heading")]
+    [InlineData("> - * quote", "quote")]
+    [InlineData("See [this](https://evil.example) now", "See (this)(https://evil.example) now")]
+    [InlineData("Line one\n## Line two", "Line one ## Line two")]
+    [InlineData(null, "")]
+    public void A_guide_line_cannot_start_a_heading_or_a_link(string? typed, string line) => Assert.Equal(line, PostMarkup.GuideLine(typed));
 }

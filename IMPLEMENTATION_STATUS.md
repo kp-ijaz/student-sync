@@ -173,6 +173,33 @@ rich-text editor. A new or changed post can take up to 30 seconds to show (the s
   (public queries check the date; no job); an earlier one back-dates it. Not public before its time, pictures included.
 - **Editor:** Write/Preview switch, search-result preview, one-click link to a class page, publishing date, eight
   starter articles (each 300+ words with a contents list).
+- **More starter articles and reach (owner request 2026-12-27):** 16 more drafts, 24 in all, aimed at what families
+  search for: CBSE Class 10 maths and science, ICSE Class 10, Kerala syllabus SSLC and Plus Two, Class 9, Class 12
+  science, JEE/NEET with school, Indian students in the UAE/Saudi Arabia/Gulf, CBSE vs ICSE vs Kerala State, Malayalam
+  or English, learning gaps, focus in online classes, English, exam stress, holiday plans and a ten-question parents'
+  page. Sections open with a question and a direct answer. They state no results, prices, location or teaching language
+  of the institute; the admin adds those before publishing. Every article shares a topic with another, so topic pages
+  and "Keep reading" are never empty.
+  - **Question data:** a post that is itself a list of questions and answers (three or more question headings, at
+    least half of its "## " headings) carries them as schema.org `FAQPage` data (`PostMarkup.Faq`): only text the page
+    shows, an over-long answer is left out, never cut. It helps engines read the page; it is not a special listing.
+  - **`/llms.txt`:** a plain-text guide for AI assistants listing the published pages, classes and posts (same source
+    as the sitemap; robots.txt allows it; cached five minutes). Typed text cannot start a heading or link in it.
+  - **Publish drafts:** Admin ▸ Website ▸ Blog ▸ "Publish drafts" publishes the ticked drafts in one step: one a week
+    (default), one every 3 days, or all today. Nothing is ticked to begin with; starter articles are listed in a
+    suggested order (`StarterPosts.PublishOrder`) that the arrows change; dates are shown first. A draft that already
+    has a date keeps it. `POST institution/website/posts/publish`: admin only, audited per post, at most two years
+    ahead, refused whole (422) if any id is no longer a draft.
+  - **Review pass:** a fresh review found and these were fixed: the "7 questions to ask" article produced question
+    data with non-answers (its headings are now statements, and the rule above applies); a line implied parents see
+    classes in the system; the exam-stress article lacked a same-day line for a child who talks of self-harm; sleep
+    advice below the usual guidance; Class 9 science and JEE/NEET timing errors; topics that read as services
+    ("ICSE tuition") are now subjects ("ICSE"); titles over 65 and summaries outside 110–160 characters; bulk publish
+    re-dated posts and went out alphabetically. Left as they are: several articles share general exam advice, and
+    the Kerala article covers SSLC and Plus Two in one page.
+  - Checked by `SitePostTests` (24 valid posts, lengths, topics, questions, order, guide lines),
+    `WebsiteTests.Drafts_are_published_together_or_a_few_days_apart` and `website-blog.mjs` (dialog at two widths,
+    order and ticks, llms.txt, robots.txt, question data matches the page and is absent from an ordinary article).
 Tests: `SitePostTests` and `EnquiryFieldsTests` (unit), `WebsiteTests` (scheduling), `MarketingTests` (enquiry counted
 for the post), `website-blog.mjs`. Still not built: rich-text editor, pictures inside the text, comments (by design),
 page-view counts.

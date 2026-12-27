@@ -97,6 +97,8 @@ public record SitePostListItemDto(Guid Id, string Title, string Slug, bool Publi
 {
     public bool Scheduled { get; init; }
     public int Enquiries { get; init; }
+    /// <summary>For a starter article: its place in the suggested order of publishing (0 first). Null for the admin's own posts.</summary>
+    public int? StarterOrder { get; init; }
 }
 
 public record SitePostEditDto(Guid Id, string Title, string Slug, string Summary, string Body, string? Keywords, Guid? CoverImageId, string? CoverUrl,
@@ -117,3 +119,12 @@ public record SaveSitePostRequest(string Title, string? Slug, string Summary, st
     DateTime? PublishOn = null);
 
 public record StarterPostsResult(int Added);
+
+/// <summary>
+/// Publishes drafts in the order given. EveryDays 0 puts them all on the website now; otherwise the first goes out now
+/// and each next one that many days after the one before, by itself. A draft that already carries a publishing date
+/// keeps it and takes no place in that sequence. Every id must still be a draft, or nothing is published.
+/// </summary>
+public record PublishDraftsRequest(IReadOnlyList<Guid> Ids, int EveryDays = 0);
+
+public record PublishDraftsResult(int Published, int Scheduled);

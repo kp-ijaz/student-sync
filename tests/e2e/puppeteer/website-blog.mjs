@@ -64,22 +64,56 @@ await pause();
 await check(admin.page, "blog list desktop");
 await screenshot(admin.page, "blog-admin-list-desktop");
 
-// Publish every draft in the list (the starter articles), one at a time.
 const badge = (page, text) => page.waitForFunction((t) => document.querySelector(".blog-edit-head .badge")?.textContent.trim() === t, { timeout: 15000 }, text);
-for (;;) {
-  await admin.page.waitForSelector("#blog-new");
-  await admin.page.waitForSelector(".blog-list li");
-  const opened = await admin.page.evaluate(() => {
-    const row = [...document.querySelectorAll(".blog-list li")].find((li) => li.querySelector(".badge").textContent.trim() === "Draft");
-    row?.querySelector(".btn-secondary").click();
-    return !!row;
-  });
-  if (!opened) break;
-  await admin.page.waitForSelector("#bp-publish");
-  await admin.page.click("#bp-publish");
-  await badge(admin.page, "Published");
-  await clickText(admin.page, ".blog-edit-head button", "All posts");
-  await pause(600);
+// Publish every draft in the list (the starter articles) in one step. The dialog starts with nothing ticked and
+// "One a week", lists the starter articles in their suggested order and says what will happen; "All today" is used
+// here so the public checks below can read them.
+const drafts = await admin.page.$$eval(".blog-list li .badge", (b) => b.filter((e) => e.textContent.trim() === "Draft").length);
+if (drafts < 2) console.log("note: fewer than two drafts in the list, so the Publish drafts dialog was not exercised");
+else {
+  await admin.page.click("#blog-publish-drafts");
+  await admin.page.waitForSelector(".blog-pick li");
+  await pause();
+  const dialog = () => admin.page.evaluate(() => ({
+    rows: document.querySelectorAll(".blog-pick li").length,
+    ticked: document.querySelectorAll(".blog-pick input:checked").length,
+    titles: [...document.querySelectorAll(".blog-pick li")].map((li) => li.querySelector(".check > span").firstChild.textContent.trim()),
+    dates: [...document.querySelectorAll(".blog-pick .caption")].map((e) => e.textContent.replace("·", "").trim()),
+    button: document.querySelector("#blog-publish-go").textContent.trim(),
+    disabled: document.querySelector("#blog-publish-go").disabled,
+    says: document.querySelector(".blog-pick").closest(".stack").querySelector(".cc-affected").innerText,
+  }));
+  const opened = await dialog();
+  // Nothing goes out unless it was chosen.
+  if (opened.rows !== drafts || opened.ticked !== 0 || !opened.disabled) problems.push(`publish drafts: opens with ${opened.ticked} of ${opened.rows} ticked, button ${opened.disabled ? "off" : "on"}`);
+  await admin.page.click("#blog-pick-all");
+  await admin.page.waitForFunction((n) => document.querySelectorAll(".blog-pick input:checked").length === n, {}, drafts);
+  const asked = await dialog();
+  if (asked.dates[0] !== "today" || new Set(asked.dates).size !== drafts) problems.push(`publish drafts: dates ${asked.dates.slice(0, 4)}`);
+  if (asked.button !== `Publish 1 now, schedule ${drafts - 1}` || !asked.says.includes("one every week")) problems.push(`publish drafts: ${asked.button} / ${asked.says}`);
+  await check(admin.page, "publish drafts desktop");
+  await screenshot(admin.page, "blog-publish-drafts-desktop");
+  await admin.page.setViewport(viewports.mobile);
+  await pause();
+  await check(admin.page, "publish drafts mobile");
+  await screenshot(admin.page, "blog-publish-drafts-mobile");
+  await admin.page.setViewport(viewports.desktop);
+  await pause();
+  // The arrows change the order: the second draft moved earlier becomes the one that goes out today.
+  await admin.page.click(".blog-pick li:nth-child(2) .blog-pick-move button:first-child");
+  await admin.page.waitForFunction((t) => document.querySelector(".blog-pick li .check > span").firstChild.textContent.trim() === t, {}, asked.titles[1]);
+  const moved = await dialog();
+  if (moved.dates[0] !== "today" || moved.titles[1] !== asked.titles[0]) problems.push(`publish drafts: moving did not reorder (${moved.titles.slice(0, 2)})`);
+  // Unticking one takes it out of the count and gives the later ones earlier dates.
+  await admin.page.click(".blog-pick li:nth-child(2) input");
+  await admin.page.waitForFunction((n) => document.querySelector("#blog-publish-go").textContent.trim() === `Publish 1 now, schedule ${n}`, {}, drafts - 2);
+  await admin.page.click("#blog-pick-all");
+  await clickText(admin.page, ".choice-pills .pick", "All today");
+  await admin.page.waitForFunction((n) => document.querySelector("#blog-publish-go").textContent.trim() === `Publish ${n} posts`, {}, drafts);
+  await admin.page.click("#blog-publish-go");
+  await toast(admin.page, `${drafts} posts published.`);
+  await admin.page.waitForFunction(() => ![...document.querySelectorAll(".blog-list li .badge")].some((e) => e.textContent.trim() === "Draft"));
+  if (await admin.page.$("#blog-publish-drafts")) problems.push("publish drafts: still offered with no drafts left");
 }
 await admin.page.waitForSelector("#blog-new");
 
@@ -263,6 +297,26 @@ for (const [name, viewport] of Object.entries(viewports)) {
   if (name === "desktop") {
     const sitemap = await (await fetch(`${BASE_URL}/sitemap.xml`)).text();
     expect(sitemap.includes(`${home}/blog/${slug}</loc>`) && sitemap.includes("<lastmod>"), "post missing from the sitemap");
+    // For AI assistants: the guide lists the post, robots lets it be read, and a post that answers questions in
+    // its headings carries them as question-and-answer data that matches what the page shows.
+    const guide = await fetch(`${BASE_URL}/llms.txt`);
+    const guideText = await guide.text();
+    expect(guide.status === 200 && guideText.startsWith("# ") && guideText.includes("## Articles") && guideText.includes(`${home}/blog/${slug})`), "llms.txt should list the post");
+    expect(guide.headers.get("cache-control")?.includes("max-age"), "llms.txt should be cacheable for a short while");
+    expect((await (await fetch(`${BASE_URL}/robots.txt`)).text()).includes("Allow: /llms.txt"), "robots.txt should allow llms.txt");
+    await page.goto(`${BASE_URL}${home}/blog/online-tuition-questions-parents-ask`, { waitUntil: "networkidle0" });
+    const faq = await page.evaluate(() => {
+      const node = JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent)["@graph"].find((n) => n["@type"] === "FAQPage");
+      const shown = document.querySelector(".site-post-body").innerText.replace(/\s+/g, " ");
+      return node && { count: node.mainEntity.length, shown: node.mainEntity.every((q) => shown.includes(q.name) && q.acceptedAnswer.text.length > 20 && shown.includes(q.acceptedAnswer.text.slice(0, 60))) };
+    });
+    expect(faq?.count === 10 && faq.shown, `question data: ${JSON.stringify(faq)}`);
+    // An article that only asks a question or two along the way is not described as a list of questions.
+    await page.goto(`${BASE_URL}${home}/blog/questions-to-ask-before-choosing-a-tutor`, { waitUntil: "networkidle0" });
+    expect(!(await page.$eval('script[type="application/ld+json"]', (e) => e.textContent)).includes("FAQPage"), "an ordinary article should carry no question data");
+    await page.goto(`${BASE_URL}${home}/blog/online-tuition-questions-parents-ask`, { waitUntil: "networkidle0" });
+    await check(page, "questions post");
+    await screenshot(page, "blog-post-questions");
   }
   await page.close();
 }

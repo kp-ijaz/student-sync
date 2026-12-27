@@ -12,6 +12,7 @@
         </div>
         <div class="btn-group">
             <button class="btn btn-secondary" @onclick="AddStarters" disabled="@Busy"><Icon Name="sparkle" /> Add starter articles</button>
+            @if (Drafts.Count > 1) { <button class="btn btn-secondary" id="blog-publish-drafts" @onclick="AskPublish" disabled="@Busy"><Icon Name="calendar" /> Publish drafts</button> }
             <button class="btn btn-primary" id="blog-new" @onclick="New" disabled="@Busy"><Icon Name="plus" /> New post</button>
         </div>
     </div>
@@ -53,10 +54,60 @@
             <li><strong>Write at least 300 words</strong>, with a heading every few paragraphs. Short lists are easy to read.</li>
             <li><strong>Link to your class pages</strong> and to the contact page, so a reader can take the next step.</li>
             <li><strong>Write only what is true.</strong> Results and quotes need to be real and used with permission.</li>
-            <li><strong>Post regularly.</strong> One useful article every week or two does more than many at once. Write several and give each a publishing date.</li>
+            <li><strong>Post regularly.</strong> One useful article every week or two does more than many at once. Write several, then use Publish drafts to send one out each week.</li>
+            <li><strong>Ask the question in a heading</strong> and answer it in the next two lines, for example “## How many classes a week?”. Search engines and AI assistants quote answers written this way.</li>
             <li><strong>Watch what works.</strong> The list shows how many enquiries came from the form under each post. Write more on the topics that bring them.</li>
         </ul>
     </details>
+    @* Several drafts at once: all today, or one now and the rest by themselves a few days apart. The dates are shown
+       before anything is published; each post can still be edited, moved or unpublished afterwards. *@
+    <Modal @bind-Open="_publishOpen" Title="Publish drafts">
+        <div class="stack">
+            <p style="margin:0">Read each draft before it goes out and add what is true of your centre: where you are, the classes you teach, your own words. Starter articles say nothing about your results or fees.</p>
+            @if (!SitePublished) { <p class="warn-panel">The website is not published yet. Posts show to visitors once you publish the website.</p> }
+            <fieldset class="field">
+                <legend>Which drafts, and in what order? (@Chosen.Count of @_order.Count chosen)</legend>
+                <ul class="blog-pick">
+                    @foreach (var (p, i) in Ordered.Select((p, i) => (p, i)))
+                    {
+                        var on = _chosen.Contains(p.Id);
+                        <li>
+                            <label class="check">
+                                <input type="checkbox" checked="@on" @onchange="e => Choose(p.Id, e.Value is true)" disabled="@Busy" />
+                                <span>@p.Title@if (on) { <span class="caption"> · @DueText(p)</span> }</span>
+                            </label>
+                            <span class="blog-pick-move">
+                                <button type="button" class="btn btn-ghost btn-sm" @onclick="() => Move(i, -1)" disabled="@(Busy || i == 0)" title="Earlier"><span aria-hidden="true">↑</span><span class="sr-only">Move @p.Title earlier</span></button>
+                                <button type="button" class="btn btn-ghost btn-sm" @onclick="() => Move(i, 1)" disabled="@(Busy || i == _order.Count - 1)" title="Waiting"><span aria-hidden="true">↓</span><span class="sr-only">Move @p.Title later</span></button>
+                            </span>
+                        </li>
+                    }
+                </ul>
+                <div class="btn-group">
+                    <button type="button" class="btn btn-ghost btn-sm" id="blog-pick-all" @onclick="() => _chosen = _order.ToHashSet()" disabled="@(Busy || Chosen.Count == _order.Count)">Choose all</button>
+                    <button type="button" class="btn btn-ghost btn-sm" @onclick="() => _chosen = []" disabled="@(Busy || Chosen.Count == 0)">Choose none</button>
+                </div>
+                <span class="help">They go out from the top down. Tick the ones you have read; the arrows change the order.</span>
+            </fieldset>
+            <Choice TValue="int" Label="How often?" Options="Paces" @bind-Value="_every" Disabled="Busy" />
+            <div class="cc-affected" role="status">
+                @if (Chosen.Count == 0) { <strong>Tick the drafts you have read.</strong> }
+                else if (Waiting == 0) { <strong>@Posts(Chosen.Count) @(Chosen.Count == 1 ? "goes" : "go") on the website now.</strong> }
+                else
+                {
+                    <strong>@Posts(Chosen.Count - Waiting) @(Chosen.Count - Waiting == 1 ? "goes" : "go") on the website now, @Waiting later@(Paced > 1 && _every > 0 ? $": one every {(_every == 7 ? "week" : $"{_every} days")}" : "").</strong>
+                    <span>The last goes out on @Chosen.Max(DueOf).ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture). They go out by themselves; nothing more to do.</span>
+                }
+                @if (Paced > 1 && _every == 0) { <span>A blog that gets a new post every few days is read more often by search engines than one that gets them all at once.</span> }
+                @if (Chosen.Any(p => p.PublishedAtUtc is not null)) { <span>A draft that already has a publishing date keeps it.</span> }
+            </div>
+            @if (TooLong) { <span class="error" role="alert">That would run for more than two years. Choose fewer drafts or a shorter gap.</span> }
+            <div class="form-actions">
+                <button type="button" class="btn btn-secondary" @onclick="() => _publishOpen = false" disabled="@Busy">Not now</button>
+                <button type="button" class="btn btn-primary" id="blog-publish-go" @onclick="PublishDrafts" disabled="@(Busy || Chosen.Count == 0 || TooLong)">@(Busy ? "Publishing…" : Waiting == 0 ? $"Publish {Posts(Chosen.Count)}" : $"Publish {Chosen.Count - Waiting} now, schedule {Waiting}")</button>
+            </div>
+        </div>
+    </Modal>
     <ConfirmDialog @bind-Open="_deleteOpen" Title="@($"Delete “{_delete?.Title}”?")" ConfirmText="Delete post" Busy="Busy" OnConfirm="Delete">The post leaves the website and its address stops working. This cannot be undone.</ConfirmDialog>
 }
 else
@@ -345,6 +396,61 @@ else
         if (!await Run(async () => result = await Api.PostAsync<StarterPostsResult>("institution/website/posts/starters", null))) return;
         Toasts.Show(result!.Added == 0 ? "The starter articles are already in your list." : $"{result.Added} draft{(result.Added == 1 ? "" : "s")} added. Change them to your own words, then publish.", ToastKind.Success);
         await LoadAsync();
+    }
+
+    // ---------- Publishing several drafts ----------
+
+    private static readonly IReadOnlyList<Choice<int>.Option> Paces = [new(7, "One a week"), new(3, "One every 3 days"), new(0, "All today")];
+    private bool _publishOpen;
+    private int _every = 7;
+    /// <summary>Every draft, in the order they would go out; and the ones ticked.</summary>
+    private List<Guid> _order = [];
+    private HashSet<Guid> _chosen = [];
+    private List<SitePostListItemDto> Drafts => _posts?.Where(p => !p.Published).ToList() ?? [];
+    private List<SitePostListItemDto> Ordered => _order.Select(id => _posts?.FirstOrDefault(p => p.Id == id)).OfType<SitePostListItemDto>().ToList();
+    private List<SitePostListItemDto> Chosen => Ordered.Where(p => _chosen.Contains(p.Id)).ToList();
+    /// <summary>Chosen drafts without a date of their own: these take the places "now, then every few days".</summary>
+    private int Paced => Chosen.Count(p => p.PublishedAtUtc is null);
+    private int Waiting => Chosen.Count(p => DueOf(p) > Today);
+    private bool TooLong => (Paced - 1) * _every > 730;
+    private static string Posts(int n) => n == 1 ? "1 post" : $"{n} posts";
+    // Dates are the institute's days, as the publishing date of a single post is.
+    private DateTime Local(DateTime utc) => StudentSync.Domain.Scheduling.ZonedTime.TryFind(_zone, out _) ? StudentSync.Domain.Scheduling.ZonedTime.ToLocal(utc, _zone) : utc;
+    private DateTime Today => Local(DateTime.UtcNow).Date;
+
+    // Nothing is ticked to begin with: a draft goes out because the admin chose it. The admin's own drafts come
+    // first, then the starter articles in their suggested order.
+    private void AskPublish()
+    {
+        _order = Drafts.OrderBy(p => p.StarterOrder is null ? 0 : 1).ThenBy(p => p.StarterOrder).Select(p => p.Id).ToList();
+        (_chosen, _every, _publishOpen) = ([], 7, true);
+    }
+
+    private void Choose(Guid id, bool on) { if (on) _chosen.Add(id); else _chosen.Remove(id); }
+
+    private void Move(int at, int by)
+    {
+        if (at + by < 0 || at + by >= _order.Count) return;
+        (_order[at], _order[at + by]) = (_order[at + by], _order[at]);
+    }
+
+    /// <summary>The day a chosen draft goes out: its own date if it has one, else its place among the others.</summary>
+    private DateTime DueOf(SitePostListItemDto p) => p.PublishedAtUtc is { } own
+        ? (Local(own).Date < Today ? Today : Local(own).Date)
+        : Today.AddDays(Chosen.Where(c => c.PublishedAtUtc is null).ToList().FindIndex(c => c.Id == p.Id) * _every);
+
+    private string DueText(SitePostListItemDto p) => DueOf(p) is var due && due == Today ? "today" : due.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+
+    private async Task PublishDrafts()
+    {
+        PublishDraftsResult? result = null;
+        var done = await Run(async () => result = await Api.PostAsync<PublishDraftsResult>("institution/website/posts/publish", new PublishDraftsRequest(Chosen.Select(p => p.Id).ToList(), _every)));
+        // Refused when the list changed meanwhile (another tab): close, and show the list as it is now.
+        _publishOpen = false;
+        await LoadAsync();
+        if (!done) return;
+        var now = result!.Published - result.Scheduled;
+        Toasts.Show(result.Scheduled == 0 ? $"{Posts(now)} published." : $"{Posts(now)} published, {result.Scheduled} scheduled. They go on the website by themselves.", ToastKind.Success);
     }
 
     private void AskDelete(SitePostListItemDto p) => (_delete, _deleteOpen) = (p, true);

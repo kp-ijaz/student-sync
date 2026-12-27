@@ -218,6 +218,71 @@ public sealed class WebsiteTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Drafts_are_published_together_or_a_few_days_apart()
+    {
+        var admin = await api.LoginAsync(Accounts.Admin);
+        var tag = Guid.NewGuid().ToString("N")[..6];
+        var one = await admin.Post<SitePostEditDto>("institution/website/posts", NewPost($"Paced one {tag}"));
+        var two = await admin.Post<SitePostEditDto>("institution/website/posts", NewPost($"Paced two {tag}"));
+        var three = await admin.Post<SitePostEditDto>("institution/website/posts", NewPost($"Paced three {tag}"));
+        var four = await admin.Post<SitePostEditDto>("institution/website/posts", NewPost($"Paced four {tag}"));
+
+        // A draft with a date of its own: one first published last month and taken down, one set to come out in 40 days.
+        var old = await admin.Post<SitePostEditDto>("institution/website/posts", NewPost($"Paced old {tag}") with { PublishOn = DateTime.UtcNow.AddDays(-30) });
+        var dated = await admin.Post<SitePostEditDto>("institution/website/posts", NewPost($"Paced dated {tag}") with { PublishOn = DateTime.UtcNow.AddDays(40) });
+        var all = new[] { one, two, three, four, old, dated };
+
+        // The admin's alone; another institute's admin reaches none of these posts (to them, they are not drafts).
+        foreach (var account in new[] { Accounts.Amira, Accounts.Aisha })
+            Assert.Equal(HttpStatusCode.Forbidden, (await (await api.LoginAsync(account)).PostRaw("institution/website/posts/publish", new PublishDraftsRequest([one.Id]))).StatusCode);
+        var outsider = await api.LoginAsync(Accounts.OtherAdmin);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await outsider.PostRaw("institution/website/posts/publish", new PublishDraftsRequest([one.Id, two.Id]))).StatusCode);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostRaw("institution/website/posts/publish", new PublishDraftsRequest([]))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostRaw("institution/website/posts/publish", new PublishDraftsRequest([one.Id], 31))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostRaw("institution/website/posts/publish", new PublishDraftsRequest([one.Id], -1))).StatusCode);
+        // More than two years ahead is refused, as it is for a single post.
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostRaw("institution/website/posts/publish", new PublishDraftsRequest(Enumerable.Range(0, 30).Select(_ => Guid.NewGuid()).ToList(), 30))).StatusCode);
+        // One id that is not a draft (here: not a post at all) and nothing is published: the dates shown would be wrong.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.PostRaw("institution/website/posts/publish", new PublishDraftsRequest([one.Id, Guid.NewGuid()], 7))).StatusCode);
+        Assert.DoesNotContain(await admin.Get<List<SitePostListItemDto>>("institution/website/posts"), p => p.Published && all.Any(a => a.Id == p.Id));
+
+        // In the order given: the first now, each next one a week after the one before. A repeated id counts once.
+        // The two with their own dates keep them and take no place in the sequence.
+        var before = DateTime.UtcNow;
+        var paced = await admin.Post<PublishDraftsResult>("institution/website/posts/publish", new PublishDraftsRequest([three.Id, old.Id, one.Id, three.Id, dated.Id, two.Id], 7));
+        Assert.Equal((5, 3), (paced.Published, paced.Scheduled));
+        var list = await admin.Get<List<SitePostListItemDto>>("institution/website/posts");
+        SitePostListItemDto Row(Guid id) => list.Single(p => p.Id == id);
+        Assert.True(Row(three.Id) is { Published: true, Scheduled: false });
+        Assert.InRange(Row(three.Id).PublishedAtUtc!.Value, before.AddMinutes(-1), DateTime.UtcNow);
+        Assert.True(Row(one.Id) is { Published: true, Scheduled: true });
+        Assert.InRange(Row(one.Id).PublishedAtUtc!.Value, before.AddDays(7).AddMinutes(-1), DateTime.UtcNow.AddDays(7));
+        Assert.InRange(Row(two.Id).PublishedAtUtc!.Value, before.AddDays(14).AddMinutes(-1), DateTime.UtcNow.AddDays(14));
+        Assert.True(Row(old.Id) is { Published: true, Scheduled: false });
+        Assert.Equal(old.PublishedAtUtc, Row(old.Id).PublishedAtUtc);
+        Assert.True(Row(dated.Id).Scheduled);
+        Assert.Equal(dated.PublishedAtUtc, Row(dated.Id).PublishedAtUtc);
+        Assert.False(Row(four.Id).Published);
+        Assert.Null(Row(four.Id).StarterOrder);
+
+        // Visitors get the ones that are out; the scheduled ones wait.
+        var saved = await admin.Get<SiteEditorDto>("institution/website");
+        if (!saved.Published) await admin.Put("institution/website", new SaveSiteRequest(true, saved.Content, saved.RowVersion));
+        var anon = api.Anonymous();
+        Assert.Equal(HttpStatusCode.OK, (await anon.GetAsync($"/api/v1/public/site/{saved.Code}/posts/{three.Slug}", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await anon.GetAsync($"/api/v1/public/site/{saved.Code}/posts/{old.Slug}", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anon.GetAsync($"/api/v1/public/site/{saved.Code}/posts/{one.Slug}", TestContext.Current.CancellationToken)).StatusCode);
+
+        // A post that is already out cannot be published again, so its date cannot be moved this way.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.PostRaw("institution/website/posts/publish", new PublishDraftsRequest([one.Id, four.Id]))).StatusCode);
+        var last = await admin.Post<PublishDraftsResult>("institution/website/posts/publish", new PublishDraftsRequest([four.Id]));
+        Assert.Equal((1, 0), (last.Published, last.Scheduled));
+
+        foreach (var p in all) await admin.DeleteRaw($"institution/website/posts/{p.Id}");
+    }
+
+    [Fact]
     public async Task Only_the_admin_writes_the_blog_and_starter_articles_arrive_as_drafts()
     {
         foreach (var account in new[] { Accounts.Amira, Accounts.Aisha })
