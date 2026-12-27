@@ -639,7 +639,7 @@ public sealed class SchedulingService(
         var s = await access.GetVisibleSessionAsync(id, ct);
         var canManage = access.CanManageSession(s);
         return await db.SessionChanges.Where(c => c.SessionId == id)
-            .Where(c => canManage || c.ChangeType == ScheduleChangeType.Rescheduled || c.ChangeType == ScheduleChangeType.Cancelled)
+            .Where(c => canManage || c.ChangeType == ScheduleChangeType.Rescheduled || c.ChangeType == ScheduleChangeType.Cancelled || c.ChangeType == ScheduleChangeType.Restored)
             .OrderByDescending(c => c.ChangedAtUtc)
             .Select(c => new ScheduleChangeDto(c.ChangedAtUtc, c.ChangeType, c.PreviousStartUtc, c.NewStartUtc,
                 c.StudentId == null ? null : db.Users.Where(u => u.Id == c.StudentId).Select(u => u.FullName).FirstOrDefault(),
@@ -870,14 +870,25 @@ public sealed class SchedulingService(
             var later = await db.Sessions.Include(x => x.Participants)
                 .Where(x => x.SeriesId == seriesId && x.Id != s.Id && x.StartUtc > s.StartUtc && x.Status == SessionStatus.Scheduled)
                 .ToListAsync(ct);
+            if (r.SameWeekdayOnly)
+            {
+                // "Later Thursdays": the weekday as the person cancelling sees it, like a change of time does.
+                var zone = ZonedTime.TryFind(r.TimeZoneId ?? "", out _) ? r.TimeZoneId! : s.TimeZoneId;
+                var weekday = ZonedTime.ToLocal(s.StartUtc, zone).DayOfWeek;
+                later = later.Where(x => ZonedTime.ToLocal(x.StartUtc, zone).DayOfWeek == weekday).ToList();
+            }
             targets.AddRange(later.Where(access.CanManageSession));
-            if (later.All(access.CanManageSession))
+            // The plan is over only when nothing of it is left.
+            if (!r.SameWeekdayOnly && later.All(access.CanManageSession))
             {
                 var series = await db.SessionSeries.FirstAsync(x => x.Id == seriesId, ct);
                 series.IsActive = false;
             }
         }
-        foreach (var t in targets) db.SessionChanges.Add(t.Cancel(reason, user.UserId, clock.UtcNow, r.Kind));
+        // One moment for all of them: it is how "cancelled together" is known when they are put back.
+        var cancelledAt = clock.UtcNow;
+        var group = Guid.NewGuid();
+        foreach (var t in targets) db.SessionChanges.Add(t.Cancel(reason, user.UserId, cancelledAt, r.Kind, group));
         // Unresolved doubts scheduled for these classes must be carried forward again (one update for the whole series).
         var cancelledIds = targets.Select(t => t.Id).ToList();
         await db.Doubts.Where(d => d.FollowUpSessionId != null && cancelledIds.Contains(d.FollowUpSessionId.Value))
@@ -886,14 +897,156 @@ public sealed class SchedulingService(
         var studentIds = targets.SelectMany(t => t.Participants).Where(p => p.Status == ParticipantStatus.Active).Select(p => p.StudentId);
         await notify.NotifyAsync(await notify.WithGuardiansAsync(studentIds, ct), NotificationType.SessionCancelled,
             $"Class cancelled: {s.Title}", targets.Count > 1 ? $"{targets.Count} sessions cancelled. Reason: {reason}" : $"{DescribeLocal(s.StartUtc, s.TimeZoneId)} — {reason}",
-            $"/sessions/{s.Id}", $"session-cancelled:{s.Id}", ct);
+            $"/sessions/{s.Id}", $"session-cancelled:{s.Id}:{cancelledAt.Ticks}", ct);
         // The teacher is told when someone else (the office) cancels their class.
         foreach (var mine in targets.Where(t => t.TeacherId != user.UserId).GroupBy(t => t.TeacherId))
             await notify.NotifyAsync([mine.Key], NotificationType.SessionCancelled, $"Class cancelled: {s.Title}",
                 mine.Count() > 1 ? $"{mine.Count()} classes cancelled. Reason: {reason}" : $"{DescribeLocal(mine.First().StartUtc, mine.First().TimeZoneId)} — {reason}",
-                $"/sessions/{mine.First().Id}", $"session-cancelled-teacher:{mine.First().Id}", ct);
+                $"/sessions/{mine.First().Id}", $"session-cancelled-teacher:{mine.First().Id}:{cancelledAt.Ticks}", ct);
         await db.SaveChangesAsync(ct);
         return targets.Count;
+    }
+
+    /// <summary>What "this and later classes" would touch: the later classes of the weekly plan the caller may change.</summary>
+    public async Task<SessionPlanDto> PlanAsync(Guid id, string? timeZoneId, CancellationToken ct)
+    {
+        var s = await access.GetManageableSessionAsync(id, ct);
+        if (s.SeriesId is not { } seriesId) return new SessionPlanDto([]);
+        var zone = ZonedTime.TryFind(timeZoneId ?? "", out _) ? timeZoneId! : s.TimeZoneId;
+        var weekday = ZonedTime.ToLocal(s.StartUtc, zone).DayOfWeek;
+        var later = await db.Sessions
+            .Where(x => x.SeriesId == seriesId && x.Id != s.Id && x.StartUtc > s.StartUtc && x.Status == SessionStatus.Scheduled)
+            .OrderBy(x => x.StartUtc).Take(400)
+            .Select(x => new { Session = x, Subject = x.Subject != null ? x.Subject.Name : null, Teacher = x.Teacher!.User!.FullName })
+            .ToListAsync(ct);
+        return new SessionPlanDto(later.Where(x => access.CanManageSession(x.Session))
+            .Select(x => new PlanClassDto(x.Session.Id, x.Session.StartUtc, x.Session.EndUtc, x.Subject, x.Teacher,
+                ZonedTime.ToLocal(x.Session.StartUtc, zone).DayOfWeek == weekday)).ToList());
+    }
+
+    /// <summary>A student's cancelled classes that have not started yet, soonest first: each can be put back.</summary>
+    public async Task<IReadOnlyList<CancelledClassDto>> CancelledAsync(Guid studentId, CancellationToken ct)
+    {
+        await access.EnsureCanViewStudentAsync(studentId, ct);
+        var now = clock.UtcNow;
+        var rows = await (await access.VisibleSessionsAsync(ct))
+            .Where(x => x.Status == SessionStatus.Cancelled && x.StartUtc > now && x.Teacher!.Status != PersonStatus.Archived
+                && x.Participants.Any(p => p.StudentId == studentId && p.Status == ParticipantStatus.Active))
+            .OrderBy(x => x.StartUtc).Take(60)
+            .Select(x => new { Session = x, Subject = x.Subject != null ? x.Subject.Name : null, Teacher = x.Teacher!.User!.FullName })
+            .ToListAsync(ct);
+        // "Cancelled with it" is counted over the whole plan, not only the rows listed, so the number is what a put-back does.
+        var seriesIds = rows.Where(x => x.Session.SeriesId != null).Select(x => x.Session.SeriesId!.Value).Distinct().ToList();
+        var mates = seriesIds.Count == 0 ? [] : await db.Sessions.AsNoTracking()
+            .Where(x => x.SeriesId != null && seriesIds.Contains(x.SeriesId.Value) && x.Status == SessionStatus.Cancelled && x.StartUtc > now).ToListAsync(ct);
+        var cancelledBy = await CancelledByAsync(rows.Select(x => x.Session.Id).Concat(mates.Select(m => m.Id)).Distinct().ToList(), ct);
+        return rows.Select(x => new CancelledClassDto(x.Session.Id, x.Session.Title, x.Subject, x.Session.TeacherId, x.Teacher, x.Session.StartUtc, x.Session.EndUtc,
+            x.Session.CancellationReason, x.Session.CancelledBecause, x.Session.CancelledAtUtc,
+            mates.Count(o => o.Id != x.Session.Id && SameAction(o, x.Session) && MayRestore(o, cancelledBy)),
+            MayRestore(x.Session, cancelledBy))).ToList();
+    }
+
+    /// <summary>For a cancelled class's own page: may the caller put it back, and how many classes were cancelled with it.</summary>
+    public async Task<RestoreInfoDto> RestoreInfoAsync(Guid id, CancellationToken ct)
+    {
+        var s = await access.GetManageableSessionAsync(id, ct);
+        var now = clock.UtcNow;
+        if (s.Status != SessionStatus.Cancelled || s.StartUtc <= now) return new RestoreInfoDto(false, 0);
+        var mates = await CancelledWithAsync(s, now, tracked: false, ct);
+        var cancelledBy = await CancelledByAsync(mates.Select(m => m.Id).Append(s.Id).ToList(), ct);
+        return new RestoreInfoDto(MayRestore(s, cancelledBy), mates.Count(m => MayRestore(m, cancelledBy)));
+    }
+
+    /// <summary>
+    /// Classes cancelled in one action share a group id. Rows cancelled before the id existed are matched by plan, note,
+    /// kind and (almost) the same moment, since they were stamped one by one.
+    /// </summary>
+    private static readonly TimeSpan SameActionWindow = TimeSpan.FromSeconds(5);
+    private static bool SameAction(LearningSession a, LearningSession b)
+    {
+        if (a.SeriesId is null || a.SeriesId != b.SeriesId) return false;
+        if (a.CancelGroupId is not null || b.CancelGroupId is not null) return a.CancelGroupId == b.CancelGroupId;
+        return a.CancelledAtUtc is { } x && b.CancelledAtUtc is { } y && (x - y).Duration() <= SameActionWindow
+            && a.CancellationReason == b.CancellationReason && a.CancelledBecause == b.CancelledBecause;
+    }
+
+    /// <summary>The other classes cancelled in the same action as <paramref name="s"/> that have not started yet.</summary>
+    private async Task<List<LearningSession>> CancelledWithAsync(LearningSession s, DateTime now, bool tracked, CancellationToken ct)
+    {
+        if (s.SeriesId is not { } seriesId) return [];
+        var q = db.Sessions.Include(x => x.Participants)
+            .Where(x => x.SeriesId == seriesId && x.Id != s.Id && x.Status == SessionStatus.Cancelled && x.StartUtc > now);
+        if (!tracked) q = q.AsNoTracking();
+        return (await q.OrderBy(x => x.StartUtc).ToListAsync(ct)).Where(x => SameAction(x, s)).ToList();
+    }
+
+    /// <summary>Who cancelled each class (its latest cancellation).</summary>
+    private async Task<Dictionary<Guid, Guid>> CancelledByAsync(List<Guid> sessionIds, CancellationToken ct) =>
+        (await db.SessionChanges.Where(c => sessionIds.Contains(c.SessionId) && c.ChangeType == ScheduleChangeType.Cancelled)
+            .Select(c => new { c.SessionId, c.ChangedByUserId, c.ChangedAtUtc }).ToListAsync(ct))
+        .GroupBy(c => c.SessionId).ToDictionary(g => g.Key, g => g.OrderByDescending(c => c.ChangedAtUtc).First().ChangedByUserId);
+
+    /// <summary>An admin puts back any class; a teacher only their own class that they cancelled themselves (not one the office cancelled).</summary>
+    private bool MayRestore(LearningSession s, Dictionary<Guid, Guid> cancelledBy) =>
+        user.Has(Permissions.SessionsManageAll) || (access.CanManageSession(s) && cancelledBy.TryGetValue(s.Id, out var by) && by == user.UserId);
+
+    /// <summary>
+    /// Puts a cancelled class back as it was (same time, teacher, subject), and with <see cref="RestoreSessionRequest.WithOthers"/>
+    /// the classes cancelled in the same action. It is booked again, so the same checks as a new class apply to all of
+    /// them first: the people are still here, the teacher is free, the student is free (or it is confirmed) and the
+    /// student's hours cover them. All are put back, or none.
+    /// </summary>
+    public async Task<RestoreSessionResponse> RestoreAsync(Guid id, RestoreSessionRequest r, CancellationToken ct)
+    {
+        var s = await access.GetManageableSessionAsync(id, ct, includeParticipants: true);
+        if (s.Status != SessionStatus.Cancelled) throw new DomainException("This class is not cancelled.", "invalid_session_state");
+        var now = clock.UtcNow;
+        if (s.StartUtc <= now) throw new DomainException("This class's time has passed. Add a new class instead.", "class_in_past");
+        var targets = new List<LearningSession> { s };
+        if (r.WithOthers) targets.AddRange(await CancelledWithAsync(s, now, tracked: true, ct));
+        var cancelledBy = await CancelledByAsync(targets.Select(t => t.Id).ToList(), ct);
+        if (!MayRestore(s, cancelledBy)) throw new ForbiddenException("This class was cancelled by the office. Ask the office to put it back.");
+        targets = targets.Where(t => MayRestore(t, cancelledBy)).ToList();
+        var targetIds = targets.Select(t => t.Id).ToList();
+
+        // The people must still be here: a class is never put back for someone who was deleted, has left or is on hold.
+        var teacherIds = targets.Select(t => t.TeacherId).Distinct().ToList();
+        if (await db.Teachers.AnyAsync(t => teacherIds.Contains(t.Id) && t.Status != PersonStatus.Active, ct))
+            throw new DomainException("This class's teacher is no longer active. Add a new class with another teacher.", "person_inactive");
+        if (targets.Any(t => !t.Participants.Any(p => p.Status == ParticipantStatus.Active)))
+            throw new DomainException("This class has no student any more. Add a new class instead.", "class_without_student");
+        // The subject must still be in use, and a teacher puts back only a class in a subject they teach (as for a new class).
+        var subjectIds = targets.Where(t => t.SubjectId != null).Select(t => t.SubjectId!.Value).Distinct().ToList();
+        if (await db.Subjects.AnyAsync(x => subjectIds.Contains(x.Id) && x.Status != CatalogStatus.Active, ct))
+            throw new DomainException("This class's subject is no longer in use. Add a new class instead.", "subject_inactive");
+        foreach (var subjectId in subjectIds) await access.EnsureTeachesSubjectAsync(subjectId, "put back classes", ct);
+        var studentIds = targets.SelectMany(t => t.Participants).Where(p => p.Status == ParticipantStatus.Active).Select(p => p.StudentId).Distinct().ToList();
+        var statuses = await db.Students.Where(x => studentIds.Contains(x.Id)).Select(x => x.Status).ToListAsync(ct);
+        if (statuses.Any(x => x == PersonStatus.OnHold)) throw new DomainException("This student is on hold. Set them Active again to put the class back.", "student_on_hold");
+        if (statuses.Any(x => x != PersonStatus.Active)) throw new DomainException("This class's student is no longer active. It cannot be put back.", "person_inactive");
+
+        var conflicts = new List<ScheduleConflictDto>();
+        foreach (var group in targets.GroupBy(t => t.TeacherId))
+        {
+            var groupStudents = group.SelectMany(t => t.Participants).Where(p => p.Status == ParticipantStatus.Active).Select(p => p.StudentId).Distinct().ToList();
+            conflicts.AddRange(await FindConflictsAsync(group.Key, groupStudents, group.Select(t => (t.StartUtc, t.EndUtc)).ToList(), targetIds, ct));
+        }
+        ThrowIfConflicts(conflicts.DistinctBy(c => (c.Kind, c.PersonId, c.SessionId)).ToList(), r.AcknowledgeConflicts);
+        await hours.EnsureFitsAsync(studentIds, targets.Select(t => (t.StartUtc, t.EndUtc)).ToList(), [], ct);
+
+        foreach (var t in targets) db.SessionChanges.Add(t.Restore(user.UserId, now));
+        if (s.SeriesId is { } plan && await db.SessionSeries.FirstOrDefaultAsync(x => x.Id == plan, ct) is { } series) series.IsActive = true;
+        audit.Record("session.restored", "LearningSession", s.Id, $"{targets.Count} session(s)");
+        var stamp = now.Ticks;
+        await notify.NotifyAsync(await notify.WithGuardiansAsync(studentIds, ct), NotificationType.SessionScheduled,
+            $"Class is on again: {s.Title}", targets.Count > 1 ? $"{targets.Count} classes are back on your timetable, from {DescribeLocal(s.StartUtc, s.TimeZoneId)}." : $"{DescribeLocal(s.StartUtc, s.TimeZoneId)} is back on your timetable.",
+            $"/sessions/{s.Id}", $"session-restored:{s.Id}:{stamp}", ct);
+        foreach (var mine in targets.Where(t => t.TeacherId != user.UserId).GroupBy(t => t.TeacherId))
+            await notify.NotifyAsync([mine.Key], NotificationType.SessionScheduled, $"Class is on again: {s.Title}",
+                mine.Count() > 1 ? $"{mine.Count()} classes are back on your timetable, from {DescribeLocal(mine.First().StartUtc, mine.First().TimeZoneId)}." : $"{DescribeLocal(mine.First().StartUtc, mine.First().TimeZoneId)} is back on your timetable.",
+                $"/sessions/{mine.First().Id}", $"session-restored-teacher:{mine.First().Id}:{stamp}", ct);
+        await db.SaveChangesAsync(ct);
+        return new RestoreSessionResponse(targets.Count);
     }
 
     public async Task SetStatusAsync(Guid id, SetSessionStatusRequest r, CancellationToken ct)

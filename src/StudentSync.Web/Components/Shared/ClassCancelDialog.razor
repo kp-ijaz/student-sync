@@ -1,0 +1,113 @@
+@inherits AppComponent
+
+@* Cancel a class (owner request 2026-12-27): one class is the rule. When the class belongs to a weekly plan the dialog
+   asks which classes are meant, starts at "Only this class" every time, and lists the exact dates the choice touches
+   (`GET sessions/{id}/plan`), so a whole plan is never cancelled by a tick that was missed. The button says how many. *@
+<Modal Open="_open" OpenChanged="_ => _open = false" Title="Cancel class">
+    @if (_detail is { } d)
+    {
+        <div class="stack">
+            <p>@(d.SubjectName ?? d.Title) on @When(d.StartUtc). The teacher and the student are told, and the hours go back to the student.</p>
+            <fieldset class="field">
+                <legend>Why is it cancelled? *</legend>
+                <div class="pick-group cols-2">
+                    @foreach (var (kind, label) in Kinds)
+                    { <button type="button" class="pick" aria-pressed="@Aria.Bool(_kind == kind)" @onclick="() => _kind = kind">@label</button> }
+                </div>
+                <span class="help">@(_kind switch {
+                    CancellationKind.TeacherAbsent => "Counts as the teacher's missed hours; not paid.",
+                    CancellationKind.StudentAbsent => "Counts as the student's missed hours; no hours are used.",
+                    _ => "Counts for neither the teacher nor the student." })</span>
+            </fieldset>
+            <div class="field"><label for="sc-note">Note *</label><input id="sc-note" class="input" maxlength="200" placeholder="For example: Family trip" @bind="_note" @bind:event="oninput" /></div>
+            @if (Scopes.Count > 1) { <Choice TValue="int" Label="Cancel which classes?" Options="Scopes" @bind-Value="_scope" /> }
+            <div class="cc-affected @(_scope == Only ? "" : "cc-many")" role="status">
+                @if (_scope == Only)
+                {
+                    <strong>Only this class is cancelled: @When(d.StartUtc).</strong>
+                    @if (_later.Count > 0) { <span>The @Count(_later.Count, "later class", "later classes") of this weekly plan @(_later.Count == 1 ? "stays as it is" : "stay as they are").</span> }
+                }
+                else
+                {
+                    <strong>@(Chosen.Count + 1) classes are cancelled:</strong>
+                    <ul class="cc-dates">
+                        <li>@Short(d.StartUtc)</li>
+                        @foreach (var c in Chosen.Take(Shown)) { <li>@Short(c.StartUtc)</li> }
+                        @if (Chosen.Count > Shown) { <li class="cc-more">and @(Chosen.Count - Shown) more, until @Short(Chosen[^1].StartUtc)</li> }
+                    </ul>
+                    @if (_later.Count > Chosen.Count) { <span>The @Count(_later.Count - Chosen.Count, "class", "classes") on other days @(_later.Count - Chosen.Count == 1 ? "stays" : "stay").</span> }
+                }
+            </div>
+            <div class="form-actions">
+                <button type="button" class="btn btn-secondary" @onclick="() => _open = false">Keep class</button>
+                <button type="button" class="btn btn-danger" @onclick="Cancel" disabled="@(Busy || string.IsNullOrWhiteSpace(_note))">@(Busy ? "Cancelling…" : _scope == Only ? "Cancel this class" : $"Cancel {Chosen.Count + 1} classes")</button>
+            </div>
+        </div>
+    }
+</Modal>
+
+@code {
+    /// <summary>What was cancelled: the class as it was, whether later classes went with it, why, and how many in all.</summary>
+    public sealed record Done(SessionDetailDto Was, bool Later, CancellationKind Kind, int Count);
+
+    /// <summary>Raised after the class (or classes) were cancelled.</summary>
+    [Parameter] public EventCallback<Done> OnCancelled { get; set; }
+
+    private const int Only = 0, Weekday = 1, All = 2, Shown = 7;
+    private static readonly (CancellationKind, string)[] Kinds =
+        [(CancellationKind.TeacherAbsent, "Teacher absent"), (CancellationKind.StudentAbsent, "Student absent"), (CancellationKind.Holiday, "Holiday"), (CancellationKind.Other, "Other reason")];
+
+    private bool _open;
+    private SessionDetailDto? _detail;
+    private List<PlanClassDto> _later = [];
+    private int _scope;
+    private string _note = "";
+    private CancellationKind _kind = CancellationKind.Other;
+
+    private List<PlanClassDto> SameDay => _later.Where(c => c.SameWeekday).ToList();
+    private List<PlanClassDto> Chosen => _scope switch { Weekday => SameDay, All => _later, _ => [] };
+
+    /// <summary>"Only this class" first; a weekday choice only when the plan has other days too.</summary>
+    private IReadOnlyList<Choice<int>.Option> Scopes
+    {
+        get
+        {
+            var options = new List<Choice<int>.Option> { new(Only, "Only this class") };
+            if (_detail is null || _later.Count == 0) return options;
+            var sameDay = SameDay.Count;
+            if (sameDay > 0 && sameDay < _later.Count) options.Add(new(Weekday, $"This and later {Time.ToLocal(_detail.StartUtc, Tz):dddd}s ({sameDay + 1})"));
+            options.Add(new(All, $"This and all later classes ({_later.Count + 1})"));
+            return options;
+        }
+    }
+
+    private string When(DateTime utc) => Time.ToLocal(utc, Tz).ToString("ddd d MMM, h:mm tt");
+    private string Short(DateTime utc) => Time.ToLocal(utc, Tz).ToString("ddd d MMM");
+    private static string Count(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n} {many}";
+
+    /// <summary>Opens for one class, always at "Only this class". The later classes of its weekly plan are read to show what a wider choice would touch.</summary>
+    public async Task OpenAsync(SessionDetailDto detail)
+    {
+        (_detail, _later, _scope, _note, _kind) = (detail, [], Only, "", CancellationKind.Other);
+        if (detail.SeriesId is not null)
+            _later = (await Fetch(() => Api.GetAsync<SessionPlanDto>($"sessions/{detail.Id}/plan?timeZoneId={Uri.EscapeDataString(Tz)}"))).Value?.Later.ToList() ?? [];
+        _open = true;
+        StateHasChanged();
+    }
+
+    private async Task Cancel()
+    {
+        if (_detail is not { } was) return;
+        var (scope, kind, expected) = (_scope, _kind, Chosen.Count + 1);
+        var cancelled = 1;
+        if (!await Run(async () =>
+            {
+                var r = await Api.PostAsync<System.Text.Json.JsonElement>($"sessions/{was.Id}/cancel",
+                    new CancelSessionRequest(_note.Trim(), scope != Only, kind, scope == Weekday, Tz));
+                cancelled = r.TryGetProperty("cancelled", out var n) ? n.GetInt32() : expected;
+            })) return;
+        _open = false;
+        Toasts.Show(cancelled == 1 ? "Class cancelled." : $"{cancelled} classes cancelled.", ToastKind.Success);
+        await OnCancelled.InvokeAsync(new Done(was, scope != Only, kind, cancelled));
+    }
+}

@@ -86,6 +86,8 @@ public class LearningSession : TenantEntity
     public DateTime? CancelledAtUtc { get; set; }
     public string? CancellationReason { get; set; }
     public CancellationKind? CancelledBecause { get; set; }
+    /// <summary>The cancellation this class was part of: classes cancelled in one action share it, so they can be put back together.</summary>
+    public Guid? CancelGroupId { get; set; }
     public bool RecordingConsentRequired { get; set; } = true;
     public List<SessionParticipant> Participants { get; set; } = [];
 
@@ -179,7 +181,7 @@ public class LearningSession : TenantEntity
         };
     }
 
-    public SessionScheduleChange Cancel(string reason, Guid userId, DateTime nowUtc, CancellationKind kind = CancellationKind.Other)
+    public SessionScheduleChange Cancel(string reason, Guid userId, DateTime nowUtc, CancellationKind kind = CancellationKind.Other, Guid? groupId = null)
     {
         if (Status is SessionStatus.Cancelled) throw new DomainException("The session is already cancelled.", "invalid_session_state");
         if (Status is SessionStatus.Completed) throw new DomainException("A completed session cannot be cancelled.", "invalid_session_state");
@@ -187,6 +189,7 @@ public class LearningSession : TenantEntity
         CancelledAtUtc = nowUtc;
         CancellationReason = reason;
         CancelledBecause = kind;
+        CancelGroupId = groupId ?? Guid.NewGuid();
         return new SessionScheduleChange
         {
             TenantId = TenantId,
@@ -199,6 +202,31 @@ public class LearningSession : TenantEntity
             ChangedAtUtc = nowUtc,
         };
     }
+
+    /// <summary>Puts a cancelled class back on the calendar as it was. The cancellation stays in the history.</summary>
+    public SessionScheduleChange Restore(Guid userId, DateTime nowUtc)
+    {
+        if (Status is not SessionStatus.Cancelled) throw new DomainException("Only a cancelled class can be put back.", "invalid_session_state");
+        var change = new SessionScheduleChange
+        {
+            TenantId = TenantId,
+            SessionId = Id,
+            ChangeType = ScheduleChangeType.Restored,
+            NewStartUtc = StartUtc,
+            NewEndUtc = EndUtc,
+            Reason = CancellationReason is null ? null : Cut($"Was cancelled: {CancellationReason}", 500),
+            ChangedByUserId = userId,
+            ChangedAtUtc = nowUtc,
+        };
+        Status = SessionStatus.Scheduled;
+        CancelledAtUtc = null;
+        CancellationReason = null;
+        CancelledBecause = null;
+        CancelGroupId = null;
+        return change;
+    }
+
+    private static string Cut(string text, int max) => text.Length <= max ? text : text[..max];
 
     public void SetStatus(SessionStatus next)
     {
@@ -226,7 +254,7 @@ public class SessionParticipant : TenantEntity
     public string? RemovalReason { get; set; }
 }
 
-public enum ScheduleChangeType { Rescheduled, Cancelled, ParticipantAdded, ParticipantRemoved, TeacherChanged, SubjectChanged }
+public enum ScheduleChangeType { Rescheduled, Cancelled, ParticipantAdded, ParticipantRemoved, TeacherChanged, SubjectChanged, Restored }
 
 /// <summary>Immutable history of schedule and participant changes.</summary>
 public class SessionScheduleChange : TenantEntity

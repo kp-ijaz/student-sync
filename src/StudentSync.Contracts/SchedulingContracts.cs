@@ -77,7 +77,28 @@ public sealed record RescheduleSessionRequest(string TimeZoneId, DateOnly LocalD
 /// <param name="Changed">How many classes were changed (more than one when the later classes of the weekly plan were included).</param>
 public sealed record RescheduleSessionResponse(IReadOnlyList<string> Warnings, int Changed);
 /// <summary>Kind: why the class did not happen (teacher absent = the teacher's missed hours; student absent = the student's).</summary>
-public sealed record CancelSessionRequest(string Reason, bool CancelFutureSeriesOccurrences = false, CancellationKind Kind = CancellationKind.Other);
+/// <param name="CancelFutureSeriesOccurrences">Also the later classes of the same weekly plan. Off: this one class only.</param>
+/// <param name="SameWeekdayOnly">With the later classes: only those on this class's weekday (in <paramref name="TimeZoneId"/>, or the class's own zone).</param>
+public sealed record CancelSessionRequest(string Reason, bool CancelFutureSeriesOccurrences = false, CancellationKind Kind = CancellationKind.Other,
+    bool SameWeekdayOnly = false, string? TimeZoneId = null);
+
+/// <summary>The later classes of a class's weekly plan that the caller may change: what "this and later classes" would touch.</summary>
+public sealed record SessionPlanDto(IReadOnlyList<PlanClassDto> Later);
+/// <param name="SameWeekday">On the same weekday as the class asked about (in the caller's time zone).</param>
+public sealed record PlanClassDto(Guid Id, DateTime StartUtc, DateTime EndUtc, string? SubjectName, string TeacherName, bool SameWeekday);
+
+/// <summary>A cancelled class that has not started yet and can be put back.</summary>
+/// <param name="Together">How many other classes were cancelled in the same action and can still be put back with it.</param>
+/// <param name="CanRestore">Admins: any class; a teacher: their own class that they cancelled themselves.</param>
+public sealed record CancelledClassDto(Guid Id, string Title, string? SubjectName, Guid TeacherId, string TeacherName, DateTime StartUtc, DateTime EndUtc,
+    string? Reason, CancellationKind? Kind, DateTime? CancelledAtUtc, int Together, bool CanRestore);
+
+/// <param name="WithOthers">Also the classes cancelled in the same action (a whole weekly plan cancelled at once).</param>
+/// <param name="AcknowledgeConflicts">The student has another class then; put it back anyway. A busy teacher always refuses.</param>
+public sealed record RestoreSessionRequest(bool WithOthers = false, bool AcknowledgeConflicts = false);
+public sealed record RestoreSessionResponse(int Restored);
+/// <summary>Whether the caller may put this cancelled class back, and how many other classes were cancelled with it.</summary>
+public sealed record RestoreInfoDto(bool CanRestore, int Together);
 public sealed record UpdateSessionDetailsRequest(string Title, Guid? SubjectId, Guid? ChapterId, DeliveryMode DeliveryMode, string? MeetingUrl, string? Location, string? Objectives, string RowVersion);
 public sealed record SetSessionStatusRequest(SessionStatus Status);
 public sealed record AddParticipantRequest(Guid StudentId);

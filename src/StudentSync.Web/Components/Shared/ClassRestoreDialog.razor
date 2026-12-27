@@ -1,0 +1,88 @@
+@inherits AppComponent
+
+@* Put a cancelled class back (owner request 2026-12-27): a cancellation made by mistake is undone in one step instead of
+   being typed in again. The server books it again as it was (`POST sessions/{id}/restore`) and applies the checks of a
+   new class: the teacher must be free, the student free (or confirmed) and the hours must cover it. *@
+<Modal Open="_open" OpenChanged="_ => _open = false" Title="Put class back">
+    <div class="stack">
+        <p><strong>@_what</strong> goes back on the calendar at the same time, with the same teacher. @(Me.Role == UserRole.Teacher ? "The student is told" : "The teacher and the student are told"), and the hours are held for it again.</p>
+        @if (_together > 0)
+        {
+            <Choice TValue="bool" Label="Put back which classes?" Options="Which" @bind-Value="_all" @bind-Value:after="Clear" />
+            <p class="help">@(_all ? $"All {_together + 1} classes that were cancelled together are put back." : $"Only this class is put back. The other {(_together == 1 ? "class stays" : $"{_together} classes stay")} cancelled.")</p>
+        }
+        @if (_conflicts is not null)
+        {
+            <div class="warn-panel" role="alert"><strong>Someone is busy at that time</strong>
+                <ul>@foreach (var line in _conflicts) { <li>@line</li> }</ul>
+                @if (_studentOnly) { <label class="check"><input type="checkbox" @bind="_ack" /> The student has another class then. Put it back anyway.</label> }
+                else { <span>The teacher has another class then. Move that class first, or add a new class at another time.</span> }
+            </div>
+        }
+        @if (_problem is not null) { <div class="warn-panel" role="alert">@_problem</div> }
+        <div class="form-actions">
+            <button type="button" class="btn btn-secondary" @onclick="() => _open = false">Close</button>
+            <button type="button" class="btn btn-primary" @onclick="Restore" disabled="@(Busy || (_conflicts is not null && (!_studentOnly || !_ack)))">@(Busy ? "Putting back…" : _all && _together > 0 ? $"Put back {_together + 1} classes" : "Put class back")</button>
+        </div>
+    </div>
+</Modal>
+
+@code {
+    /// <summary>Raised after classes were put back, with how many.</summary>
+    [Parameter] public EventCallback<int> OnRestored { get; set; }
+
+    private bool _open, _all, _ack, _studentOnly;
+    private Guid _id;
+    private string _what = "";
+    private int _together;
+    private List<string>? _conflicts;
+    private string? _problem;
+
+    private IReadOnlyList<Choice<bool>.Option> Which => [new(false, "Only this class"), new(true, $"All {_together + 1} cancelled together")];
+
+    private void Clear() => (_conflicts, _problem, _ack) = (null, null, false);
+
+    /// <summary>
+    /// Asks before putting the class back. <paramref name="together"/>: how many other classes were cancelled in the same
+    /// action. <paramref name="undo"/>: straight after a cancellation, everything cancelled then is put back at once and
+    /// the dialog only opens when something stands in the way.
+    /// </summary>
+    public async Task OpenAsync(Guid sessionId, string what, int together, bool undo = false)
+    {
+        (_id, _what, _together, _all, _open) = (sessionId, what, together, undo && together > 0, !undo);
+        Clear();
+        if (undo) await Restore(); else StateHasChanged();
+    }
+
+    private async Task Restore()
+    {
+        if (Busy) return;
+        Busy = true;
+        try
+        {
+            var r = await Api.PostAsync<RestoreSessionResponse>($"sessions/{_id}/restore", new RestoreSessionRequest(_all && _together > 0, _ack));
+            _open = false;
+            Toasts.Show(r.Restored == 1 ? "The class is back on the calendar." : $"{r.Restored} classes are back on the calendar.", ToastKind.Success);
+            await OnRestored.InvokeAsync(r.Restored);
+        }
+        catch (ApiException ex)
+        {
+            Clear();
+            if (ex.Status == 409 && ex.Details is { ValueKind: System.Text.Json.JsonValueKind.Array } d
+                && d.EnumerateArray().All(c => c.TryGetProperty("kind", out _) && c.TryGetProperty("personName", out _)))
+            {
+                var rows = d.EnumerateArray().ToList();
+                _studentOnly = rows.All(c => c.GetProperty("kind").GetString() == "Student");
+                var lines = rows.Select(c =>
+                {
+                    var from = Time.ToLocal(c.GetProperty("startUtc").GetDateTime(), Tz);
+                    return $"{People.ShortName(c.GetProperty("personName").GetString())} has {c.GetProperty("sessionTitle").GetString()} on {from:ddd d MMM} at {from:h:mm tt}";
+                }).Distinct().ToList();
+                _conflicts = lines.Count > 5 ? [.. lines.Take(4), $"and {lines.Count - 4} more dates"] : lines;
+            }
+            else _problem = ex.Describe();
+            _open = true; // an undo that could not go through shows why
+        }
+        finally { Busy = false; StateHasChanged(); }
+    }
+}

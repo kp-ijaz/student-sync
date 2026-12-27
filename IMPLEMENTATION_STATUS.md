@@ -515,3 +515,34 @@ record); Finance transactions keep the names of deleted people on past payments 
 results of deleted students are hidden from result lists but an exam's question statistics were not reviewed. Not
 committed, not deployed.
 
+
+### Cancel or change one class; put a cancelled class back (owner request 2026-12-27)
+
+The owner cancelled one date and the whole weekly plan went (a tick box that was easy to miss, and stayed ticked on the
+class page). Now:
+
+- **One class is the rule.** Cancel and Change start at "Only this class" every time. A wider choice is offered only
+  when the plan has later classes, names how many, and lists the dates it touches before anything happens
+  (`GET sessions/{id}/plan`); the button says the number ("Cancel 3 classes", "Change 2 classes").
+- **Cancel scopes:** this class; this and the later classes of the same weekday (`SameWeekdayOnly`, new); this and all
+  later classes of the plan. One shared dialog (`ClassCancelDialog`) on Add classes, the student's page and the class page.
+- **Put back** (`POST sessions/{id}/restore`, `ClassRestoreDialog`): a cancelled class that has not started goes back
+  as it was, alone or with the classes cancelled in the same action. It is a new booking: teacher active and free
+  (always refused when busy), student active and free (or confirmed), hours must cover it; all or none. History keeps
+  both steps (`ScheduleChangeType.Restored`), audited `session.restored`, teacher and student are told. Admins put back
+  any class; a teacher only their own class that they cancelled themselves.
+- **Where:** "Undo" straight after a cancellation; "Cancelled classes (n)" under the student's booked classes
+  (`GET sessions/cancelled?studentId=`); "Put class back" on a cancelled class's page.
+- Tests: `CancelRestoreTests` (7), `add-classes-flow.mjs` (scope, dates, undo, cancelled list, phone dialog, the
+  class page's "Put class back", axe).
+
+**Review pass (independent reviewer; authorization, tenancy, hours and clash checks found sound).** Fixed: a class
+cancelled again after being put back now tells the teacher and student again (the notification key carries the moment);
+the Undo strip is dropped when another student is picked or anything else changes, so it never puts back stale
+classes; "cancelled together" is exact (`LearningSession.CancelGroupId`, migration `AddSessionCancelGroup`, one
+nullable column; older rows fall back to plan + note + kind + moment) and is counted over the whole plan, so the number
+shown is what is put back; a 500-character note no longer blocks a put-back; a put-back also refuses a class with no
+student, a retired subject, and a teacher who no longer teaches the subject; the class page asks the server
+(`GET sessions/{id}/restore`) and shows "Put class back" only where it will work, with the classes cancelled with it.
+Left as is: `SessionSeries.IsActive` is written but read nowhere; doubts unlinked by a cancellation are picked up by
+the normal carry-forward, not re-linked; notification times use the class's time zone, as cancellations already do.

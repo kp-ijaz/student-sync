@@ -3,6 +3,11 @@
 <div class="grid grid-main">
     <div class="card">
         <div class="card-head"><h2>Session details</h2>
+            @if (_restoreInfo is { CanRestore: true } && Session.Status == SessionStatus.Cancelled)
+            {
+                @* A cancellation made by mistake: the class goes back as it was (the server decides who may do it). *@
+                <div class="btn-group"><button class="btn btn-secondary btn-sm" @onclick="PutBack">Put class back</button></div>
+            }
             @if (Session.CanManage && Session.Status != SessionStatus.Cancelled)
             {
                 <div class="btn-group">
@@ -10,7 +15,7 @@
                     @if (Session.Status == SessionStatus.Scheduled)
                     {
                         <button class="btn btn-secondary btn-sm" @onclick="OpenReschedule">Reschedule</button>
-                        <button class="btn btn-secondary btn-sm" @onclick="() => _cancelOpen = true">Cancel</button>
+                        <button class="btn btn-secondary btn-sm" @onclick="() => _cancel!.OpenAsync(Session)">Cancel</button>
                     }
                 </div>
             }
@@ -100,25 +105,8 @@
     </div>
 </Modal>
 
-<Modal @bind-Open="_cancelOpen" Title="Cancel session">
-    <div class="stack">
-        <p>Participants and linked parents will be notified. Unresolved doubts scheduled for this class will be carried to the next one.</p>
-        <fieldset class="field">
-            <legend>Why is it cancelled? *</legend>
-            <div class="pick-group cols-2">
-                @foreach (var (kind, label) in CancelKinds)
-                { <button type="button" class="pick" aria-pressed="@Aria.Bool(_cancelKind == kind)" @onclick="() => _cancelKind = kind">@label</button> }
-            </div>
-            <span class="help">@(_cancelKind switch {
-                CancellationKind.TeacherAbsent => "Counts as the teacher's missed hours; not paid.",
-                CancellationKind.StudentAbsent => "Counts as the student's missed hours; no hours are used.",
-                _ => "Counts for neither the teacher nor the student." })</span>
-        </fieldset>
-        <div class="field"><label for="cr">Note *</label><input id="cr" class="input" placeholder="For example: Teacher unwell" @bind="_cancelReason" /></div>
-        @if (Session.SeriesId is not null) { <label class="check"><input type="checkbox" @bind="_cancelSeries" /> Also cancel all later sessions in this series</label> }
-        <div class="form-actions"><button class="btn btn-secondary" @onclick="() => _cancelOpen = false">Keep session</button><button class="btn btn-danger" @onclick="Cancel" disabled="@(Busy || string.IsNullOrWhiteSpace(_cancelReason))">Cancel session</button></div>
-    </div>
-</Modal>
+<ClassCancelDialog @ref="_cancel" Me="Me" OnCancelled="Cancelled" />
+<ClassRestoreDialog @ref="_restore" Me="Me" OnRestored="_ => OnChanged.InvokeAsync()" />
 
 <Modal Open="_removing is not null" OpenChanged="_ => _removing = null" Title="Remove participant">
     <div class="stack">
@@ -136,11 +124,21 @@
     [Parameter] public EventCallback OnChanged { get; set; }
     private List<LookupItem> _lookup = [];
     private Guid? _addStudent;
-    private bool _editOpen, _rescheduleOpen, _cancelOpen, _cancelSeries, _rAck;
-    private CancellationKind _cancelKind = CancellationKind.Other;
-    private static readonly (CancellationKind, string)[] CancelKinds =
-        [(CancellationKind.TeacherAbsent, "Teacher absent"), (CancellationKind.StudentAbsent, "Student absent"), (CancellationKind.Holiday, "Holiday"), (CancellationKind.Other, "Other reason")];
-    private string _editTitle = "", _cancelReason = "", _removeReason = "", _rTz = "UTC";
+    private bool _editOpen, _rescheduleOpen, _rAck;
+    private ClassCancelDialog? _cancel;
+    private ClassRestoreDialog? _restore;
+    // Asked of the server for a cancelled class: who may put it back is its decision (a teacher: only what they cancelled).
+    private RestoreInfoDto? _restoreInfo;
+    private (Guid Id, SessionStatus Status) _restoreInfoFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_restoreInfoFor == (Session.Id, Session.Status)) return;
+        _restoreInfoFor = (Session.Id, Session.Status);
+        _restoreInfo = Session.CanManage && Session.Status == SessionStatus.Cancelled && Session.StartUtc > DateTime.UtcNow
+            ? (await Fetch(() => Api.GetAsync<RestoreInfoDto>($"sessions/{Session.Id}/restore"))).Value : null;
+    }
+    private string _editTitle = "", _removeReason = "", _rTz = "UTC";
     private string? _editMeeting, _editLocation, _editObjectives, _rReason;
     private DeliveryMode _editDelivery;
     private DateOnly _rDate; private TimeOnly _rStart; private int _rDuration;
@@ -213,14 +211,19 @@
         finally { Busy = false; }
     }
 
-    private async Task Cancel()
+    private async Task Cancelled(ClassCancelDialog.Done done)
     {
-        var (teacher, name, start, end, series, kind) = (Session.TeacherId, Session.TeacherName, Session.StartUtc, Session.EndUtc, _cancelSeries, _cancelKind);
-        if (!await Run(() => Api.PostAsync($"sessions/{Session.Id}/cancel", new CancelSessionRequest(_cancelReason, series, kind)), "Session cancelled.")) return;
-        _cancelOpen = false;
         await OnChanged.InvokeAsync();
         // The teacher's other classes can take the time, unless it is free because the teacher is away or it is a holiday.
-        if (_free is not null && kind is not (CancellationKind.TeacherAbsent or CancellationKind.Holiday)) await _free.OfferAsync(teacher, name, start, end, everyWeek: series);
+        if (_free is not null && done.Kind is not (CancellationKind.TeacherAbsent or CancellationKind.Holiday))
+            await _free.OfferAsync(done.Was.TeacherId, done.Was.TeacherName, done.Was.StartUtc, done.Was.EndUtc, everyWeek: done.Later);
+    }
+
+    private async Task PutBack()
+    {
+        if (_restore is null) return;
+        var start = Time.ToLocal(Session.StartUtc, Tz);
+        await _restore.OpenAsync(Session.Id, $"{Session.SubjectName ?? Session.Title} on {start:ddd d MMM}, {start:h:mm tt}", _restoreInfo?.Together ?? 0);
     }
 
     private async Task SetStatus(SessionStatus status)

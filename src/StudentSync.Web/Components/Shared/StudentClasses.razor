@@ -12,7 +12,7 @@
     </div>
     @if (_loading) { <p class="muted small" role="status">Loading classes…</p> }
     else if (_sessions.Count == 0) { <p class="muted small">@EmptyLine</p> }
-    else
+    @if (!_loading && _sessions.Count > 0)
     {
         @if (Weekly.Count > 0)
         {
@@ -45,6 +45,40 @@
         {
             <button type="button" class="easy-link" aria-expanded="@Aria.Bool(_showAll)" @onclick="() => _showAll = !_showAll">@(_showAll ? "Show fewer" : $"Show all {_sessions.Count} classes")</button>
         }
+    }
+    @if (_undo is { } u)
+    {
+        <p class="sc-undo" role="status">
+            <span>@(u.Count == 1 ? $"{u.What} was cancelled." : $"{u.Count} classes were cancelled, from {u.What}.")</span>
+            <button type="button" class="btn btn-secondary btn-sm" @onclick="Undo" disabled="@Busy">Undo</button>
+        </p>
+    }
+    @if (!_loading && _cancelled.Count > 0)
+    {
+        <div class="sc-gone">
+            <button type="button" class="easy-link" aria-expanded="@Aria.Bool(_showCancelled)" aria-controls="@(_id)-gone" @onclick="() => _showCancelled = !_showCancelled">@(_showCancelled ? "Hide cancelled classes" : $"Cancelled classes ({_cancelled.Count})")</button>
+            @if (_showCancelled)
+            {
+                <ul class="sc-list" id="@(_id)-gone" aria-label="Cancelled classes">
+                    @foreach (var c in _cancelled)
+                    {
+                        var start = Time.ToLocal(c.StartUtc, Tz);
+                        var end = Time.ToLocal(c.EndUtc, Tz);
+                        <li class="sc-row sc-row-gone">
+                            <span class="sc-when"><strong>@start.ToString("ddd d MMM")</strong><span>@start.ToString("h:mm")–@end.ToString("h:mm tt")</span></span>
+                            <a class="sc-what" href="@($"/sessions/{c.Id}")">
+                                <strong>@(c.SubjectName ?? c.Title)</strong>
+                                <span>@People.ShortName(c.TeacherName) · Cancelled@(string.IsNullOrWhiteSpace(c.Reason) ? "" : $": {c.Reason}")</span>
+                            </a>
+                            @if (c.CanRestore)
+                            {
+                                <span class="sc-actions"><button type="button" class="btn btn-ghost btn-sm" @onclick="() => OpenRestore(c)">Put back<span class="sr-only"> @Describe(c.SubjectName ?? c.Title, c.StartUtc)</span></button></span>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
     }
 </section>
 
@@ -105,9 +139,26 @@
                 <div class="field full"><label for="sc-why">Reason</label><input id="sc-why" class="input" maxlength="200" placeholder="For example: School event" @bind="_reason" /></div>
             </div>
             @if (SeesLine is { } sees) { <p class="help sc-sees">Your time. @sees</p> }
-            @if (_detail?.SeriesId is not null)
+            @if (_detail is not null && LaterSameDay.Count > 0)
             {
-                <label class="check"><input type="checkbox" @bind="_later" @bind:after="ClearConflicts" /> Also change the later @Time.ToLocal(_detail.StartUtc, Tz).DayOfWeek classes of this weekly plan the same way@(IsAdmin && _teachers.Count > 0 ? " (subject, time, length and teacher)" : _subjects.Count > 0 ? " (subject, time and length)" : "")</label>
+                <Choice TValue="bool" Label="Change which classes?" Options="LaterChoices" @bind-Value="_later" @bind-Value:after="ClearConflicts" />
+                <div class="cc-affected @(_later ? "cc-many" : "")" role="status">
+                    @if (!_later)
+                    {
+                        <strong>Only the class on @Time.ToLocal(_detail.StartUtc, Tz).ToString("ddd d MMM") changes.</strong>
+                        <span>Every other class stays as it is.</span>
+                    }
+                    else
+                    {
+                        <strong>@(LaterSameDay.Count + 1) classes change the same way@(IsAdmin && _teachers.Count > 0 ? " (subject, time, length and teacher)" : _subjects.Count > 0 ? " (subject, time and length)" : ""):</strong>
+                        <ul class="cc-dates">
+                            <li>@Time.ToLocal(_detail.StartUtc, Tz).ToString("ddd d MMM")</li>
+                            @foreach (var x in LaterSameDay.Take(7)) { <li>@Time.ToLocal(x.StartUtc, Tz).ToString("ddd d MMM")</li> }
+                            @if (LaterSameDay.Count > 7) { <li class="cc-more">and @(LaterSameDay.Count - 7) more, until @Time.ToLocal(LaterSameDay[^1].StartUtc, Tz).ToString("ddd d MMM")</li> }
+                        </ul>
+                        @if (_plan.Count > LaterSameDay.Count) { <span>Classes on other days stay as they are.</span> }
+                    }
+                </div>
             }
             @if (_conflicts is not null)
             {
@@ -119,34 +170,14 @@
             }
             <div class="form-actions">
                 <button type="button" class="btn btn-secondary" @onclick="() => _changing = null">Close</button>
-                <button type="button" class="btn btn-primary" @onclick="SaveChange" disabled="@Busy">@(Busy ? "Saving…" : "Save changes")</button>
+                <button type="button" class="btn btn-primary" @onclick="SaveChange" disabled="@Busy">@(Busy ? "Saving…" : _later && LaterSameDay.Count > 0 ? $"Change {LaterSameDay.Count + 1} classes" : "Change this class")</button>
             </div>
         </div>
     }
 </Modal>
 
-<Modal Open="_cancelling is not null" OpenChanged="_ => _cancelling = null" Title="Cancel class">
-    @if (_cancelling is { } c)
-    {
-        <div class="stack">
-            <p>@Describe(c). The teacher and the student are told, and the hours go back to the student.</p>
-            <fieldset class="field">
-                <legend>Why is it cancelled? *</legend>
-                <div class="pick-group cols-2">
-                    @foreach (var (kind, label) in CancelKinds)
-                    { <button type="button" class="pick" aria-pressed="@Aria.Bool(_kind == kind)" @onclick="() => _kind = kind">@label</button> }
-                </div>
-            </fieldset>
-            <div class="field"><label for="sc-note">Note *</label><input id="sc-note" class="input" maxlength="200" placeholder="For example: Family trip" @bind="_note" @bind:event="oninput" /></div>
-            @if (_detail?.SeriesId is not null) { <label class="check"><input type="checkbox" @bind="_series" /> Also cancel all later classes of this weekly plan</label> }
-            <div class="form-actions">
-                <button type="button" class="btn btn-secondary" @onclick="() => _cancelling = null">Keep class</button>
-                <button type="button" class="btn btn-danger" @onclick="Cancel" disabled="@(Busy || string.IsNullOrWhiteSpace(_note))">@(Busy ? "Cancelling…" : "Cancel class")</button>
-            </div>
-        </div>
-    }
-</Modal>
-
+<ClassCancelDialog @ref="_cancel" Me="Me" OnCancelled="Cancelled" />
+<ClassRestoreDialog @ref="_restore" Me="Me" OnRestored="Restored" />
 <FreeSlotDialog @ref="_free" Me="Me" OnChanged="FreeTimeUsed" />
 
 @code {
@@ -155,13 +186,12 @@
     /// <summary>A class was pulled into a time that became free: the list and the page behind it are different now.</summary>
     private async Task FreeTimeUsed()
     {
+        _undo = null; // the calendar changed since the cancellation: put back from "Cancelled classes", where it is confirmed
         await ReloadAsync();
         await OnChanged.InvokeAsync();
     }
 
     private static readonly int[] Lengths = [30, 45, 60, 90, 120];
-    private static readonly (CancellationKind, string)[] CancelKinds =
-        [(CancellationKind.TeacherAbsent, "Teacher absent"), (CancellationKind.StudentAbsent, "Student absent"), (CancellationKind.Holiday, "Holiday"), (CancellationKind.Other, "Other reason")];
 
     private readonly string _id = "sc-" + Guid.NewGuid().ToString("N")[..8];
 
@@ -186,7 +216,18 @@
     [Parameter] public EventCallback OnChanged { get; set; }
 
     private List<SessionListItemDto> _sessions = [];
-    private bool _loading = true, _showAll, _ack, _studentOnly, _series, _later;
+    private bool _loading = true, _showAll, _ack, _studentOnly, _later;
+    // One class is the rule (owner request 2026-12-27); the later weeks follow only when chosen, and the dates are listed.
+    private IReadOnlyList<Choice<bool>.Option> LaterChoices => [new(false, "Only this class"),
+        new(true, $"This and later {(_detail is null ? "week" : Time.ToLocal(_detail.StartUtc, Tz).DayOfWeek.ToString())}s ({LaterSameDay.Count + 1})")];
+    private List<PlanClassDto> _plan = [];
+    private List<PlanClassDto> LaterSameDay => _plan.Where(x => x.SameWeekday).ToList();
+    private List<CancelledClassDto> _cancelled = [];
+    private bool _showCancelled;
+    private sealed record UndoOffer(Guid Id, string What, int Count);
+    private UndoOffer? _undo;
+    private ClassCancelDialog? _cancel;
+    private ClassRestoreDialog? _restore;
     private List<TeacherDto> _teachers = [];
     private List<SubjectDto> _subjects = [];
     private HashSet<Guid> _studentSubjectIds = [];
@@ -194,14 +235,12 @@
     private Guid? _subjectId;
     private Guid _teacherId;
     private Guid _loadedFor;
-    private SessionListItemDto? _changing, _cancelling;
+    private SessionListItemDto? _changing;
     private SessionDetailDto? _detail;
     private DateOnly _date;
     private TimeOnly _start;
     private int _minutes = 60;
     private string? _reason;
-    private string _note = "";
-    private CancellationKind _kind = CancellationKind.Other;
     private List<string>? _conflicts;
 
     protected override async Task OnParametersSetAsync()
@@ -209,7 +248,7 @@
         if (_loadedFor == StudentId) return;
         _loadedFor = StudentId;
         _subjectsLoaded = false; // another student: their own subjects are listed first
-        _showAll = false;
+        (_showAll, _showCancelled, _undo) = (false, false, null); // an Undo offer belongs to the student it was made for
         await ReloadAsync();
     }
 
@@ -220,6 +259,9 @@
         // A teacher who does not teach this student yet may not read their classes: the list is then simply empty.
         var all = (await Fetch(() => Api.GetAsync<List<SessionListItemDto>>($"sessions?studentId={StudentId}&fromUtc={now:O}&toUtc={now.AddDays(Days):O}"))).Value ?? [];
         _sessions = all.Where(s => s.Status is SessionStatus.Scheduled or SessionStatus.Live).OrderBy(s => s.StartUtc).ToList();
+        // Cancelled classes that have not started yet: each can be put back (a cancellation made by mistake).
+        _cancelled = (await Fetch(() => Api.GetAsync<List<CancelledClassDto>>($"sessions/cancelled?studentId={StudentId}"))).Value ?? [];
+        if (_cancelled.Count == 0) _showCancelled = false;
         _loading = false;
         StateHasChanged();
     }
@@ -273,10 +315,11 @@
     private bool CanChange(SessionListItemDto s) => s.Status == SessionStatus.Scheduled && s.StartUtc > DateTime.UtcNow
         && (Me.Role == UserRole.InstitutionAdmin || (Me.Role == UserRole.Teacher && s.TeacherId == Me.Id));
 
-    private string Describe(SessionListItemDto s)
+    private string Describe(SessionListItemDto s) => Describe(s.SubjectName ?? s.Title, s.StartUtc);
+    private string Describe(string what, DateTime startUtc)
     {
-        var start = Time.ToLocal(s.StartUtc, Tz);
-        return $"{s.SubjectName ?? s.Title} on {start:ddd d MMM}, {start:h:mm tt}";
+        var start = Time.ToLocal(startUtc, Tz);
+        return $"{what} on {start:ddd d MMM}, {start:h:mm tt}";
     }
 
     private static IEnumerable<int> LengthsFor(int current) => Lengths.Contains(current) ? Lengths : Lengths.Append(current).Order();
@@ -297,6 +340,8 @@
         var local = Time.ToLocal(_detail!.StartUtc, Tz);
         (_date, _start, _minutes) = (DateOnly.FromDateTime(local), TimeOnly.FromDateTime(local), (int)(_detail.EndUtc - _detail.StartUtc).TotalMinutes);
         (_reason, _conflicts, _ack, _studentOnly, _later, _teacherId, _subjectId) = (null, null, false, false, false, _detail.TeacherId, _detail.SubjectId);
+        // The later classes of the weekly plan, to say exactly which dates "this and later weeks" would change.
+        _plan = _detail.SeriesId is null ? [] : (await Fetch(() => Api.GetAsync<SessionPlanDto>($"sessions/{_detail.Id}/plan?timeZoneId={Uri.EscapeDataString(Tz)}"))).Value?.Later.ToList() ?? [];
         // Subjects, read once: every subject for admins, their own for teachers; the student's subjects are listed first.
         if (!_subjectsLoaded)
         {
@@ -318,7 +363,7 @@
     {
         if (_changing is null || _detail is null) return;
         var changed = 1;
-        var applyLater = _later && _detail.SeriesId is not null;
+        var applyLater = _later && LaterSameDay.Count > 0;
         var ok = await Run(async () =>
         {
             try
@@ -349,6 +394,7 @@
         if (changed == 0) { _changing = null; return; }
         // What the class was, read before anything is reloaded (another row may be opened meanwhile).
         var was = _detail;
+        _undo = null; // one-tap Undo is only for the step just taken
         var left = ZonedTime.ToUtc(_date, _start, Tz).Utc != was.StartUtc || (IsAdmin && _teacherId != was.TeacherId);
         _changing = null;
         await ReloadAsync();
@@ -359,21 +405,35 @@
 
     private async Task OpenCancel(SessionListItemDto s)
     {
-        if (!await LoadDetail(s)) return;
-        (_note, _kind, _series) = ("", CancellationKind.Other, false);
-        _cancelling = s;
+        if (await LoadDetail(s) && _cancel is not null && _detail is not null) await _cancel.OpenAsync(_detail);
     }
 
-    private async Task Cancel()
+    private async Task Cancelled(ClassCancelDialog.Done done)
     {
-        if (_cancelling is null || _detail is null) return;
-        var (was, series, kind) = (_detail, _series, _kind);
-        if (!await Run(() => Api.PostAsync($"sessions/{was.Id}/cancel", new CancelSessionRequest(_note.Trim(), series, kind)), "Class cancelled.")) return;
-        _cancelling = null;
+        // Undo stays on offer until the next change: one tap puts back everything that was cancelled just now.
+        _undo = new UndoOffer(done.Was.Id, Describe(done.Was.SubjectName ?? done.Was.Title, done.Was.StartUtc), done.Count);
         await ReloadAsync();
         await OnChanged.InvokeAsync();
         // The teacher's other classes can take the time, unless it is free because the teacher is away or it is a holiday.
-        if (_free is not null && kind is not (CancellationKind.TeacherAbsent or CancellationKind.Holiday))
-            await _free.OfferAsync(was.TeacherId, was.TeacherName, was.StartUtc, was.EndUtc, everyWeek: series);
+        if (_free is not null && done.Kind is not (CancellationKind.TeacherAbsent or CancellationKind.Holiday))
+            await _free.OfferAsync(done.Was.TeacherId, done.Was.TeacherName, done.Was.StartUtc, done.Was.EndUtc, everyWeek: done.Later);
+    }
+
+    private async Task Undo()
+    {
+        if (_undo is not { } u || _restore is null) return;
+        await _restore.OpenAsync(u.Id, u.What, u.Count - 1, undo: true);
+    }
+
+    private async Task OpenRestore(CancelledClassDto c)
+    {
+        if (_restore is not null) await _restore.OpenAsync(c.Id, Describe(c.SubjectName ?? c.Title, c.StartUtc), c.Together);
+    }
+
+    private async Task Restored(int count)
+    {
+        _undo = null;
+        await ReloadAsync();
+        await OnChanged.InvokeAsync();
     }
 }

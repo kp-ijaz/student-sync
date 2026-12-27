@@ -143,22 +143,58 @@ try {
   await page.select('#sc-subject', chemistry.id);
   await page.waitForFunction(() => /Priya/.test(document.querySelector('#sc-teacher').selectedOptions[0].textContent));
   await waitText(page, '.sc-sees', new RegExp(`Priya sees 5:10 AM India time · ${first} sees 2:40 AM Saudi time`));
-  await page.$$eval('.modal label.check input', (xs) => xs.at(-1).click()); // also the later classes of this weekly plan
+  // One class is the rule: the button says so until the later weeks are chosen, and then the dates are listed.
+  await waitText(page, '.modal .form-actions .btn-primary', /^Change this class$/);
+  await waitText(page, '.modal .cc-affected', /Only the class on .* changes\. Every other class stays as it is\./);
+  await clickText(page, '.modal .choice-pills .pick', /This and later \w+days \(2\)/);
+  await waitText(page, '.modal .form-actions .btn-primary', /^Change 2 classes$/);
+  assert.equal(await page.$$eval('.modal .cc-dates li', (xs) => xs.length), 2, 'both dates are listed');
   await page.screenshot({ path: `${SCREENSHOT_DIR}/add-classes-change-dialog.png` });
   await axe(page, 'Change class dialog', '.modal');
-  await clickText(page, '.modal .form-actions .btn', /Save changes/);
+  await clickText(page, '.modal .form-actions .btn', /Change 2 classes/);
   await page.waitForFunction(() => { const rows = [...document.querySelectorAll('.bk-booked .sc-row')].map((r) => r.innerText.replace(/\s+/g, ' ')); return rows.length === 2 && rows.every((r) => /3:40–4:40 AM Chemistry Priya/.test(r)); });
   assert.match(await text(page, '.bk-booked .sc-weekly'), /3:40 AM · Chemistry · Priya · 2 classes/);
   await dismissFreeTime(page);
-  await page.$$eval('.bk-booked .sc-row', (rows) => rows[1].querySelector('.sc-cancel').click());
+  // ---- Cancel: only that class, the dates of a wider choice are listed, and Undo puts it back ----
+  const rowCount = (n) => page.waitForFunction((want) => document.querySelectorAll('.bk-booked .sc-list:not([aria-label]) .sc-row').length === want, {}, n);
+  await page.$$eval('.bk-booked .sc-row', (rows) => rows[0].querySelector('.sc-cancel').click());
   await page.waitForSelector('#sc-note');
   assert.equal(await page.$eval('.modal .btn-danger', (b) => b.disabled), true, 'a note is needed to cancel');
+  await waitText(page, '.modal .btn-danger', /^Cancel this class$/);
+  await waitText(page, '.modal .cc-affected', /Only this class is cancelled: .*\. The 1 later class of this weekly plan stays as it is\./);
+  await clickText(page, '.modal .choice-pills .pick', /This and all later classes \(2\)/);
+  await waitText(page, '.modal .btn-danger', /^Cancel 2 classes$/);
+  assert.equal(await page.$$eval('.modal .cc-dates li', (xs) => xs.length), 2, 'both dates are listed before a plan is cancelled');
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/add-classes-cancel-plan.png` });
+  await clickText(page, '.modal .choice-pills .pick', /Only this class/);
+  await waitText(page, '.modal .btn-danger', /^Cancel this class$/);
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/add-classes-cancel-dialog.png` });
   await axe(page, 'Cancel class dialog', '.modal');
+  await page.type('#sc-note', 'By mistake (test)');
+  await page.waitForFunction(() => !document.querySelector('.modal .btn-danger').disabled);
+  await page.click('.modal .btn-danger');
+  await rowCount(1); // the later class of the plan is untouched
+  await dismissFreeTime(page);
+  await waitText(page, '.bk-booked .sc-undo', /Chemistry on .* was cancelled\./);
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/add-classes-undo.png` });
+  await page.click('.bk-booked .sc-undo .btn');
+  await rowCount(2);
+  await page.waitForFunction(() => !document.querySelector('.bk-booked .sc-undo') && !document.querySelector('.bk-booked .sc-gone'));
+
+  // Cancelled for good: it is kept under "Cancelled classes" with its note, and can be put back from there.
+  await page.$$eval('.bk-booked .sc-row', (rows) => rows[1].querySelector('.sc-cancel').click());
+  await page.waitForSelector('#sc-note');
+  assert.equal(await page.$('.modal .choice-pills'), null, 'the last class of a plan has nothing later to choose');
   await page.type('#sc-note', 'Family trip (test)');
   await page.waitForFunction(() => !document.querySelector('.modal .btn-danger').disabled);
   await page.click('.modal .btn-danger');
-  await page.waitForFunction(() => document.querySelectorAll('.bk-booked .sc-row').length === 1);
+  await rowCount(1);
   await dismissFreeTime(page);
+  await clickText(page, '.bk-booked .sc-gone .easy-link', /Cancelled classes \(1\)/);
+  await waitText(page, '.bk-booked .sc-row-gone', /Cancelled: Family trip \(test\).*Put back/);
+  await axe(page, 'Cancelled classes list', '.bk-booked');
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/add-classes-cancelled-list.png` });
+  await clickText(page, '.bk-booked .sc-gone .easy-link', /Hide cancelled classes/);
   await waitText(page, '.bk-ready', /9 h free to book · 10 h left, 1 h already booked/);
   await waitText(page, '.planner-summary', /2 classes ready/);
   await page.setViewport(viewports.mobile); await wait(400);
@@ -188,6 +224,27 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll on the student page');
   await page.$eval('#classes', (el) => el.scrollIntoView());
   await page.screenshot({ path: `${SCREENSHOT_DIR}/add-classes-student-page-mobile.png` });
+
+  // On a phone the cancel dialog fits, and "which classes" is a dropdown list that starts at "Only this class".
+  await page.$$eval('#classes .sc-row', (rows) => rows.find((r) => /8:45/.test(r.innerText) || true).querySelector('.sc-cancel').click());
+  await page.waitForSelector('#sc-note');
+  await waitText(page, '.modal .btn-danger', /^Cancel this class$/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll with the cancel dialog on a phone');
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/add-classes-cancel-dialog-mobile.png` });
+  await axe(page, 'Cancel class dialog (phone)', '.modal');
+  await clickText(page, '.modal .form-actions .btn', /Keep class/);
+  await page.setViewport(viewports.desktop); await wait(300);
+
+  // The cancelled class's own page offers "Put class back" and asks before doing it.
+  const gone = await get(`sessions/cancelled?studentId=${student.id}`);
+  assert.equal(gone.length, 1);
+  assert.equal(gone[0].canRestore, true);
+  await page.goto(`${BASE_URL}/sessions/${gone[0].id}`, { waitUntil: 'networkidle0' });
+  await clickText(page, '.card-head .btn', /Put class back/);
+  await waitText(page, '.modal', /goes back on the calendar at the same time, with the same teacher/);
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/class-page-put-back.png` });
+  await axe(page, 'Put class back dialog', '.modal');
+  await clickText(page, '.modal .form-actions .btn', /Close/);
 
   assert.deepEqual(consoleErrors, [], 'console errors');
   assert.deepEqual(failedRequests.filter((r) => !r.includes('/files/download')), [], 'failed requests');

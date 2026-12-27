@@ -1251,6 +1251,17 @@ summary.st-chapter-head .chev { transition: transform .18s ease-out; }
 .sc-actions { display:flex; gap:var(--sp-1); }
 .sc-cancel { color:var(--ss-error-deep); }
 .sc-cancel:hover { background:var(--ss-red-50); }
+/* Which classes a cancel or change touches: the dates are listed so nothing wider happens unseen. */
+.cc-affected { display:flex; flex-direction:column; gap:var(--sp-1); padding:var(--sp-3) var(--sp-4); border-radius:var(--r-control); background:var(--ss-fill); font-size:13px; color:var(--ss-text-2); }
+.cc-affected strong { color:var(--ss-ink); font-weight:600; }
+.cc-affected.cc-many { background:var(--ss-amber-50); }
+.cc-dates { display:flex; flex-wrap:wrap; gap:var(--sp-1) var(--sp-2); margin:var(--sp-1) 0; padding:0; list-style:none; }
+.cc-dates li { padding:2px var(--sp-3); border-radius:var(--r-pill); background:var(--ss-white, var(--ss-fill)); border:1px solid var(--ss-border); font-size:12px; line-height:20px; color:var(--ss-ink); white-space:nowrap; }
+.cc-dates .cc-more { border-style:dashed; white-space:normal; }
+.sc-undo { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--sp-2) var(--sp-4); margin:var(--sp-3) 0 0; padding:var(--sp-2) var(--sp-4); border-radius:var(--r-control); background:var(--ss-fill); font-size:13px; }
+.sc-gone { margin-block-start:var(--sp-3); }
+.sc-row-gone .sc-when strong, .sc-row-gone .sc-what strong { color:var(--ss-text-2); }
+.sc-row-gone .sc-what strong { text-decoration:line-through; }
 @media (max-width:767px) {
   .sc-row, .fs-list .sc-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); padding:var(--sp-3) 0; }
   .sc-actions { grid-column:1 / -1; }

@@ -37,7 +37,11 @@ public static class LearningEndpoints
         s.MapPost("/", (CreateSessionRequest r, SchedulingService svc, CancellationToken ct) => svc.CreateAsync(r, ct)).AddEndpointFilter<IdempotencyFilter>();
         s.MapPost("/batch/check", (CreateSessionBatchRequest r, SchedulingService svc, CancellationToken ct) => svc.CheckBatchAsync(r, ct));
         s.MapPost("/batch", (CreateSessionBatchRequest r, SchedulingService svc, CancellationToken ct) => svc.CreateBatchAsync(r, ct)).AddEndpointFilter<IdempotencyFilter>();
+        s.MapGet("/cancelled", (Guid studentId, SchedulingService svc, CancellationToken ct) => svc.CancelledAsync(studentId, ct));
         s.MapGet("/{id:guid}", (Guid id, SchedulingService svc, CancellationToken ct) => svc.GetAsync(id, ct));
+        s.MapGet("/{id:guid}/plan", (Guid id, string? timeZoneId, SchedulingService svc, CancellationToken ct) => svc.PlanAsync(id, timeZoneId, ct));
+        s.MapGet("/{id:guid}/restore", (Guid id, SchedulingService svc, CancellationToken ct) => svc.RestoreInfoAsync(id, ct));
+        s.MapPost("/{id:guid}/restore", (Guid id, RestoreSessionRequest r, SchedulingService svc, CancellationToken ct) => svc.RestoreAsync(id, r, ct));
         s.MapPut("/{id:guid}", async (Guid id, UpdateSessionDetailsRequest r, SchedulingService svc, CancellationToken ct) => { await svc.UpdateDetailsAsync(id, r, ct); return Results.NoContent(); });
         s.MapPost("/{id:guid}/reschedule", (Guid id, RescheduleSessionRequest r, SchedulingService svc, CancellationToken ct) => svc.ChangeAsync(id, r, ct));
         s.MapPost("/{id:guid}/move-to", (Guid id, MoveSessionRequest r, SchedulingService svc, CancellationToken ct) => svc.MoveToAsync(id, r, ct));
