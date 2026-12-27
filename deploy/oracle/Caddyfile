@@ -28,7 +28,7 @@
 	@home path /
 	rewrite @home /tuition/{$LANDING_CODE}
 
-	@public path /tuition/* /enquire/* /css/* /js/* /images/* /icons/* /illustrations/* /_framework/* /Components/* /brand/* /manifest.webmanifest /offline.html /robots.txt /sitemap.xml /service-worker.js /health/*
+	@public path /tuition/* /enquire/* /css/* /js/* /images/* /icons/* /illustrations/* /_framework/* /Components/* /brand/* /manifest.webmanifest /offline.html /robots.txt /sitemap.xml /llms.txt /service-worker.js /health/*
 	handle @public {
 		reverse_proxy web:8080
 	}
