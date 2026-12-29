@@ -18,7 +18,7 @@ else
         <a class="site-skip" href="@Link(Page + "#site-main")">Skip to content</a>
         <header class="site-header">
             <div class="site-wrap">
-                <a class="site-brand" href="@Link(Home)" aria-label="@(Site.InstituteName + " home")"><SiteBrand Name="@Site.InstituteName" OnDark="isHome" /></a>
+                <a class="site-brand" href="@Link(Home)" aria-label="@BrandLabel"><SiteBrand Name="@Site.InstituteName" OnDark="isHome" /></a>
                 <nav aria-label="Website">
                     @foreach (var (label, href) in Menu.Where(m => m.Label != "Study planner")) { <a href="@Link(href)" aria-current="@(href == Page ? "page" : null)">@label</a> }
                 </nav>
@@ -506,7 +506,7 @@ else
 
         <footer class="site-footer">
             <div class="site-wrap">
-                <div class="site-footer-intro"><a class="site-brand" href="@Link(Home)" aria-label="@(Site.InstituteName + " home")"><SiteBrand Name="@Site.InstituteName" OnDark="true" /></a><p>One-to-one online tuition.</p></div>
+                <div class="site-footer-intro"><a class="site-brand" href="@Link(Home)" aria-label="@BrandLabel"><SiteBrand Name="@Site.InstituteName" OnDark="true" /></a><p>One-to-one online tuition.</p></div>
                 <div><h2>Explore</h2><ul>@foreach (var (label, href) in Menu) { <li><a href="@Link(href)" aria-current="@(href == Page ? "page" : null)">@label</a></li> }</ul></div>
                 <div><h2>Helpful information</h2><ul>@foreach (var info in PublicSitePages.All.Where(p => p.Slug is "parents" or "trust" or "resources" or "faq" or "study-planner")) { <li><a href="@Link(Home + "/" + info.Slug)">@info.Label</a></li> }</ul></div>
                 <div><h2>Your next step</h2><ul>
@@ -518,7 +518,7 @@ else
                 </ul></div>
                 <div class="site-footer-bottom">
                     <p>© @DateTime.UtcNow.Year @Site.InstituteName. All rights reserved.</p>
-                    <a class="bm-back-top" href="@Link(Page + "#site-main")" aria-label="Back to top">
+                    <a class="bm-back-top" href="@Link(Page + "#site-main")" aria-label="@(Preview ? null : "Back to top")">
                         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"
                              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
                     </a>
@@ -586,6 +586,8 @@ else
     private string Page => Post is not null ? $"{Home}/blog/{Post.Slug}" : Blog ? Home + "/blog" + (Topic is null ? "" : "/topic/" + Topic) : Section is not null ? Home + "/" + Section : _teacher is not null ? TeacherUrl(_teacher) : Privacy ? Home + "/privacy" : _offering is null ? Home : Url(_offering);
     private string Url(SiteOfferingDto o) => $"{Home}/{o.GradeSlug}/{o.SubjectSlug}";
     private string? Link(string href) => Preview ? null : href;
+    // In the editor's preview the brand is not a link, and a name may only be given to something that is one.
+    private string? BrandLabel => Preview ? null : Site.InstituteName + " home";
     private string? Src(string? url) => url is null ? null : ApiClient.PublicUrl(url, Config["Api:PublicBaseUrl"]);
     private static string Digits(string phone, bool keepPlus = false) => new(phone.Where(c => char.IsDigit(c) || (keepPlus && c == '+')).ToArray());
     private string? WhatsAppHref => C.WhatsApp is null ? null : "https://wa.me/" + Digits(C.WhatsApp);

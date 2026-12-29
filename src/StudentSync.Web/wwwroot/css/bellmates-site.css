@@ -317,6 +317,7 @@ html:has(.site dialog[open]) { overflow:hidden; }
 .bm-tour-dialog:has(.bm-screen.mobile) { width:min(92vw,375px,max(318px,calc((100dvh - 164px) * .5))); }
 .bm-tour-dialog .bm-screen { touch-action:pan-y pinch-zoom; }
 .bm-pan { overflow:auto; max-height:calc(94dvh - 124px); overscroll-behavior:contain; }
+.bm-pan:focus-visible { outline:2px solid currentColor; outline-offset:-2px; }
 .bm-pan.expanded .bm-screen.desktop { width:1192px; touch-action:auto; }
 .bm-tour-dialog .bm-magnify { display:none; }
 @media (max-width:1268px), (max-height:933px) {

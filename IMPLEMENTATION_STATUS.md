@@ -107,8 +107,12 @@ shows at most 62 classes; a report of several pages was checked by style rules, 
 per-subject class history page.
 Public website accessibility: on the information pages the current side link and the call-to-action label are ink on
 the brand tint (the accent on its own tint was 4.36:1 with the BellMates colours), and links inside text are
-underlined. Still reported by `website.mjs` and not part of this work: the portal tour (screens "misaligned",
-selection lost on close, label contrast, a scrollable region) and the editor preview's brand link.
+underlined. Portal tour on the landing page (2026-12-29): `website.mjs` now passes with no problems. Its "misaligned"
+and "selection lost" reports were the check measuring while a newly chosen screen was still animating in, and a moment
+before the dialog's close event; the check now waits for animations to finish, and the page behind the enlarge dialog
+follows the screenshot being looked at as it changes. Real faults fixed: the zoomed screenshot area can be reached and
+scrolled with a keyboard, and in the editor's preview the brand and back-to-top links (not links there) no longer
+carry a name.
 Looked at and not built (each needs the owner's decision or conflicts with one): a parent sign-in or dashboard, a
 mobile app, an in-app classroom or whiteboard (decision 2026-12-29: Meet/Zoom links), WhatsApp messages, teacher
 ratings, a change-teacher request, a named mentor, parent meetings, a preferred time on the enquiry form (the form

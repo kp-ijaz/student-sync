@@ -38,6 +38,9 @@ const clickText = async (page, selector, text) => {
   await page.evaluate((s, t) => [...document.querySelectorAll(s)].find((e) => e.textContent.trim() === t).click(), selector, text);
 };
 const pause = (ms = 800) => new Promise((r) => setTimeout(r, ms));
+// Waits until every animation and transition under an element (and its own, backdrop included) has finished.
+const settled = (page, selector) => page.$eval(selector, (el) =>
+  Promise.all([...el.getAnimations({ subtree: true }), ...document.getAnimations().filter((a) => a.effect?.target === el)].map((a) => a.finished.catch(() => {}))));
 
 const admin = await newPage(browser);
 await signIn(admin.page, users.admin);
@@ -136,6 +139,8 @@ for (const [name, viewport] of Object.entries(viewports)) {
       const image = "#tour-" + key + "-view ." + device + " img";
       await page.waitForSelector(image, { visible: true });
       await page.$eval(image, el => el.decode());
+      // A newly chosen screen animates in; its place is measured once it has come to rest.
+      await settled(page, "#tour-" + key + "-view");
       const aligned = await page.$eval("#tour-" + key + "-view", view =>
         [...view.querySelectorAll(".bm-screen img")].every(img => {
           const device = img.closest(".bm-device").getBoundingClientRect();
@@ -149,6 +154,7 @@ for (const [name, viewport] of Object.entries(viewports)) {
     await page.waitForSelector("#platform-zoom[open] img", { visible: true });
     const source = await page.$eval("#platform-zoom img", el => el.src);
     if (!source.endsWith("/doubts-" + device + ".webp")) problems.push(name + ": wrong portal screenshot");
+    await settled(page, "#platform-zoom"); // the dialog and its backdrop fade in: colours are checked at rest
     await check(page, "portal tour " + name);
     await page.keyboard.press("ArrowRight");
     if (!(await page.$eval("#platform-zoom img", el => el.src)).endsWith("/subjects-" + device + ".webp"))

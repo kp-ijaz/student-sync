@@ -86,7 +86,8 @@
                 <h3 id="platform-title" aria-live="polite">Student portal</h3>
                 <button type="button" class="bm-tour-close" aria-label="Close screenshot"><Icon Name="x" /></button>
             </div>
-            <div class="bm-pan"><div class="bm-screen"></div></div>
+            @* Focusable: when the screenshot is zoomed this area scrolls, and a keyboard must be able to reach it to scroll. *@
+            <div class="bm-pan" tabindex="0" role="group" aria-label="Screenshot"><div class="bm-screen"></div></div>
             <div class="bm-tour-nav">
                 <button type="button" aria-label="Previous screenshot" data-step="-1"><Icon Name="chevron-left" /></button>
                 <span></span>

@@ -95,7 +95,7 @@
         const counter = zoom.querySelector('.bm-tour-nav span');
         const pan = zoom.querySelector('.bm-pan');
         const magnify = zoom.querySelector('.bm-magnify');
-        let gallery, index, start;
+        let gallery, index, opened, start;
         function setZoom(expanded) {
             pan.classList.toggle('expanded', expanded);
             pan.scrollLeft = pan.scrollTop = 0;
@@ -113,6 +113,9 @@
             viewport.replaceChildren(image);
             title.textContent = device.querySelector('.bm-zoom').dataset.title;
             counter.textContent = (index + 1) + ' / ' + gallery.length;
+            // The page behind follows the screenshot being looked at, so it is already right when the dialog closes
+            // (the dialog's close event arrives a moment after it has gone).
+            tour.querySelector('input[aria-controls="' + device.closest('figure').id + '"]').checked = true;
         }
         for (const button of tour.querySelectorAll('.bm-zoom')) {
             button.hidden = false;
@@ -120,7 +123,7 @@
                 const device = button.closest('.bm-device');
                 const type = device.classList.contains('mobile') ? 'mobile' : 'desktop';
                 gallery = [...tour.querySelectorAll('.bm-device.' + type)];
-                index = gallery.indexOf(device);
+                index = opened = gallery.indexOf(device);
                 viewport.className = 'bm-screen ' + type;
                 slide(0);
                 zoom.showModal();
@@ -150,12 +153,8 @@
         zoom.addEventListener('click', event => { if (event.target === zoom) zoom.close(); });
         zoom.addEventListener('close', () => {
             viewport.replaceChildren();
-            const screen = gallery[index].closest('figure');
-            const radio = tour.querySelector('input[aria-controls="' + screen.id + '"]');
-            if (!radio.checked) {
-                radio.checked = true;
-                gallery[index].querySelector('button').focus({ preventScroll: true });
-            }
+            // Closing returns focus to the button that opened the dialog; after stepping, that screen is no longer shown.
+            if (index !== opened) gallery[index].querySelector('button').focus({ preventScroll: true });
         });
     }
 
