@@ -141,6 +141,7 @@ app.UseSerilogRequestLogging();
 app.UseCors();
 app.UseAuthentication();
 app.UseMiddleware<PasswordChangeGate>();
+app.UseMiddleware<ParentGate>();
 app.UseAuthorization();
 app.UseRateLimiter();
 
@@ -162,6 +163,7 @@ api.MapAuth();
 api.MapPlatform();
 api.MapInstitution();
 api.MapPeople();
+api.MapFamily();
 api.MapAcademics();
 api.MapSessions();
 api.MapContent();

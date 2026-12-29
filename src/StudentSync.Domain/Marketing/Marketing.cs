@@ -48,6 +48,8 @@ public class Lead : TenantEntity
     /// <summary>A free trial class agreed with the family: when, and with whom / which subject (free text).</summary>
     public DateTime? TrialAtUtc { get; set; }
     public string? TrialNotes { get; set; }
+    /// <summary>When the family would like the call or the free class ("Evening", "Weekend"…), as chosen on the website form or noted by the team.</summary>
+    public string? PreferredTime { get; set; }
     /// <summary>True for an enquiry sent through the public website form (not yet looked at by the team).</summary>
     public bool FromWebsiteForm { get; set; }
     /// <summary>The blog post the family was reading when they sent the website form, if any.</summary>
@@ -103,6 +105,12 @@ public class MarketingTarget : TenantEntity
 public static class MarketingRules
 {
     public static bool IsOpen(LeadStatus s) => s is not (LeadStatus.Admitted or LeadStatus.NotInterested);
+
+    /// <summary>When a family can ask to be called or have the free class: a fixed list, so the public form takes no free text for it.</summary>
+    public static readonly IReadOnlyList<string> PreferredTimes = ["Morning", "Afternoon", "Evening", "Weekend"];
+
+    /// <summary>The listed time that was chosen, or null for anything else.</summary>
+    public static string? PreferredTime(string? chosen) => PreferredTimes.FirstOrDefault(t => string.Equals(t, chosen?.Trim(), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>A call counts as reached unless nobody picked up, the line was busy or the number was wrong.</summary>
     public static bool Reached(LeadActivityOutcome o) => o is not (LeadActivityOutcome.NoAnswer or LeadActivityOutcome.Busy or LeadActivityOutcome.WrongNumber);

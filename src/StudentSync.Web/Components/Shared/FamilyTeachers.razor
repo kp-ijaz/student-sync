@@ -1,0 +1,132 @@
+@inherits AppComponent
+
+@* A family's say about the student's teachers (owner request 2026-12-29): rate a teacher once a month, ask the centre
+   for another teacher, and (parents) ask to meet a teacher. Everything goes to the centre's admin, who answers; nothing
+   changes by itself. Used on the parent's home (StudentId = the child) and on a student's own page (StudentId null). *@
+<section class="card family-teachers" aria-labelledby="ft-h">
+    <div class="card-head"><h2 id="ft-h">Teachers</h2></div>
+    @if (Mentor is { } m)
+    {
+        <div class="family-mentor"><Avatar Name="@m.Name" PhotoUrl="@m.PhotoUrl" Size="md" Decorative="true" />
+            <div><strong>@m.Name</strong><div class="caption">Mentor: the teacher who looks after @(StudentId is null ? "you" : "your child") overall</div></div></div>
+    }
+    @if (Teachers.Count == 0) { <InlineEmpty Icon="users" Text="Teachers appear here once classes are booked." /> }
+    else
+    {
+        <ul class="family-teacher-list">
+            @foreach (var t in Teachers)
+            {
+                <li>
+                    <div class="family-teacher-who"><Avatar Name="@t.Name" PhotoUrl="@t.PhotoUrl" Size="md" Decorative="true" />
+                        <div><strong>@t.Name</strong><div class="caption">@(t.Subjects ?? "Teacher")</div>
+                            @if (t.MyRating is { } r) { <div class="caption family-rated" role="img" aria-label="You rated @r of 5 this month"><span aria-hidden="true">@Stars(r)</span> this month</div> }</div></div>
+                    <div class="btn-group">
+                        <button class="btn btn-secondary btn-sm" @onclick="() => OpenRate(t)">@(t.MyRating is null ? "Rate" : "Change rating")<span class="sr-only"> @t.Name</span></button>
+                        @if (CanAskMeeting) { <button class="btn btn-ghost btn-sm" @onclick="() => OpenAsk(t, FamilyRequestKind.Meeting)">Ask to meet<span class="sr-only"> @t.Name</span></button> }
+                        <button class="btn btn-ghost btn-sm" @onclick="() => OpenAsk(t, FamilyRequestKind.ChangeTeacher)">Ask for another teacher<span class="sr-only"> instead of @t.Name</span></button>
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+    @if (Requests.Count > 0)
+    {
+        <h3 class="family-sub">What you asked the centre</h3>
+        <ul class="list family-requests">
+            @foreach (var q in Requests)
+            {
+                <li>
+                    <div class="row-between"><strong>@Title(q)</strong><Badge Style="Style(q.Status)" /></div>
+                    <div class="caption">Asked @Time.Date(q.CreatedAtUtc, Tz)</div>
+                    @if (q.MeetingAtUtc is { } at) { <p class="family-answer"><strong>Meeting: @Time.Short(at, Tz)</strong> (@Time.ZoneName(Tz))</p> }
+                    @if (q.Answer is { } answer) { <p class="family-answer">@answer</p> }
+                    @if (q.Status == FamilyRequestStatus.Open) { <button class="btn btn-ghost btn-sm" disabled="@Busy" @onclick="() => Withdraw(q)">Withdraw<span class="sr-only"> this request</span></button> }
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+<Modal Open="_rate is not null" OpenChanged="_ => _rate = null" Title="@($"Rate {_rate?.Name}")">
+    <div class="stack">
+        <fieldset class="rating">
+            <legend>How is the teaching this month?</legend>
+            <div class="rating-row" role="group" aria-label="Stars">
+                @for (var i = 1; i <= 5; i++)
+                {
+                    var n = i;
+                    <button type="button" aria-pressed="@Aria.Bool(_stars == n)" aria-label="@(n == 1 ? "1 star" : $"{n} stars")" class="rating-star @(n <= _stars ? "on" : "")" @onclick="() => _stars = n"><Icon Name="star" /></button>
+                }
+            </div>
+        </fieldset>
+        <div class="field"><label for="ft-c">Anything you want the centre to know (optional)</label>
+            <textarea id="ft-c" class="textarea" rows="3" maxlength="600" @bind="_comment"></textarea>
+            <span class="help">Only the centre's admin reads this. The teacher does not see who wrote it.</span></div>
+        <div class="form-actions"><button class="btn btn-secondary" @onclick="() => _rate = null">Cancel</button>
+            <button class="btn btn-primary" disabled="@(Busy || _stars == 0)" @onclick="Rate">Save rating</button></div>
+    </div>
+</Modal>
+
+<Modal Open="_ask is not null" OpenChanged="_ => _ask = null" Title="@(_kind == FamilyRequestKind.Meeting ? $"Ask to meet {_ask?.Name}" : $"Ask for another teacher instead of {_ask?.Name}")">
+    <div class="stack">
+        <p class="caption">@(_kind == FamilyRequestKind.Meeting
+            ? "The centre arranges the time with the teacher and tells you here."
+            : "The centre reads your reason and answers here. Classes stay as they are until the centre changes them.")</p>
+        <div class="field"><label for="ft-n">@(_kind == FamilyRequestKind.Meeting ? "What would you like to talk about? *" : "Why would you like another teacher? *")</label>
+            <textarea id="ft-n" class="textarea" rows="3" maxlength="600" @bind="_note"></textarea></div>
+        @if (_kind == FamilyRequestKind.Meeting)
+        {
+            <div class="field"><label for="ft-t">When are you free? (optional)</label><input id="ft-t" class="input" maxlength="200" placeholder="For example: weekdays after 6 pm" @bind="_when" /></div>
+        }
+        <div class="form-actions"><button class="btn btn-secondary" @onclick="() => _ask = null">Cancel</button>
+            <button class="btn btn-primary" disabled="@(Busy || string.IsNullOrWhiteSpace(_note))" @onclick="Ask">Send to the centre</button></div>
+    </div>
+</Modal>
+
+@code {
+    /// <summary>The child (parent's home); null on a student's own page.</summary>
+    [Parameter] public Guid? StudentId { get; set; }
+    [Parameter] public FamilyMentorDto? Mentor { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<FamilyTeacherDto> Teachers { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<FamilyRequestDto> Requests { get; set; } = [];
+    /// <summary>Parents can ask to meet a teacher; students cannot.</summary>
+    [Parameter] public bool CanAskMeeting { get; set; }
+    /// <summary>Raised after something was saved, so the page reloads its data.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private FamilyTeacherDto? _rate, _ask;
+    private FamilyRequestKind _kind;
+    private int _stars;
+    private string? _comment, _note, _when;
+
+    private static string Stars(int n) => new string('★', n) + new string('☆', 5 - n);
+    private static string Title(FamilyRequestDto q) => q.Kind == FamilyRequestKind.Meeting ? $"Meeting with {q.TeacherName}" : $"Another teacher instead of {q.TeacherName}";
+    public static StatusStyle Style(FamilyRequestStatus s) => s switch
+    {
+        FamilyRequestStatus.Accepted => new("Agreed", "green"),
+        FamilyRequestStatus.Declined => new("Not agreed", "slate"),
+        _ => new("Waiting for the centre", "amber"),
+    };
+
+    private void OpenRate(FamilyTeacherDto t) => (_rate, _stars, _comment) = (t, t.MyRating ?? 0, t.MyComment);
+    private void OpenAsk(FamilyTeacherDto t, FamilyRequestKind kind) => (_ask, _kind, _note, _when) = (t, kind, null, null);
+
+    private async Task Rate()
+    {
+        if (!await Run(() => Api.PostAsync("family/ratings", new RateTeacherRequest(_rate!.TeacherId, _stars, _comment, StudentId)), "Thank you. Your rating was saved.")) return;
+        _rate = null;
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task Ask()
+    {
+        if (!await Run(() => Api.PostAsync("family/requests", new AskFamilyRequest(_kind, _ask!.TeacherId, _note ?? "", _when, StudentId)), "Sent to the centre. The answer will appear here.")) return;
+        _ask = null;
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task Withdraw(FamilyRequestDto q)
+    {
+        if (await Run(() => Api.DeleteAsync($"family/requests/{q.Id}"), "Request withdrawn.")) await OnChanged.InvokeAsync();
+    }
+}

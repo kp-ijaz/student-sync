@@ -122,7 +122,7 @@ public sealed class MarketingService(IAppDbContext db, ICurrentUser user, Access
         db.Users.Where(u => u.Id == l.AssignedToUserId).Select(u => u.FullName).FirstOrDefault(), l.NextFollowUpOn, l.Notes, l.EnquiredOn, l.ConvertedStudentId,
         l.Activities.Count(a => a.Kind == LeadActivityKind.Call), l.Activities.Max(a => (DateTime?)a.OccurredAtUtc),
         l.NextFollowUpOn < today && l.Status != LeadStatus.Admitted && l.Status != LeadStatus.NotInterested,
-        l.ReferredBy, l.TrialAtUtc, l.TrialNotes, l.FromWebsiteForm));
+        l.ReferredBy, l.TrialAtUtc, l.TrialNotes, l.FromWebsiteForm, l.PreferredTime));
 
     public async Task<LeadDetailDto> LeadAsync(Guid id, CancellationToken ct)
     {

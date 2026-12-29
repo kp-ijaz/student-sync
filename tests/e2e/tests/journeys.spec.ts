@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { signIn, users, collectConsoleErrors, demoPassword } from "./helpers";
+import { signIn, users, collectConsoleErrors } from "./helpers";
 
 test.describe("Sign-in and role navigation", () => {
   test("wrong password shows a generic message", async ({ page }) => {
@@ -105,12 +105,12 @@ test.describe("Teaching workflows", () => {
     }
   });
 
-  test("parent accounts are told the institute has no parent portal", async ({ page }) => {
-    await page.goto("/login");
-    await page.getByLabel("Email").fill(users.parent);
-    await page.getByLabel("Password", { exact: true }).fill(demoPassword());
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("alert")).toContainText("Parent accounts are not used");
+  test("a parent signs in to the family home and nothing else", async ({ page }) => {
+    await signIn(page, users.parent);
+    await expect(page).toHaveURL(/\/parent$/);
+    await expect(page.getByRole("heading", { name: "Next classes" })).toBeVisible();
+    await page.goto("/sessions");
+    await expect(page).toHaveURL(/\/forbidden/);
   });
 
   test("side menu groups open and lead to their pages", async ({ page }) => {

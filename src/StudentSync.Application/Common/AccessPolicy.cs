@@ -34,13 +34,24 @@ public sealed class AccessPolicy(IAppDbContext db, ICurrentUser user)
             throw RequestValidationException.For("subjectId", $"You can {what} only in the subjects you teach. Ask the admin to add this subject to your profile.");
     }
 
-    /// <summary>Verified children of the current parent (empty for other roles).</summary>
+    /// <summary>
+    /// Verified children of the current parent (empty for other roles). A deleted student is nobody's child here: like
+    /// everyone else, the parent no longer sees them.
+    /// </summary>
     public async Task<HashSet<Guid>> ChildIdsAsync(CancellationToken ct)
     {
         if (!IsParent) return [];
         return _children ??= (await db.ParentLinks
-            .Where(l => l.ParentId == user.UserId && l.IsVerified)
+            .Where(l => l.ParentId == user.UserId && l.IsVerified && l.Student!.Status != Domain.People.PersonStatus.Archived)
             .Select(l => l.StudentId).ToListAsync(ct)).ToHashSet();
+    }
+
+    /// <summary>The student a family action is about: the student themself, or a parent's verified child. Anyone else: not found.</summary>
+    public async Task<Guid> FamilyStudentAsync(Guid? studentId, CancellationToken ct)
+    {
+        if (IsStudent && (studentId is null || studentId == user.UserId)) return user.UserId;
+        if (IsParent && studentId is { } id && (await ChildIdsAsync(ct)).Contains(id)) return id;
+        throw new NotFoundException("Student");
     }
 
     /// <summary>Sessions the current user may see.</summary>

@@ -24,7 +24,7 @@ Student Sync can be installed from the browser and then opens from the home scre
 
 **Teachers first** — *People ▸ Teachers ▸ Add teacher*: name, email (for sign-in), phone/WhatsApp, the **subjects they teach** (one class, or *Whole subject (every class)* such as Mathematics for Class 1–12), qualifications (e.g. B.Ed, University of Calicut, 2016), years of experience, joining date, teaching languages and a short introduction. A teacher is offered in *Add classes* only for the subjects chosen here. Phone numbers are visible to admins only.
 
-**Admit a student** — *People ▸ Students ▸ Admit student* (one page): student details and phone, parent/guardian name and phone (parents don't sign in), school, class and syllabus, **only the tuition subjects they need** (tap them; type a new one to add it to the centre's subject list), the last school result (overall %, marks per subject, the progress report as PDF/photo, notes), the joining date and what they want to improve. Everything is saved together; then share the one-time password and add their classes. The student's profile shows how long they have been with the centre, their tuition subjects, school results and goals. Teachers see the profile and results of students they teach, but not phone numbers.
+**Admit a student** — *People ▸ Students ▸ Admit student* (one page): student details and phone, parent/guardian name and phone, and optionally the parent's own email to give them a sign-in (a second one-time password is shown for the parent), school, class and syllabus, **only the tuition subjects they need** (tap them; type a new one to add it to the centre's subject list), the last school result (overall %, marks per subject, the progress report as PDF/photo, notes), the joining date and what they want to improve. Everything is saved together; then share the one-time password and add their classes. The student's profile shows how long they have been with the centre, their tuition subjects, school results and goals. Teachers see the profile and results of students they teach, but not phone numbers.
 
 **Add people** — *Teachers*, *Students* → "Add…". Students never register themselves: you create the profile (class, syllabus such as NCERT or Kerala State, academic year, school) and the account together. Each new account gets a one-time temporary password (shown once); the person must change it at first sign-in. If someone forgets their password, open their edit dialog and use *Reset password* for a new one-time password (their other sessions are signed out). Syllabi are managed under *Academics ▸ Syllabi*. Link parents to children under *Parents → Link child* and tick "verified" only after checking the relationship — parents see only verified children.
 
@@ -58,7 +58,7 @@ Student Sync can be installed from the browser and then opens from the home scre
 * **Availability** — your usual weekly teaching hours.
 * **Attaching files** (doubts, assignments, your work) — a file starts uploading as soon as you choose it and shows its progress; *Send* and *Save* wait until it has arrived.
 * **Class report** — after a class, your teacher can share a short report: what was covered, how it went, homework and what comes next. It is at the top of the class page, and the month's reports are listed on your monthly report. Teachers: open the class ▸ *Class report*, answer the questions and *Share with student* (or *Save draft*); your home reminds you for three days about a class you held without one.
-* **Monthly reports** — *My progress ▸ Monthly reports* lists each report your teacher has sent. Open one to read it, then *Print or save as PDF* to share it at home (parents don't sign in). Teachers and admins: a sent report under *Progress reports* has *Open to print*.
+* **Monthly reports** — *My progress ▸ Monthly reports* lists each report your teacher has sent. Open one to read it, then *Print or save as PDF* to share it at home (a parent with a sign-in sees it in their own account). Teachers and admins: a sent report under *Progress reports* has *Open to print*.
 * **Uploading a video, recording or material** — choose the file and tap *Upload* (or *Add*): a bar shows how much has gone (for example "42% · 12 MB of 40 MB"). Keep the page open until it says the video is uploaded; *Cancel upload* stops it. Videos and recordings up to 2 GB, materials up to 50 MB.
 * **Your class link** (*Profile*) — paste your Google Meet, Zoom or Teams room once. Every class of yours opens there when a student taps *Join*; a class can still have its own link. Until you add it, classes that have no link of their own have no Join button, and your home reminds you. All your students share this link, so turn on the waiting room in Meet, Zoom or Teams.
 * **Doubt Centre** — three numbers: doubts to answer, doubts waiting for the student, and solved. You are notified when a doubt is asked, followed up, solved or asked again.
@@ -66,7 +66,8 @@ Student Sync can be installed from the browser and then opens from the home scre
 ## Students
 
 * **Home** — your next class is always at the top. *Join class* appears there 15 minutes before the class and stays until it ends; before that the card says when it opens. Below: what needs you (work to hand in, answers to read), your classes by day and your teachers. Times are shown in the time of the place your device is in: travel, and they change by themselves. Times inside notifications say which time they are in (for example "4:30 PM India time").
-* **Go to and Messages** — at the end of Home, six shortcuts: Timetable, Assignments, Exams, Videos, Learning plan and Play & learn. On a phone or tablet the bar at the bottom has five buttons: Home, Subjects, Learning, Doubts and Messages; a red number on Messages is how many you have not read.
+* **Completed classes** — in the menu, on Home under *Go to* and at the top of Timetable. Every class of yours that is over, latest first and grouped by month. Each one shows what was covered and the homework once your teacher has shared the class report, and has a link for each thing inside it: class report, notes, files and links, videos, recordings, assignments. Search by the class, the topic or a note's title, or choose a subject. Cancelled classes are not listed.
+* **Go to and Messages** — at the end of Home, six shortcuts: Timetable, Completed classes, Exams, Videos, Learning plan and Play & learn. On a phone or tablet the bar at the bottom has five buttons: Home, Subjects, Learning, Doubts and Messages; a red number on Messages is how many you have not read.
 * **My classes** — list or month view; open a class for notes, materials and recordings (resume where you stopped).
 * **Assignments** — write an answer and/or attach files, save drafts, submit. Late work is accepted only if your teacher allows it.
 * **Exams** — start during the open window; answers save automatically; the timer is enforced by the server. Results appear when your teacher releases them.
@@ -77,7 +78,16 @@ Student Sync can be installed from the browser and then opens from the home scre
 
 ## Parents and guardians
 
-> Not in use: parents do not sign in (owner decision). A family follows progress through the student's account and the printable monthly report.
+## Parents
+
+The office gives a parent their own sign-in: while admitting the student (Parent / guardian ▸ *Parent's email*), from the student's page (*Parents who can sign in ▸ Add a parent*) or under *People ▸ Parents*, where one parent can be linked to several children and an account can be switched off, reset or deleted. The parent gets a one-time password and chooses their own at first sign-in.
+
+* **Home** shows one child at a time: next classes, what was covered after each class with homework and the quick-check score, chapters, monthly reports (open, print or save as PDF), hours left and fees to pay, attendance and exam results.
+* **Teachers**: rate the teaching once a month (only the office reads it), ask to meet a teacher, or ask for another teacher. The office answers under *People ▸ Family requests*, and the answer appears on the parent's home.
+* A parent changes nothing else, has no class link and no messages. The student joins classes from their own account.
+* Every week the parent gets a short summary of the child's week as a notification. The office can also send it by SMS to the guardian's phone (*Settings ▸ Automations*, off by default).
+
+Students have the same rating and "another teacher" request under *My teachers*. The admin can name a **mentor** for each student on the student's page; the family sees the name.
 
 * **Family dashboard** — switch between your children; see upcoming classes, recent attendance, assignments and marks, released exam results and progress.
 * **Calendar** — your children's classes in your time zone; export to your calendar app (.ics).

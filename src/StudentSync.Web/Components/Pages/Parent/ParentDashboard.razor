@@ -2,53 +2,158 @@
 @attribute [Authorize(Roles = "Parent")]
 @inherits AppPage
 
-<PageHeader Title="Family dashboard" Subtitle="Attendance, classes and progress for your children." />
+@* The parent's home (owner decision 2026-12-29). One page about one child, in the order a parent asks: when is the next
+   class, is anything to pay, did they attend, what was taught and what is the homework, then the monthly reports and the
+   teachers. Everything is read-only; the only things a parent sends are a teacher rating and a request to the centre.
+   No joining link: the class is the student's to join. *@
+<AppTitle Value="Home" />
+<HomeGreeting FullName="@Me?.FullName" PhotoUrl="@Me?.PhotoUrl" Tz="@Tz" Caption="@Time.ZoneName(Tz)" />
 
-<DataView Loading="_d is null && _error is null" Error="_error" OnRetry="LoadAsync" IsEmpty="_d?.Children.Count == 0"
-          EmptyTitle="No children linked yet" EmptyText="Your institution links your account to your children after verifying the relationship." EmptyIcon="heart">
+<DataView Loading="_d is null && _error is null" Error="_error" OnRetry="LoadAsync" LoadingLabel="Loading your child's week" IsEmpty="_d?.Children.Count == 0"
+          EmptyTitle="No child is linked to your account yet" EmptyText="The centre links your account to your child. Please ask the centre's office." EmptyIcon="heart">
     @if (_d?.Child is { } c)
     {
         @if (_d.Children.Count > 1)
         {
-            <div class="segmented" role="group" aria-label="Choose child" style="margin-bottom:24px">
-                @foreach (var ch in _d.Children) { <button aria-pressed="@(Aria.Bool(ch.Id == _d.SelectedChildId))" @onclick="() => Select(ch.Id)">@ch.Name</button> }
+            <div class="family-switch">
+                <Choice TValue="Guid" Label="Child" Options="ChildOptions" Value="c.StudentId" ValueChanged="Select" Disabled="Busy" />
             </div>
         }
-        <h2 style="margin-bottom:12px">@c.Name</h2>
-        <ProgressPanel Progress="c.Progress" />
-        <div class="grid grid-2" style="margin-top:24px">
-            <div class="card">
-                <div class="card-head"><h2>Upcoming classes</h2></div>
-                <DataView IsEmpty="c.UpcomingSessions.Count == 0" EmptyTitle="No upcoming classes" EmptyIcon="calendar">
-                    <ul class="list">@foreach (var s in c.UpcomingSessions) { <li><SessionItem Session="s" Tz="@Tz" ShowCount="false" /></li> }</ul>
-                </DataView>
+        <div class="family-child">
+            <h2 id="child-h">@c.Name</h2>
+            <span class="caption">@string.Join(" · ", new[] { c.GradeName, c.Mentor is { } mentor ? $"Mentor: {mentor.Name}" : null }.Where(x => x is not null))</span>
+        </div>
+
+        <div class="home-main">
+            <div class="home-stack">
+                <section class="card" aria-labelledby="next-h">
+                    <div class="card-head"><h2 id="next-h">Next classes</h2></div>
+                    @if (c.NextClasses.Count == 0) { <InlineEmpty Icon="calendar" Text="No class is booked yet. The centre books the classes." /> }
+                    else
+                    {
+                        <ul class="list family-classes">
+                            @foreach (var s in c.NextClasses)
+                            {
+                                <li>
+                                    <div class="family-when"><strong>@Time.ToLocal(s.StartUtc, Tz).ToString("ddd d MMM")</strong><span>@Time.Clock(s.StartUtc, Tz)–@Time.Clock(s.EndUtc, Tz)</span></div>
+                                    <div><strong>@(s.SubjectName ?? s.Title)</strong><div class="caption">with @s.TeacherName</div></div>
+                                </li>
+                            }
+                        </ul>
+                        <p class="caption">Times are shown in your time zone (@Time.ZoneName(Tz)). @FirstName(c.Name) joins the class from their own account.</p>
+                    }
+                </section>
+
+                <section class="card" aria-labelledby="rep-h">
+                    <div class="card-head"><h2 id="rep-h">After each class</h2></div>
+                    @if (c.ClassReports.Count == 0) { <InlineEmpty Icon="book-open" Text="No class report yet. After a class the teacher writes what was covered and the homework." /> }
+                    else
+                    {
+                        <ul class="family-reports">
+                            @foreach (var r in c.ClassReports)
+                            {
+                                <li>
+                                    <div class="family-report-head"><strong>@(r.SubjectName ?? "Class")@(r.ChapterTitle is { } ch ? $" · {ch}" : "")</strong>
+                                        <span class="caption">@Time.Date(r.StartUtc, Tz) · @r.TeacherName</span></div>
+                                    <dl class="class-report">
+                                        <div><dt><Icon Name="book-open" /> What was covered</dt><dd>@r.Covered</dd></div>
+                                        @if (r.Understanding is { } u) { <div><dt><Icon Name="target" /> How it went</dt><dd><span class="badge @ClassReportView.Tone(u)">@ClassReportView.Label(u)</span></dd></div> }
+                                        @if (r.QuickCheckOutOf is { } outOf) { <div><dt><Icon Name="check-square" /> Quick check</dt><dd>@r.QuickCheckScore of @outOf right</dd></div> }
+                                        @if (!string.IsNullOrWhiteSpace(r.Homework)) { <div><dt><Icon Name="clipboard" /> Homework</dt><dd>@r.Homework</dd></div> }
+                                        @if (!string.IsNullOrWhiteSpace(r.NextSteps)) { <div><dt><Icon Name="chevron-right" /> Next</dt><dd>@r.NextSteps</dd></div> }
+                                    </dl>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
+
+                <section class="card" aria-labelledby="chap-h">
+                    <div class="card-head"><h2 id="chap-h">Chapters</h2></div>
+                    <ChapterProgress Chapters="c.Chapters" />
+                </section>
+
+                <section class="card" aria-labelledby="month-h">
+                    <div class="card-head"><h2 id="month-h">Monthly reports</h2></div>
+                    @if (c.MonthlyReports.Count == 0) { <InlineEmpty Icon="chart-line" Text="No monthly report yet. The teacher sends one after each month." /> }
+                    else
+                    {
+                        <ul class="list">
+                            @foreach (var r in c.MonthlyReports)
+                            {
+                                <li class="row-between">
+                                    <div><strong>@r.Month.ToString("MMMM yyyy")</strong><div class="caption">Attended @r.ClassesAttended of @(r.ClassesAttended + r.ClassesMissed) classes · @r.TeacherName</div></div>
+                                    <a class="btn btn-secondary btn-sm" href="/progress/reports/@r.Id">Open<span class="sr-only"> the @r.Month.ToString("MMMM yyyy") report</span></a>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
             </div>
-            <div class="card">
-                <div class="card-head"><h2>Recent attendance</h2></div>
-                <DataView IsEmpty="c.RecentAttendance.Count == 0" EmptyTitle="No attendance recorded yet" EmptyIcon="check">
-                    <ul class="list">@foreach (var a in c.RecentAttendance) { <li class="row-between"><div><strong>@a.SessionTitle</strong><div class="caption"><LocalTime Utc="a.StartUtc" Tz="@Tz" /> · @StatusStyles.For(a.SessionType).Label</div></div><Badge Style="StatusStyles.For(a.Status)" /></li> }</ul>
-                </DataView>
-            </div>
-            <div class="card">
-                <div class="card-head"><h2>Assignments</h2></div>
-                <DataView IsEmpty="c.Assignments.Count == 0" EmptyTitle="No assignments yet" EmptyIcon="clipboard">
-                    <ul class="list">@foreach (var a in c.Assignments) { <li class="row-between"><div><strong>@a.Title</strong><div class="caption">Due <LocalTime Utc="a.DueAtUtc" Tz="@Tz" /> · @a.TeacherName</div></div>
-                        <span>@if (a.MySubmissionStatus is { } st) { <Badge Style="StatusStyles.For(st)" /> } else { <span class="badge slate">Not submitted</span> } @if (a.MyMarks is { } m) { <span class="small num"> @m/@a.MaxMarks</span> }</span></li> }</ul>
-                </DataView>
-            </div>
-            <div class="card">
-                <div class="card-head"><h2>Exam results</h2></div>
-                <DataView IsEmpty="c.Results.Count == 0" EmptyTitle="No released results yet" EmptyIcon="check-square">
-                    <ul class="list">@foreach (var r in c.Results) { <li class="row-between"><span>@r.ExamTitle</span><strong class="num">@r.Score / @r.TotalMarks</strong></li> }</ul>
-                </DataView>
+
+            <div class="home-side">
+                <section class="card" aria-labelledby="money-h">
+                    <div class="card-head"><h2 id="money-h">Hours and fees</h2></div>
+                    @if (!c.Money.HasPackage) { <InlineEmpty Icon="wallet" Text="No hours are bought yet. The centre's office sets this up." /> }
+                    else
+                    {
+                        <dl class="family-money">
+                            <div><dt>Hours left</dt><dd class="@(c.Money.HoursLeft <= 2 ? "family-low" : "")">@c.Money.HoursLeft.ToString("0.##")</dd></div>
+                            <div><dt>To pay</dt><dd class="@(c.Money.Due > 0 ? "family-low" : "")">@(c.Money.Due > 0 ? $"{c.Money.CurrencyCode} {c.Money.Due:N2}" : "Nothing")</dd></div>
+                        </dl>
+                        <p class="caption">
+                            @if (c.Money.Due > 0 && c.Money.DueOn is { } due) { <text>Due @due.ToString("d MMM yyyy"). Please pay at the centre's office. </text> }
+                            @if (c.Money.HoursLeft <= 2) { <text>The hours are running out: ask the office for the next hours. </text> }
+                            Hours left are the hours bought minus the classes attended.
+                        </p>
+                    }
+                </section>
+
+                <section class="card" aria-labelledby="att-h">
+                    <div class="card-head"><h2 id="att-h">Attendance</h2></div>
+                    <dl class="family-money">
+                        <div><dt>Attended this month</dt><dd>@c.Attendance.AttendedThisMonth</dd></div>
+                        <div><dt>Missed this month</dt><dd class="@(c.Attendance.MissedThisMonth > 0 ? "family-low" : "")">@c.Attendance.MissedThisMonth</dd></div>
+                    </dl>
+                    @if (c.Attendance.Recent.Count == 0) { <InlineEmpty Icon="check" Text="No class has been marked yet." /> }
+                    else
+                    {
+                        <ul class="list family-attendance">
+                            @foreach (var a in c.Attendance.Recent)
+                            {
+                                <li class="row-between"><div><span>@a.ClassTitle</span><div class="caption">@Time.Short(a.StartUtc, Tz)</div></div><Badge Style="StatusStyles.For(a.Status)" /></li>
+                            }
+                        </ul>
+                    }
+                </section>
+
+                @if (c.Results.Count > 0)
+                {
+                    <section class="card" aria-labelledby="res-h">
+                        <div class="card-head"><h2 id="res-h">Exam results</h2></div>
+                        <ul class="list">@foreach (var r in c.Results) { <li class="row-between"><span>@r.ExamTitle</span><strong class="num">@r.Score / @r.TotalMarks</strong></li> }</ul>
+                    </section>
+                }
+
+                @if (Me is not null) { <FamilyTeachers Me="Me" StudentId="c.StudentId" Mentor="c.Mentor" Teachers="c.Teachers" Requests="c.Requests" CanAskMeeting="true" OnChanged="() => Select(c.StudentId)" /> }
             </div>
         </div>
     }
 </DataView>
 
 @code {
-    private ParentDashboardDto? _d;
+    private FamilyHomeDto? _d;
     private ApiException? _error;
-    protected override Task LoadAsync() => Select(null);
-    private async Task Select(Guid? childId) => (_d, _error) = await Fetch(() => Api.GetAsync<ParentDashboardDto>("dashboard/parent" + (childId is null ? "" : $"?childId={childId}")));
+
+    private IReadOnlyList<Choice<Guid>.Option> ChildOptions => (_d?.Children ?? []).Select(ch => new Choice<Guid>.Option(ch.Id, ch.Name)).ToList();
+    private static string FirstName(string name) => name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? name;
+
+    protected override async Task LoadAsync() => (_d, _error) = await Fetch(() => Api.GetAsync<FamilyHomeDto>("family"));
+
+    private async Task Select(Guid childId)
+    {
+        var (d, error) = await Fetch(() => Api.GetAsync<FamilyHomeDto>($"family?childId={childId}"));
+        // A failed refresh keeps what is on the screen and says so, rather than replacing the page with an error.
+        if (d is not null) (_d, _error) = (d, null); else if (error is not null) Toasts.Show(error.Message, ToastKind.Error);
+    }
 }

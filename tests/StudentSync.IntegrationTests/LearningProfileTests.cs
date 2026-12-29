@@ -165,12 +165,17 @@ public sealed class LearningProfileTests(ApiFixture api)
         using var scope = api.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var needs = await db.LearningNeeds.IgnoreQueryFilters().CountAsync();
+        // Only the seeder's own two syllabi: other tests load the default catalogue or add an institute while this runs.
+        Task<int> Seeded() => db.Curricula.IgnoreQueryFilters().CountAsync(c => c.Code == "NCERT" || c.Code == "KERALA");
         var curricula = await db.Curricula.IgnoreQueryFilters().CountAsync();
-        Assert.True(needs >= 3 && curricula >= 2);
+        var seeded = await Seeded();
+        Assert.True(needs >= 3 && curricula >= 2 && seeded >= 2);
         var seeder = scope.ServiceProvider.GetRequiredService<DemoDataSeeder>();
         Assert.False(await seeder.SeedAsync(new DemoOptions { Password = ApiFixture.Password, ForcePasswordChange = false }, CancellationToken.None));
         Assert.Equal(needs, await db.LearningNeeds.IgnoreQueryFilters().CountAsync());
-        Assert.Equal(curricula, await db.Curricula.IgnoreQueryFilters().CountAsync());
+        Assert.True(await Seeded() >= seeded && await db.Curricula.IgnoreQueryFilters().CountAsync() >= curricula);
+        Assert.Equal(1, await db.Curricula.IgnoreQueryFilters().Where(c => c.Code == "NCERT" || c.Code == "KERALA")
+            .GroupBy(c => new { c.TenantId, c.Code }).Select(g => g.Count()).MaxAsync());
         Assert.Equal(0, await db.Students.IgnoreQueryFilters().CountAsync(s => s.Status == PersonStatus.Suspended));
     }
 }

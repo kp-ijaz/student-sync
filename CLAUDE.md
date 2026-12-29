@@ -78,9 +78,26 @@ First verify compatibility with the existing repository and the master specifica
 
 - Student Sync is used by **one institute only** — not a white-label or multi-institution SaaS. Keep the existing
   tenant isolation in code (it is tested and harmless), but do not build new multi-institution or super-admin features.
-- Roles in use: institution admin, teacher, student, **marketing** (owner decision 2026-11-24) and **HR & accounts**
-  (owner decision 2026-12-22). **Parents cannot
-  sign in** (data/code retained for now).
+- Roles in use: institution admin, teacher, student, **marketing** (owner decision 2026-11-24), **HR & accounts**
+  (owner decision 2026-12-22) and **parent** (owner decision 2026-12-29, replaces "parents cannot sign in").
+- **Parent portal (owner decision 2026-12-29):** a parent's sign-in is created by the admin only (while admitting a
+  student, on the student's page, or People ▸ Parents; one-time password, own email). A parent is **read-only** and sees
+  only a child the admin linked to them (verified link, never a deleted student): next classes, attendance, shared
+  class reports and homework, chapters, sent monthly reports, hours left and fees to pay, exam results. No class link or
+  Join button, no messages, no other person's contact details, no files of others. The only things a parent writes:
+  a monthly rating of their child's teacher (1 to 5 stars, read by admins only) and a request to the centre (a meeting
+  with a teacher, or another teacher), which an admin answers at People ▸ Family requests. Students rate and ask for
+  another teacher at `/my-teachers`. A student can have a named **mentor** (set by the admin, shown to the family).
+  Enforced twice on the server: `ParentGate` refuses a parent every API address outside the family allow-list, and
+  `/family` checks the child each time; the web app opens only the family pages for a parent (`AppPage`). Parent
+  accounts that existed before the decision were switched off by the migration; the admin switches one on again in
+  People ▸ Parents. A weekly summary of each child's week goes to their parents (notification; SMS to the guardian's
+  phone only if the admin switches it on). Covered by `FamilyTests` and `family.mjs`.
+- **Class report extras (owner request 2026-12-29):** the teacher may name the syllabus chapter of a class and a
+  **quick check** score (answers right out of questions asked; one-student classes only). Chapter-wise progress
+  (`ChapterProgress`) is built from shared class reports only and says so; it is not a percentage of anything.
+- **Not built, by decision (2026-12-29):** an in-app whiteboard or video room (classes stay on Meet/Zoom links), a
+  native mobile app (the PWA installs), WhatsApp reminders (needs a paid Meta business account).
 - **HR & accounts portal (owner decision 2026-12-22):** one sign-in type, created by the admin only (HR & accounts ▸ Team,
   one-time password), holding exactly two permissions: `finance.manage` (fees and hour packages, payments, salaries and
   pay rates, expenses, ad spend, commissions, Finance) and `hr.manage` (leave of teachers and staff, monthly attendance
@@ -141,9 +158,9 @@ First verify compatibility with the existing repository and the master specifica
   the class can still be joined (`CanStillBeJoined`), never for finished or cancelled classes. The student home always opens with the next class and its Join button (15 minutes
   before until the end). Every doubt is someone's turn (`DoubtTurns`): counts, sections and notifications follow that.
   Covered by `ClassDayTests`, `ClassDayRulesTests` and `class-day.mjs`.
-- **Progress a family can see (owner request 2026-12-29):** parents still do not sign in. A sent monthly progress report
-  is a page (`/progress/reports/{id}`) the student opens, prints or saves as a PDF; only that student (once sent), the
-  report's teacher and admins may open it. After a class its teacher shares a short **class report** (what was
+- **Progress a family can see (owner request 2026-12-29):** a sent monthly progress report
+  is a page (`/progress/reports/{id}`) the student or their parent opens, prints or saves as a PDF; only that student
+  and their linked parents (once sent), the report's teacher and admins may open it. After a class its teacher shares a short **class report** (what was
   covered, how it went, homework, what comes next; one per class, a draft until shared, never deleted, hidden from the student if the class is
   cancelled, "how it went" only for a class with one student and only shown about that student); shared class reports are listed on the monthly report. Covered by
   `ProgressReportPageTests`, `ClassReportTests`, `progress-report.mjs` and `class-report.mjs`.
@@ -551,8 +568,8 @@ The institute can identify learning needs in either or both of these ways:
    marking workflow; do not claim automatic optical recognition unless an OCR/OMR
    integration has actually been implemented and tested.
 2. **Student/parent-provided learning needs:** A student or parent may tell the admin
-   which subjects or topics are difficult. Parents do not have a login under the
-   current product decision; an admin may record information supplied by a parent.
+   which subjects or topics are difficult. Parents have a read-only sign-in (owner
+   decision 2026-12-29) but record nothing there; an admin records information supplied by a parent.
    Students can select or request weak subjects in their own portal.
 
 Assessment results are recommendations and evidence for a learning plan, not an
@@ -750,9 +767,10 @@ with safe migrations.
 
 ## L. Role and access rules
 
-The current approved sign-in roles are institution admin, teacher, and student.
-Parents do not sign in. Parent-provided information can be recorded by an authorized
-admin. Do not add parent authentication or a SaaS super-admin portal unless the owner
+The current approved sign-in roles are institution admin, teacher, student, marketing,
+HR & accounts and parent (see the owner decisions in section 5; parents are read-only and
+admin-created since 2026-12-29). Parent-provided information is recorded by an authorized
+admin. Do not add parent self-registration or a SaaS super-admin portal unless the owner
 explicitly changes this decision.
 
 This is one institute. Retain existing tenant/institution scoping and isolation if it

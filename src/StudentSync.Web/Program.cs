@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Distributed;
 using Serilog;
 using StudentSync.Contracts;
+using StudentSync.Domain.Marketing;
 using StudentSync.Web.Components;
 using StudentSync.Web.Services;
 
@@ -202,7 +203,7 @@ app.MapGet("/tuition/{code}/blog/feed.xml", async (string code, HttpContext http
 // ---------- Public enquiry form (no sign-in): a plain form post, forwarded to the API ----------
 app.MapPost("/enquire/{code}/send", async (string code, [FromForm] string? studentName, [FromForm] string? phone, [FromForm] string? guardianName,
     [FromForm] string? gradeLevelId, [FromForm] string? interest, [FromForm] string? website, [FromForm] string? topic,
-    [FromForm] string? subject, [FromForm] string? post, IHttpClientFactory factory) =>
+    [FromForm] string? subject, [FromForm] string? post, [FromForm] string? preferredTime, IHttpClientFactory factory) =>
 {
     var safeCode = Uri.EscapeDataString(code);
     // Configured classes retain their ID. Before the catalogue is set up, keep the requested
@@ -210,7 +211,7 @@ app.MapPost("/enquire/{code}/send", async (string code, [FromForm] string? stude
     interest = EnquiryFields.Interest(topic, gradeLevelId, subject, interest, post);
     var fromPost = EnquiryFields.PostSlug(post);
     var from = fromPost is null ? "" : $"&from={fromPost}";
-    var request = new PublicEnquiryRequest(studentName ?? "", phone ?? "", guardianName, Guid.TryParse(gradeLevelId, out var g) ? g : null, interest, website, fromPost);
+    var request = new PublicEnquiryRequest(studentName ?? "", phone ?? "", guardianName, Guid.TryParse(gradeLevelId, out var g) ? g : null, interest, website, fromPost, MarketingRules.PreferredTime(preferredTime));
     try
     {
         var response = await factory.CreateClient("api-anon").PostAsJsonAsync($"api/v1/public/enquiry/{safeCode}", request, ApiClient.Json);

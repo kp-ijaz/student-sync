@@ -71,17 +71,6 @@ public sealed record StudentDashboardDto(
 
 public sealed record RecentContentDto(string Kind, Guid Id, Guid SessionId, string Title, string SessionTitle, DateTime AtUtc);
 
-public sealed record ParentDashboardDto(IReadOnlyList<LookupItem> Children, Guid? SelectedChildId, ChildOverviewDto? Child);
-
-public sealed record ChildOverviewDto(
-    Guid StudentId, string Name,
-    IReadOnlyList<SessionListItemDto> UpcomingSessions,
-    IReadOnlyList<AttendanceItemDto> RecentAttendance,
-    IReadOnlyList<AssignmentListItemDto> Assignments,
-    IReadOnlyList<ExamResultItemDto> Results,
-    ProgressDto Progress);
-
-public sealed record AttendanceItemDto(Guid SessionId, string SessionTitle, DateTime StartUtc, SessionType SessionType, AttendanceStatus Status);
 public sealed record ExamResultItemDto(Guid ExamId, string ExamTitle, DateTime? SubmittedAtUtc, decimal? Score, decimal TotalMarks);
 
 public sealed record AttendanceSummaryDto(int Present, int Late, int Absent, int Excused, int Unmarked, double? AttendanceRatePercent);

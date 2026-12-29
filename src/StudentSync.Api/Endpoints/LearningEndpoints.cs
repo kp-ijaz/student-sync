@@ -155,6 +155,9 @@ public static class LearningEndpoints
         var g = api.MapGroup("/my/subjects").WithTags("Learning");
         g.MapGet("/", (MySubjectsService s, CancellationToken ct) => s.ListAsync(ct));
         g.MapGet("/{subjectId:guid}", (Guid subjectId, MySubjectsService s, CancellationToken ct) => s.GetAsync(subjectId, ct));
+
+        // The student's own classes that are over, latest first, with what each holds (report, notes, materials, videos).
+        api.MapGet("/my/completed-classes", ([AsParameters] CompletedClassQuery q, CompletedClassesService s, CancellationToken ct) => s.MineAsync(q, ct)).WithTags("Learning");
     }
 
     public static void MapAssessments(this RouteGroupBuilder api)
@@ -267,7 +270,6 @@ public static class LearningEndpoints
         d.MapGet("/admin", (DashboardService s, CancellationToken ct) => s.AdminAsync(ct));
         d.MapGet("/teacher", (string? timeZoneId, DashboardService s, CancellationToken ct) => s.TeacherAsync(timeZoneId, ct));
         d.MapGet("/student", (DashboardService s, CancellationToken ct) => s.StudentAsync(ct));
-        d.MapGet("/parent", (Guid? childId, DashboardService s, CancellationToken ct) => s.ParentAsync(childId, ct));
 
         var r = api.MapGroup("/reports").WithTags("Dashboards & reports").RequirePermission(Permissions.ReportsView);
         r.MapGet("/institution", ([AsParameters] ReportQuery q, ReportService s, CancellationToken ct) => s.InstitutionAsync(q, ct));

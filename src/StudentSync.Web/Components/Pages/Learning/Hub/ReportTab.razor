@@ -27,9 +27,26 @@
                         <textarea id="cr-covered" class="textarea" rows="3" maxlength="600" placeholder="e.g. Linear equations: solving with brackets, 6 worked examples." @bind="_covered"
                                   aria-invalid="@Aria.Bool(_missing)" aria-describedby="@(_missing ? "cr-covered-err" : null)"></textarea>
                         @if (_missing) { <p id="cr-covered-err" class="error" role="alert">Write what you covered in this class.</p> }</div>
+                    @if (v.Chapters is { Count: > 0 } chapters)
+                    {
+                        <div class="field"><label for="cr-chapter">Chapter <span class="muted">(optional)</span></label>
+                            <select id="cr-chapter" class="select" @bind="_chapter"><option value="">Not a syllabus chapter</option>@foreach (var c in chapters) { <option value="@c.Id">@c.Name</option> }</select>
+                            <span class="help">Naming the chapter builds the student's chapter-wise progress.</span></div>
+                    }
                     @if (v.CanRateUnderstanding)
                     {
                         <Choice TValue="ClassUnderstanding?" Label="How did it go?" Options="Understandings" @bind-Value="_understanding" />
+                        <fieldset class="quick-check">
+                            <legend>Quick check <span class="muted">(optional)</span></legend>
+                            <div class="row quick-check-row">
+                                <label class="sr-only" for="cr-qs">Answers right</label><input id="cr-qs" class="input" type="number" inputmode="numeric" min="0" max="100" @bind="_quickScore" aria-invalid="@Aria.Bool(_quickWrong)" />
+                                <span>right, out of</span>
+                                <label class="sr-only" for="cr-qo">Questions asked</label><input id="cr-qo" class="input" type="number" inputmode="numeric" min="1" max="100" @bind="_quickOutOf" aria-invalid="@Aria.Bool(_quickWrong)" />
+                                <span>questions</span>
+                            </div>
+                            @if (_quickWrong) { <p class="error" role="alert">Enter both numbers: how many were right (0 or more), out of how many questions (1 to 100).</p> }
+                            else { <p class="help">A few questions at the end of the class. Leave both empty if you asked none.</p> }
+                        </fieldset>
                     }
                     <div class="field"><label for="cr-homework">Homework <span class="muted">(optional)</span></label>
                         <textarea id="cr-homework" class="textarea" rows="2" maxlength="1000" placeholder="e.g. Exercise 4.2, questions 1 to 8." @bind="_homework"></textarea></div>
@@ -69,24 +86,33 @@
     private string _covered = "";
     private string? _homework, _next;
     private ClassUnderstanding? _understanding;
-    private bool _stale, _missing;
+    private Guid? _chapter;
+    private int? _quickScore, _quickOutOf;
+    private bool _stale, _missing, _quickWrong;
 
     protected override Task OnInitializedAsync() => Load();
 
     private async Task Load()
     {
-        _stale = _missing = false;
+        _stale = _missing = _quickWrong = false;
         (_view, _error) = await Fetch(() => Api.GetAsync<ClassReportViewDto>($"sessions/{Session.Id}/report"));
-        if (_view?.Report is { } r) (_covered, _homework, _next, _understanding) = (r.Covered, r.Homework, r.NextSteps, r.Understanding);
+        if (_view?.Report is { } r)
+        {
+            (_covered, _homework, _next, _understanding) = (r.Covered, r.Homework, r.NextSteps, r.Understanding);
+            (_chapter, _quickScore, _quickOutOf) = (r.ChapterId, r.QuickCheckScore, r.QuickCheckOutOf);
+        }
     }
 
     private async Task Save(bool share)
     {
         // The one required answer is checked here first, in the form's own words, so nothing typed is at risk.
         _missing = string.IsNullOrWhiteSpace(_covered);
-        if (_missing || Busy) return;
+        var rate = _view?.CanRateUnderstanding == true;
+        _quickWrong = rate && ((_quickScore is null) != (_quickOutOf is null) || _quickOutOf is < 1 or > 100 || _quickScore < 0 || _quickScore > _quickOutOf);
+        if (_missing || _quickWrong || Busy) return;
         var was = _view?.Report?.Status == PublicationStatus.Published;
-        var req = new SaveClassReportRequest(_covered, _homework, _next, _view?.CanRateUnderstanding == true ? _understanding : null, share, _view?.Report?.RowVersion);
+        var req = new SaveClassReportRequest(_covered, _homework, _next, rate ? _understanding : null, share, _view?.Report?.RowVersion,
+            _view?.Chapters is { Count: > 0 } ? _chapter : null, rate ? _quickScore : null, rate ? _quickOutOf : null);
         Busy = true;
         try
         {

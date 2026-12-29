@@ -28,6 +28,7 @@
                         <dt>Next follow-up</dt>
                         <dd>@if (l.NextFollowUpOn is { } f) { <span class="@(l.FollowUpOverdue ? "lead-overdue" : "")">@f.ToString("dddd d MMM yyyy")@(l.FollowUpOverdue ? " · overdue" : "")</span> } else { <span class="muted">@(MarketingRules.IsOpen(l.Status) ? "Not planned — set a day when you log the next contact." : "Closed")</span> }</dd>
                         <dt>Assigned to</dt><dd>@(l.AssignedToName ?? "Nobody yet")</dd>
+                        @if (l.PreferredTime is { } best) { <dt>Best time to call</dt><dd>@best</dd> }
                         @if (l.TrialAtUtc is { } trial) { <dt>Trial class</dt><dd>@Time.ToLocal(trial, Tz).ToString("dddd d MMM yyyy, h:mm tt")@(l.TrialNotes is { } tn ? $" · {tn}" : "")</dd> }
                         @if (l.LostReason is { } lr) { <dt>Why not</dt><dd>@lr</dd> }
                         @if (l.Status == LeadStatus.Admitted)

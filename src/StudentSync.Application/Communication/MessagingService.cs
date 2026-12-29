@@ -19,15 +19,14 @@ public sealed class MessagingService(IAppDbContext db, ICurrentUser user, Access
         var tenant = await db.Tenants.FirstAsync(t => t.Id == user.TenantId, ct);
         var admins = db.Users.Where(u => u.Role == UserRole.InstitutionAdmin && u.IsActive && u.Id != user.UserId);
         IQueryable<AppUser> allowed;
-        if (access.IsAdmin) allowed = db.Users.Where(u => u.IsActive && u.Id != user.UserId && u.TenantId == user.TenantId);
+        // Parents have no messages (owner decision 2026-12-29: read-only), so nobody is offered one as a contact.
+        if (access.IsAdmin) allowed = db.Users.Where(u => u.IsActive && u.Id != user.UserId && u.TenantId == user.TenantId && u.Role != UserRole.Parent);
         else if (access.IsTeacher)
         {
             var students = access.StudentsTaughtBy(user.UserId);
-            var parents = db.ParentLinks.Where(l => l.IsVerified && students.Contains(l.StudentId)).Select(l => l.ParentId);
             allowed = admins.Union(db.Users.Where(u => u.IsActive && u.Id != user.UserId &&
                 (u.Role == UserRole.Teacher
-                 || (tenant.StudentsCanMessageTeachers && u.Role == UserRole.Student && students.Contains(u.Id))
-                 || (tenant.ParentsCanMessageTeachers && u.Role == UserRole.Parent && parents.Contains(u.Id)))));
+                 || (tenant.StudentsCanMessageTeachers && u.Role == UserRole.Student && students.Contains(u.Id)))));
         }
         else if (access.IsStudent)
         {

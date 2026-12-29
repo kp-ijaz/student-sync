@@ -64,7 +64,6 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
             throw new AuthException(invalid, "invalid_credentials");
         }
         if (!user.IsActive) throw new AuthException(invalid, "invalid_credentials");
-        EnsureRoleInUse(user);
         await EnsureTenantActiveAsync(user, ct);
 
         // Two devices signing in at the same moment must both succeed, so the sign-in bookkeeping (last login, failed-attempt
@@ -116,7 +115,6 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
         if (token.ExpiresAtUtc <= now) throw new AuthException("Your session has expired. Please sign in again.", "invalid_refresh_token");
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == token.UserId, ct);
         if (user is null || !user.IsActive) throw new AuthException("Your account is not active.", "invalid_refresh_token");
-        EnsureRoleInUse(user);
         await EnsureTenantActiveAsync(user, ct);
 
         var response = await IssueAsync(user, token.FamilyId, ip, token.ClientName, ct, previous: token);
@@ -244,14 +242,6 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
         }
         await db.SaveChangesAsync(ct);
         return new AuthResponse(access, accessExpires, raw, refresh.ExpiresAtUtc, await ToDtoAsync(user, ct));
-    }
-
-    // The institute runs without a parent portal (admin, teachers and students only). Parent data and code are kept
-    // so the portal can be switched back on by removing this check.
-    private static void EnsureRoleInUse(AppUser user)
-    {
-        if (user.Role == UserRole.Parent)
-            throw new AuthException("Parent accounts are not used at this institute. Please contact the institute office.", "parent_access_disabled", 403);
     }
 
     private async Task AuditAsync(AppUser user, string action, string? ip, CancellationToken ct)

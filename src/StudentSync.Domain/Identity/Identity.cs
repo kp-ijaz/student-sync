@@ -104,6 +104,8 @@ public static class Permissions
     /// <summary>A student reporting or withdrawing their own weak subjects.</summary>
     public const string LearningNeedsSelf = "learning_needs.self";
     public const string ChildrenView = "children.view";
+    /// <summary>A family's say: rate a teacher of the student, ask the centre for another teacher (students and parents) or for a meeting (parents).</summary>
+    public const string FamilyUse = "family.use";
     /// <summary>Leads, their calls/follow-ups and campaigns (admins and the marketing team). Gives no access to students, fees or classes.</summary>
     public const string MarketingManage = "marketing.manage";
     /// <summary>The centre's money: fees and hour packages, salaries and pay rates, expenses, commissions, finance figures (admins and HR &amp; accounts).</summary>
@@ -150,12 +152,11 @@ public static class RolePermissions
             Permissions.AcademicsView, Permissions.SessionsView, Permissions.ContentView, Permissions.ConsentGive,
             Permissions.AssignmentsSubmit, Permissions.ExamsTake, Permissions.DoubtsAsk,
             Permissions.MessagesSend, Permissions.AiAssistantUse, Permissions.ProgressViewOwn, Permissions.LearningNeedsSelf,
-            Permissions.PlayUse,
+            Permissions.PlayUse, Permissions.FamilyUse,
         ],
-        [UserRole.Parent] =
-        [
-            Permissions.SessionsView, Permissions.ConsentGive, Permissions.MessagesSend, Permissions.ChildrenView,
-        ],
+        // Parents read about their own verified children and nothing else: no messages, consent, classes or files.
+        // The API also refuses a parent every address outside the family area (ParentGate), whatever a service allows.
+        [UserRole.Parent] = [Permissions.ChildrenView, Permissions.FamilyUse],
         // Least privilege: the marketing team sees enquiries only — no students, teachers, classes, fees or messages.
         [UserRole.Marketing] = [Permissions.MarketingManage],
         // HR & accounts: money and HR records only — no student or teacher profiles, classes, marks, messages or settings.

@@ -203,27 +203,83 @@ public sealed class MaintenanceJobs(TenantJobRunner runner)
     public Task RecordingRetentionAsync(CancellationToken ct) =>
         ForEachTenantAsync("recording-retention", (sp, c) => sp.GetRequiredService<ContentService>().ApplyRetentionAsync(sp.GetRequiredService<IFileStorage>(), c), ct);
 
-    /// <summary>Weekly parent digest built only from real records for each verified child.</summary>
+    /// <summary>
+    /// The weekly summary for families (Friday afternoon), built only from the week's records of each student: classes
+    /// attended, what the latest shared class report covered, homework set, classes booked for next week. It goes to the
+    /// parents who sign in; with "Also SMS" on, a short version goes to the family's phone number too. A student with
+    /// nothing marked, reported or booked gets no summary, and a deleted student never does.
+    /// </summary>
     public Task WeeklyDigestAsync(CancellationToken ct) => ForEachTenantAsync("weekly-digest", async (sp, c) =>
     {
         var db = sp.GetRequiredService<IAppDbContext>();
         var notify = sp.GetRequiredService<NotificationService>();
         var now = sp.GetRequiredService<IClock>().UtcNow;
+        var bySms = (await sp.GetRequiredService<Automation.AutomationSettingsService>().CurrentAsync(c)).WeeklySummarySms;
+        var sms = sp.GetRequiredService<Automation.SmsOutbox>();
         var weekAgo = now.AddDays(-7);
         var week = $"{ISOWeek.GetYear(now)}-W{ISOWeek.GetWeekOfYear(now):00}";
-        var links = await db.ParentLinks.Where(l => l.IsVerified && l.Student!.Status != Domain.People.PersonStatus.Archived).Select(l => new { l.ParentId, l.StudentId, Name = l.Student!.User!.FullName }).ToListAsync(c);
-        foreach (var link in links)
+        var links = await db.ParentLinks.Where(l => l.IsVerified && l.Student!.Status != Domain.People.PersonStatus.Archived).Select(l => new { l.ParentId, l.StudentId }).ToListAsync(c);
+        var students = await db.Students.Where(s => s.Status == Domain.People.PersonStatus.Active || s.Status == Domain.People.PersonStatus.OnHold)
+            .Where(s => bySms || db.ParentLinks.Any(l => l.StudentId == s.Id && l.IsVerified))
+            .Select(s => new { s.Id, Name = s.User!.FullName }).ToListAsync(c);
+        var sent = 0;
+        foreach (var student in students)
         {
-            var att = await db.Attendance.Where(a => a.StudentId == link.StudentId && a.Session!.StartUtc >= weekAgo).GroupBy(a => a.Status).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(c);
-            var present = att.Where(a => a.Key is AttendanceStatus.Present or AttendanceStatus.Late).Sum(a => a.Count);
-            var total = att.Sum(a => a.Count);
-            var graded = await db.Submissions.CountAsync(s => s.StudentId == link.StudentId && s.GradedAtUtc >= weekAgo, c);
-            var upcoming = await db.Sessions.CountAsync(s => s.Status == SessionStatus.Scheduled && s.StartUtc >= now && s.StartUtc < now.AddDays(7)
-                && s.Participants.Any(p => p.StudentId == link.StudentId && p.Status == ParticipantStatus.Active), c);
-            var body = $"{link.Name}: attended {present} of {total} marked session(s) this week, {graded} assignment(s) graded, {upcoming} class(es) scheduled next week.";
-            await notify.NotifyAsync([link.ParentId], NotificationType.WeeklyDigest, $"Weekly summary for {link.Name}", body, "/parent", $"digest:{link.StudentId}:{week}", c);
+            var summary = await WeeklySummary.BuildAsync(db, student.Id, student.Name, weekAgo, now, c);
+            if (summary is null) continue;
+            await notify.NotifyAsync(links.Where(l => l.StudentId == student.Id).Select(l => l.ParentId), NotificationType.WeeklyDigest,
+                $"{Automation.Fmt.FirstName(student.Name)}'s week", summary, "/parent", $"digest:{student.Id}:{week}", c);
+            if (bySms) await sms.QueueFamilyAsync(student.Id, "weekly-summary", WeeklySummary.Shorten(summary, 300), $"sms-weekly:{student.Id}:{week}", c);
+            sent++;
         }
         await db.SaveChangesAsync(c);
-        return links.Count;
+        return sent;
     }, ct);
+}
+
+/// <summary>The words of a family's weekly summary. Every figure is counted from that student's own records of the week.</summary>
+public static class WeeklySummary
+{
+    public static async Task<string?> BuildAsync(IAppDbContext db, Guid studentId, string name, DateTime fromUtc, DateTime toUtc, CancellationToken ct)
+    {
+        var marks = await db.Attendance.Where(a => a.StudentId == studentId && a.Session!.Status != SessionStatus.Cancelled && a.Session.StartUtc >= fromUtc && a.Session.StartUtc < toUtc)
+            .Select(a => a.Status).ToListAsync(ct);
+        var reports = await (from r in db.ClassReports
+                             join s in db.Sessions on r.SessionId equals s.Id
+                             where r.Status == Domain.Content.PublicationStatus.Published && s.Status != SessionStatus.Cancelled && s.StartUtc >= fromUtc && s.StartUtc < toUtc
+                                 && s.Participants.Any(p => p.StudentId == studentId && p.Status == ParticipantStatus.Active)
+                                 && !db.Attendance.Any(a => a.SessionId == s.Id && a.StudentId == studentId && a.Status == AttendanceStatus.Absent)
+                             orderby s.StartUtc descending
+                             select new { r.Covered, HasHomework = r.Homework != null }).ToListAsync(ct);
+        var upcoming = await db.Sessions.CountAsync(s => s.Status == SessionStatus.Scheduled && s.StartUtc >= toUtc && s.StartUtc < toUtc.AddDays(7)
+            && s.Participants.Any(p => p.StudentId == studentId && p.Status == ParticipantStatus.Active), ct);
+        return Compose(Automation.Fmt.FirstName(name), marks, reports.Select(r => r.Covered).FirstOrDefault(), reports.Count(r => r.HasHomework), upcoming);
+    }
+
+    /// <summary>Null when the week has nothing to say.</summary>
+    public static string? Compose(string firstName, IReadOnlyCollection<AttendanceStatus> marks, string? latestCovered, int classesWithHomework, int classesNextWeek)
+    {
+        if (marks.Count == 0 && latestCovered is null && classesNextWeek == 0) return null;
+        var parts = new List<string>();
+        if (marks.Count > 0)
+        {
+            var attended = marks.Count(m => m is AttendanceStatus.Present or AttendanceStatus.Late);
+            var absent = marks.Count(m => m == AttendanceStatus.Absent);
+            parts.Add($"{firstName} attended {attended} of {marks.Count} {Plural(marks.Count, "class", "classes")} this week" + (absent > 0 ? $" ({absent} missed)." : "."));
+        }
+        else parts.Add($"{firstName} had no class marked this week.");
+        if (latestCovered is not null) parts.Add($"Latest class: {Shorten(latestCovered, 160)}");
+        if (classesWithHomework > 0) parts.Add($"Homework was set in {classesWithHomework} {Plural(classesWithHomework, "class", "classes")}.");
+        parts.Add(classesNextWeek == 0 ? "No class is booked for next week yet." : $"{classesNextWeek} {Plural(classesNextWeek, "class is", "classes are")} booked for next week.");
+        return string.Join(" ", parts);
+    }
+
+    private static string Plural(int n, string one, string many) => n == 1 ? one : many;
+
+    public static string Shorten(string text, int max)
+    {
+        text = text.ReplaceLineEndings(" ").Trim();
+        if (text.Length > max) text = text[..(max - 1)].TrimEnd() + "…";
+        return text.EndsWith('.') || text.EndsWith('…') || text.EndsWith('!') || text.EndsWith('?') ? text : text + ".";
+    }
 }

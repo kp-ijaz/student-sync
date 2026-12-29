@@ -118,7 +118,7 @@ Legend — **Done**: exists and tested. **Partial**: reusable base exists, needs
 | Requirement | Status | Evidence / notes |
 |---|---|---|
 | Admin / teacher / student dashboards from live data | Done | Need new tiles: hours, onboarding, diagnostics awaiting review, marking queue |
-| Roles admin/teacher/student; parents cannot sign in | Done | Parent code retained, sign-in refused |
+| Roles admin/teacher/student; parents sign in read-only for their own child (owner decision 2026-12-29) | Done | Admin-created, `ParentGate` + `/family`, `FamilyTests` |
 | Single institute; tenant plumbing retained | Done | Platform area still present (deferred removal) |
 
 ## 3. Decisions needed from the owner (master prompt §23)

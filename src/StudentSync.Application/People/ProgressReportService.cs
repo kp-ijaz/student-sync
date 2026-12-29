@@ -96,15 +96,17 @@ public sealed class ProgressReportService(IAppDbContext db, ITenantContext tenan
     }
 
     /// <summary>
-    /// One report to read or print: the student it is about (once sent), the teacher who wrote it, and admins.
+    /// One report to read or print: the student it is about and their verified parents (once sent), the teacher who wrote it, and admins.
     /// Anyone else is told it does not exist. A deleted student's reports are off every screen.
     /// </summary>
     public async Task<ProgressReportPageDto> PageAsync(Guid id, CancellationToken ct)
     {
         var q = db.ProgressReports.Where(r => r.Id == id && !db.Students.Any(s => s.Id == r.StudentId && s.Status == PersonStatus.Archived));
+        var children = await access.ChildIdsAsync(ct);
         q = access.IsAdmin ? q
             : access.IsTeacher ? q.Where(r => r.TeacherId == user.UserId)
             : access.IsStudent ? q.Where(r => r.StudentId == user.UserId && r.Status == ProgressReportStatus.Sent)
+            : access.IsParent ? q.Where(r => children.Contains(r.StudentId) && r.Status == ProgressReportStatus.Sent)
             : q.Where(r => false);
         var report = await Project(q).FirstOrDefaultAsync(ct) ?? throw new NotFoundException("Progress report");
         var institute = await db.Tenants.Where(t => t.Id == tenant.TenantId).Select(t => new { t.Name, t.DefaultTimeZoneId }).FirstAsync(ct);
@@ -134,11 +136,15 @@ public sealed class ProgressReportService(IAppDbContext db, ITenantContext tenan
         var teacher = await db.Users.Where(u => u.Id == report.TeacherId).Select(u => u.FullName).FirstAsync(ct);
         await notify.NotifyAsync([report.StudentId], NotificationType.ProgressReport, $"Your progress report for {Fmt.Month(report.Month)}",
             Summary(report, teacher), $"/progress/reports/{report.Id}", $"progress:{report.Id}", ct);
+        // The student's parents who sign in get the same report, worded about their child.
+        var parents = (await notify.WithGuardiansAsync([report.StudentId], ct)).Where(id => id != report.StudentId);
+        await notify.NotifyAsync(parents, NotificationType.ProgressReport, $"{Fmt.FirstName(name)}'s progress report for {Fmt.Month(report.Month)}",
+            Summary(report, teacher), $"/progress/reports/{report.Id}", $"progress:{report.Id}", ct);
         if ((await settings.CurrentAsync(ct)).ProgressReportSms)
         {
             var remark = report.Remark is null ? "" : $" Teacher: {(report.Remark.Length > 90 ? report.Remark[..89] + "…" : report.Remark)}";
-            // The family has no sign-in: say where the full report is, so it can be opened or printed with the student.
-            remark += " Full report: student's account, My progress.";
+            // Say where the full report is: a parent with a sign-in opens it there, others with the student.
+            remark += " Full report: parent's or student's account.";
             await sms.QueueFamilyAsync(report.StudentId, "progress-report",
                 $"{Fmt.FirstName(name)}'s {report.Month.ToString("MMMM", CultureInfo.InvariantCulture)} report: attended {report.ClassesAttended} of {report.ClassesAttended + report.ClassesMissed} classes ({report.HoursAttended.ToString("0.##", CultureInfo.InvariantCulture)} h).{remark}",
                 $"sms-progress:{report.Id}", ct);

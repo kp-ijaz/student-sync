@@ -78,11 +78,17 @@
 
     <h2 class="admit-more-h">More details <span class="caption">Optional — open only what you have</span></h2>
     <details class="card admit-optional" aria-labelledby="ad-parent">
-        <summary><h2 id="ad-parent" class="easy-step">Parent / guardian <span class="caption">Name and phone</span></h2></summary>
-        <p class="caption">Parents don’t sign in. Their contact is kept for the centre’s admins only.</p>
+        <summary><h2 id="ad-parent" class="easy-step">Parent / guardian <span class="caption">Name, phone and their own sign-in</span></h2></summary>
+        <p class="caption">The name and phone are kept for the centre’s admins. Add the parent’s email to give them their own sign-in: they see this student’s classes, attendance, reports, hours left and fees to pay, and change nothing.</p>
         <div class="form-grid">
             <div class="field"><label for="agn">Name</label><input id="agn" class="input" @bind="_guardianName" /></div>
             <div class="field"><label for="agp">Phone / WhatsApp</label><input id="agp" type="tel" class="input" placeholder="+971 50 123 4567" @bind="_guardianPhone" /></div>
+            <div class="field"><label for="age">Parent’s email, for their sign-in <span class="muted">(optional)</span></label><input id="age" type="email" class="input" autocomplete="off" @bind="_parentEmail" />
+                <span class="help">Their own email, not the student’s. You get a one-time password to hand over. A parent can also be added later from the student’s page.</span></div>
+            @if (!string.IsNullOrWhiteSpace(_parentEmail))
+            {
+                <div class="field"><Choice TValue="GuardianRelationship" Label="Relationship" Options="Relationships" @bind-Value="_relationship" /></div>
+            }
         </div>
     </details>
 
@@ -131,6 +137,8 @@
 </div>
 </DataView>
 <TempPasswordDialog @bind-Password="_tempPassword" Title="Student account created" />
+@* The parent's one-time password is shown after the student's has been closed, so the two are never confused. *@
+<TempPasswordDialog Password="@(_tempPassword is null ? _parentPassword : null)" PasswordChanged="_ => _parentPassword = null" Title="@($"Parent account created: {_guardianName}")" />
 
 @code {
     private sealed class MarkRow { public string Subject { get; set; } = ""; public decimal? Marks { get; set; } public decimal? MaxMarks { get; set; } public string? Grade { get; set; } }
@@ -252,28 +260,44 @@
         if (_curriculum is null) missing.Add("Choose the syllabus.");
         if (_subjectIds.Count == 0) missing.Add("Choose at least one tuition subject.");
         if (_rate is < 0) missing.Add("The fee per hour cannot be negative.");
+        if (!string.IsNullOrWhiteSpace(_parentEmail) && string.IsNullOrWhiteSpace(_guardianName)) missing.Add("Enter the parent’s name for their sign-in.");
+        if (!string.IsNullOrWhiteSpace(_parentEmail) && string.Equals(_parentEmail.Trim(), _email.Trim(), StringComparison.OrdinalIgnoreCase)) missing.Add("The parent needs their own email, different from the student’s.");
         _errors = missing.Count > 0 ? new Dictionary<string, string[]> { ["form"] = missing.ToArray() } : new Dictionary<string, string[]>();
         if (missing.Count > 0) return;
 
         var request = new CreateStudentRequest(_name, _email, _code, _grade, _school, _tz, _curriculum, _year,
             _phone, _guardianName, _guardianPhone, _joined, _subjectIds.ToList(), _goals, BuildReport());
+        // Shown only when everything below has finished: closing the student's password early must not skip the parent's.
+        string? studentPassword = null;
         if (await Run(async () =>
         {
             try
             {
                 var created = await Api.PostAsync<CreatedPersonResponse>("students", request);
                 _createdId = created.Id;
-                _tempPassword = created.TemporaryPassword;
+                studentPassword = created.TemporaryPassword;
             }
             catch (ApiException ex) when (ex.Errors is not null) { _errors = ex.Errors.ToDictionary(); throw; }
         }, "Student admitted.") && _rate is > 0 && _createdId is { } id)
             // The student exists now; a failed rate shows its own error and can be set on the student's Fees tab.
             await Run(() => Api.PutAsync($"students/{id}/rate", new SetStudentRateRequest(_rate)));
+        // The student exists now; a parent account that fails (say the email is already used) shows its own error and can
+        // be added from the student's page, where this form continues.
+        if (_createdId is { } student && !string.IsNullOrWhiteSpace(_parentEmail))
+            await Run(async () => _parentPassword = (await Api.PostAsync<CreatedPersonResponse>("parents",
+                new CreateParentAccountRequest(_guardianName!, _parentEmail, student, _relationship))).TemporaryPassword);
+        if (studentPassword is not null) { _tempPassword = studentPassword; _passwordsReady = true; StateHasChanged(); }
     }
+
+    private static readonly IReadOnlyList<Choice<GuardianRelationship>.Option> Relationships =
+        Enum.GetValues<GuardianRelationship>().Select(r => new Choice<GuardianRelationship>.Option(r, r.ToString())).ToList();
+    private string? _parentEmail, _parentPassword;
+    private bool _passwordsReady;
+    private GuardianRelationship _relationship = GuardianRelationship.Mother;
 
     // After the one-time password is closed, continue on the student's profile (next: add their classes).
     protected override void OnAfterRender(bool firstRender)
     {
-        if (_createdId is { } id && _tempPassword is null) { _createdId = null; Nav.NavigateTo($"/students/{id}"); }
+        if (_passwordsReady && _createdId is { } id && _tempPassword is null && _parentPassword is null) { _createdId = null; Nav.NavigateTo($"/students/{id}"); }
     }
 }

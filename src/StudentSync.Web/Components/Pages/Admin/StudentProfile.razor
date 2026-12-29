@@ -40,6 +40,18 @@
                     <div><dt>Student phone</dt><dd>@if (st.Phone is { } ph) { <a href="tel:@ph">@ph</a> } else { <span class="muted">—</span> }</dd></div>
                     <div><dt>Parent / guardian</dt><dd>@(st.GuardianName ?? "—")@if (st.GuardianPhone is { } gp) { <text> · </text><a href="tel:@gp">@gp</a> }</dd></div>
                 }
+                <div><dt><label for="sp-mentor">Mentor</label></dt>
+                    <dd>
+                        @if (IsAdmin && st.Status != PersonStatus.Archived)
+                        {
+                            @* The teacher who looks after this student overall; the student and their parent see the name. *@
+                            <select id="sp-mentor" class="select mentor-select" value="@st.MentorTeacherId" @onchange="SetMentor" disabled="@Busy">
+                                <option value="">No mentor</option>
+                                @foreach (var t in _teachers) { <option value="@t.Id" selected="@(t.Id == st.MentorTeacherId)">@t.Name</option> }
+                            </select>
+                        }
+                        else { <span id="sp-mentor">@(st.MentorName ?? "—")</span> }
+                    </dd></div>
             </dl>
         </section>
         @* Attendance and hours (done / missed), the teacher of each subject, and a month calendar of classes. *@
@@ -104,7 +116,11 @@
                 <StudentNotesPanel StudentId="Id" Me="Me" />
             </div>
         }
-        @if (IsAdmin) { <div class="card" style="margin-top:16px"><h2 style="margin-bottom:8px">Parents &amp; guardians</h2><ul>@foreach (var p in _p.Parents) { <li>@p.Name <span class="caption">@p.Detail</span></li> }</ul>@if (_p.Parents.Count == 0) { <p class="muted small">None linked.</p> }</div> }
+        <section class="card" style="margin-top:16px" aria-labelledby="chap-h">
+            <div class="card-head"><div><h2 id="chap-h">Chapters</h2>@if (IsTeacher) { <div class="caption">From your own classes with this student.</div> }</div></div>
+            <ChapterProgress Chapters="_chapters" />
+        </section>
+        @if (IsAdmin && Me is not null && _p.Student.Status != PersonStatus.Archived) { <div style="margin-top:16px"><ParentAccountsPanel StudentId="Id" Me="Me" /></div> }
         @* Booked classes can be moved or cancelled right here (admins: any class; teachers: their own). *@
         @if (_p.Student.Status != PersonStatus.Archived && Me is not null)
         {
@@ -128,6 +144,15 @@
     private List<ExamListItemDto> _diagnostics = [];
     private List<string> _subjectNames = [];
     private StudentHoursDto? _hours;
+    private List<ChapterProgressDto> _chapters = [];
+    private List<LookupItem> _teachers = [];
+
+    private async Task SetMentor(ChangeEventArgs e)
+    {
+        Guid? teacher = Guid.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        if (await Run(() => Api.PutAsync($"students/{Id}/mentor", new SetMentorRequest(teacher)), teacher is null ? "No mentor now." : "Mentor saved. The student and their parent see the name."))
+            (_p, _error) = await Fetch(() => Api.GetAsync<StudentProfileDto>($"students/{Id}"));
+    }
 
     private static string FirstName(string name) => name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? name;
 
@@ -157,6 +182,9 @@
                 .Select(s => s.Name).Distinct().ToList();
         if (_p is not null && IsStaff) _diagnostics = (await Fetch(() => Api.GetAsync<List<ExamListItemDto>>($"exams?studentId={Id}&purpose=Diagnostic"))).Value ?? [];
         if (_p is not null) _hours = (await Fetch(() => Api.GetAsync<StudentHoursDto>($"students/{Id}/hours"))).Value;
+        if (_p is not null) _chapters = (await Fetch(() => Api.GetAsync<List<ChapterProgressDto>>($"students/{Id}/chapters"))).Value ?? [];
+        if (_p is not null && IsAdmin && _teachers.Count == 0)
+            _teachers = (await Fetch(() => Api.GetAsync<PagedResult<TeacherDto>>("teachers?pageSize=200&status=Active"))).Value?.Items.Select(t => new LookupItem(t.Id, t.FullName)).ToList() ?? [];
         if (_p is not null) _sessions = (await Fetch(() => Api.GetAsync<List<SessionListItemDto>>($"sessions?studentId={Id}&fromUtc={DateTime.UtcNow:O}&toUtc={DateTime.UtcNow.AddDays(30):O}"))).Value ?? [];
     }
 }

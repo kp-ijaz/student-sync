@@ -443,12 +443,11 @@ public sealed class LearningWorkflowTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task Parent_accounts_cannot_sign_in_because_the_institute_has_no_parent_portal()
+    public async Task A_parent_signs_in_and_a_wrong_password_gets_the_same_error_as_for_anyone()
     {
-        var r = await api.Anonymous().PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(Accounts.ParentKhan, ApiFixture.Password, null, null), ApiFixture.Json);
-        Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
-        Assert.Equal("parent_access_disabled", await Client.Code(r));
-        // A wrong password still gets the generic error, so the role is not revealed.
+        // Parents sign in again (owner decision 2026-12-29). What they reach is covered by FamilyTests.
+        var parent = await api.LoginAsync(Accounts.ParentKhan);
+        Assert.Equal(StudentSync.Domain.Identity.UserRole.Parent, parent.Auth.User.Role);
         var wrong = await api.Anonymous().PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(Accounts.ParentKhan, "Wrong-Pass-123", null, null), ApiFixture.Json);
         Assert.Equal("invalid_credentials", await Client.Code(wrong));
     }

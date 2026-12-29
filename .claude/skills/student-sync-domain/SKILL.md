@@ -41,7 +41,7 @@ any question of "who may do what", any workflow from the student journey (master
 | Term | Meaning | In code today |
 |---|---|---|
 | Institute | The single tenant | `Tenancy/Tenancy.cs`; `TenantEntity.TenantId` on every row |
-| Admin / Teacher / Student | The only sign-in roles | `UserRole`; Parent and SuperAdmin exist but are switched off/deferred |
+| Admin / Teacher / Student / Marketing / HR & accounts / Parent | The sign-in roles | `UserRole`; a Parent is admin-created and read-only for their own child (`FamilyService`, `ParentGate`); SuperAdmin is deferred |
 | Grade / class | School class, e.g. Class 10 | `GradeLevel` |
 | Syllabus / curriculum | NCERT, Kerala State, … | **Missing** — no entity; `Course` + `Subject.Kind` carry NCERT subject structure only |
 | Subject, Chapter, Topic | Catalogue | `Subject`, `Chapter`, `Topic`; per-student subjects via `StudentSubject` + `StudentCurriculum.SubjectsOf` |

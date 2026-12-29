@@ -138,7 +138,7 @@ public class SitePostTests
             Assert.InRange(s.Summary.Length, 110, 160);
             // Topics name a subject, not a service the institute may not offer ("ICSE", never "ICSE tuition").
             Assert.DoesNotContain(SitePost.Topics(s.Keywords), topic => topic.EndsWith(" tuition", StringComparison.OrdinalIgnoreCase) && topic is not ("online tuition" or "one-to-one tuition" or "home tuition"));
-            // Parents have no sign-in, so no article may say they see something in the system.
+            // A starter article makes no claim about what a parent sees in the system: the institute decides who gets a sign-in.
             Assert.DoesNotContain("the parent and the teacher", s.Body);
             Assert.DoesNotContain(PostMarkup.Questions(s.Body), q => q.Answer.StartsWith("Ask ", StringComparison.Ordinal));
             Assert.InRange(s.Body.Length, 1200, SitePost.MaxBody);

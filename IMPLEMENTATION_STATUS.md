@@ -86,6 +86,15 @@ follow progress?" answer now say what the student account shows instead of "ask 
 The page also shows the month before (when that report was sent) and **What we covered**: what the month's shared
 class reports say, by date and subject, with homework. A class the student was marked absent from is left out; a
 teacher reading the page sees their own classes only; the month before shows figures only (never its remark).
+Completed classes (owner request 2026-12-30): a student finds every class of theirs that is over in one list
+(`/completed-classes`; menu, Home ▸ Go to, Timetable), latest first and grouped by month, with what was covered and the
+homework from the shared class report and a link to each thing the class holds (report, notes, files and links, videos,
+recordings, assignments); search by class, subject, what was covered or a note's title, and narrow by subject. "Over"
+means completed, or its time has passed and it was not cancelled. `GET my/completed-classes` (students only;
+`CompletedClassesService`) lists the student's own classes and counts only what the class page itself shows them
+(shared report, published notes for participants, available recordings, assignments given to them). No schema change.
+Checked by `CompletedClassesTests` (1 test) and `completed-classes.mjs` (26 checks). Not built: the same list on the
+student's page for admins and teachers.
 Class report (CLAUDE.md addendum F, built 2026-12-29): after a class its teacher (or an admin) answers four short
 questions on the class page ▸ Class report: what was covered, how it went (only for a class with one student),
 homework, what comes next. One per class (`SessionClassReport`, table `ClassReports`, unique per class; migration
@@ -428,7 +437,7 @@ The owner decided Student Sync is for **one institute only** (not white-label Sa
 | Pre-recorded class videos: attach to any class; unlock automatically *before* (0 min–14 days before start) or *after* (0 min–14 days after end) the live class; teacher/admin can force *Unlocked*, *Locked* or back to *Automatic*; once unlocked it stays unlocked if the class is moved | Done | Unit: 7 unlock-rule tests. Integration: locked video gives no file and no playback link, teacher unlock/relock, other students/institutions get 404, invalid offset/non-video rejected. Browser: upload, locked → unlocked → played a real MP4 → relocked, on desktop and 375 px |
 | Students' calendar: month view by default; compact month grid with dots on phones, tap a day to list its classes | Done | E2E calendar + axe (calendar ARIA/contrast issues fixed) + overflow at 375 px |
 | Online student registration with admin approval (`/register`, *People ▸ Registrations*); duplicate emails are not revealed; rejected requests are deleted so the person can re-apply | Done | Integration: pending sign-in refused with clear message, approve/reject, tenant scoping, duplicate email, weak password. E2E: register → pending → admin approves → student signs in |
-| Parent role switched off: parents cannot sign in or refresh; Parents removed from the admin menu (data and code kept so it can be re-enabled) | Done | Integration + E2E |
+| Parent role switched off (2026-11) | Superseded 2026-12-29 by the parent portal: admin-created, read-only, own child only | `FamilyTests`, `family.mjs` |
 | Flutter app (2026-11-02): month calendar on My Classes/Classes (students open on it); pre-recorded videos on the class page, under Learning (students) and from Classes (teachers) with lock badges, Watch/Preview and the teacher's Access menu; `/register` student application; sign-in without the institution-code button and with a Register link | Done | `flutter analyze` clean; `flutter test` 65/65 (12 new: video parsing/labels/lock UI/teacher unlock request, calendar grid/day grouping/DST bounds/day tap, registration redirect/validation/submission/closed state). On-device walkthrough on the iOS simulator passed: calendar, Videos tab, playback of a real MP4, locked video, teacher videos, registration form, parent refused. Uploads stay web-only |
 | Flutter branding and design (2026-11-02): Student Sync launcher icons (iOS, Android legacy + adaptive/themed), navy launch screens, brand mark on start-up/home screens, redesigned sign-in and registration (brand hero, live password checklist, "what happens next"), smooth transitions (fade between replaced screens, fading tab switches, mark glides from start-up to sign-in) | Done | `flutter analyze` clean; `flutter test` 68/68; simulator walkthrough passed every student/teacher/parent step (the final admin step hit a moment when the local SQL Server container had crashed and was restarting); home-screen icon and sign-in → register screens checked on the iOS simulator. Android icons/launch not yet seen on a device (Android build not run) |
 | Flutter UI refresh (2026-11-02): four-tab floating frosted bottom bar per role (student Home/Classes/Learning/Doubts; teacher Home/Classes/Students/Tasks with *To do* + *Doubts*); Profile moved to an avatar in every tab's top bar; Lucide icons app-wide (`lucide_icons_flutter`); gradient next-class hero, greeting header and quick actions on both homes; softer cards, date-block session cards, filled inputs, pill tabs/segmented controls, skeleton loading, redesigned empty/error states and profile (DESIGN.md §9) | Done | `flutter analyze` clean; `flutter test` 69/69 (1 new: avatar initials); simulator walkthrough on iPhone 17 Pro passed every step (student, one-to-one student, teacher incl. Tasks ▸ Doubts, parent refused, admin portal). Found and fixed on device: the Ask-a-doubt button sat under the floating bar; demo name suffixes leaked into avatar initials. Screenshots of this run were not copied into `docs/screenshots/` (still the previous design). Android not run |
@@ -755,3 +764,25 @@ student, a retired subject, and a teacher who no longer teaches the subject; the
 (`GET sessions/{id}/restore`) and shows "Put class back" only where it will work, with the classes cancelled with it.
 Left as is: `SessionSeries.IsActive` is written but read nowhere; doubts unlinked by a cancellation are picked up by
 the normal carry-forward, not re-linked; notification times use the class's time zone, as cancellations already do.
+
+## Parent portal and the competitor-comparison features (2026-12-29, owner decision)
+
+The owner reversed "parents cannot sign in" and asked for the features listed in the teaching comparison.
+
+| Feature | Status | Checked by |
+|---|---|---|
+| Parent sign-in: admin-created (admission, student page, People ▸ Parents), one-time password, switch off / reset / delete, several children | Done | `FamilyTests`, `family.mjs` |
+| Parent home (`/parent`): next classes, class reports with homework, chapters, monthly reports, hours and fees, attendance, exam results; read-only, own verified child only, no Join link | Done | `FamilyTests`, `family.mjs` (375/768/1440, axe) |
+| A parent reaches nothing else: `ParentGate` (API allow-list) and `AppPage` (web pages) | Done | `FamilyTests`, `family.mjs` |
+| Weekly summary of the child's week to parents (notification; SMS to the guardian's phone when switched on in Automations) | Done | `FamilyTests` (wording), job not run against a clock in a browser |
+| Teacher rating (monthly, 1 to 5, admins only read it) by parents and students; admin view with averages | Done | `FamilyTests`, `family.mjs` |
+| Requests to the centre: meeting with a teacher (parents), another teacher (parents and students); admin answers at `/admin/family` | Done | `FamilyTests`, `family.mjs` |
+| Named mentor per student | Done | `FamilyTests`, `family.mjs` |
+| Chapter and quick-check score on the class report; chapter-wise progress for student, parent, teacher and admin | Done | `FamilyTests`, `family.mjs` |
+| "Best time to call" on the enquiry form and the website callback form; shown on the lead | Done | `family.mjs` (form), build |
+
+Design choices to confirm with the owner: parents do not message teachers, do not get the class link, and do not give
+consent or change anything; parent accounts that existed before this change are switched off by the migration until the
+admin switches them on. Not built, by decision: whiteboard / in-app video, native app, WhatsApp reminders. Left as is:
+the team cannot edit a lead's "best time to call" after it arrives; older parent branches in a few services are
+unreachable behind `ParentGate` and were not removed.

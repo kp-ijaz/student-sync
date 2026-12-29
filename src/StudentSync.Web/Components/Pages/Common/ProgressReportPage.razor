@@ -1,18 +1,18 @@
 @page "/progress/reports/{Id:guid}"
-@attribute [Authorize(Roles = "InstitutionAdmin,Teacher,Student")]
+@attribute [Authorize(Roles = "InstitutionAdmin,Teacher,Student,Parent")]
 @inherits AppPage
 @implements IDisposable
 @inject ShellState Shell
 @* One monthly progress report as a page to read, print or save as a PDF (owner request 2026-12-29: progress a family can
-   see without a parent sign-in). The student it is about opens it from My progress or its notification; the teacher
-   who wrote it and admins open it from Progress reports. The API refuses anyone else. Print styles hide the app shell. *@
+   see). The student it is about opens it from My progress or its notification, their parent from the parent's home;
+   the teacher who wrote it and admins open it from Progress reports. The API refuses anyone else. Print styles hide the app shell. *@
 <AppTitle Value="Progress report" />
 <DataView Loading="_page is null && _error is null" Error="_error" OnRetry="LoadAsync">
     @if (_page is { Report: var r })
     {
         var classes = r.ClassesAttended + r.ClassesMissed;
         <div class="doc-actions no-print">
-            <a class="btn btn-ghost" href="@(IsStudent ? "/progress" : "/progress-reports")">Back</a>
+            <a class="btn btn-ghost" href="@(IsStudent ? "/progress" : IsParent ? "/parent" : "/progress-reports")">Back</a>
             <button class="btn btn-primary" onclick="window.print()"><Icon Name="download" /> Print or save as PDF</button>
         </div>
         <article class="doc card" aria-labelledby="prp-h">

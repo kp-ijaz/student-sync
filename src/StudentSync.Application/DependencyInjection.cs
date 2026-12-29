@@ -44,6 +44,7 @@ public static class DependencyInjection
         services.AddScoped<AcademicsService>();
         services.AddScoped<StudentCurriculumService>();
         services.AddScoped<MySubjectsService>();
+        services.AddScoped<CompletedClassesService>();
         services.AddScoped<ProgressService>();
         services.AddScoped<DashboardService>();
         services.AddScoped<ReportService>();
@@ -78,6 +79,7 @@ public static class DependencyInjection
         services.AddScoped<Fees.ReceiptService>();
         services.AddScoped<People.ProgressReportService>();
         services.AddScoped<Content.ClassReportService>();
+        services.AddScoped<People.FamilyService>();
         services.AddScoped<Scheduling.HolidayClassesService>();
         services.AddScoped<Scheduling.ClassChangeService>();
         return services;

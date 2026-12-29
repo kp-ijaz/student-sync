@@ -17,12 +17,16 @@ public sealed record NoteDto(
     Guid Id, Guid SessionId, string Title, string BodyMarkdown, NoteVisibility Visibility, PublicationStatus Status,
     ContentSource Source, DateTime? PublishedAtUtc, DateTime UpdatedAtUtc, string AuthorName, bool AvailableOffline, string RowVersion);
 /// <summary>The teacher's report after a class. <c>Report</c> is null when none is written yet, or none is shared with the reader.</summary>
-public sealed record ClassReportViewDto(ClassReportDto? Report, bool CanWrite, bool CanRateUnderstanding);
+/// <remarks><c>Chapters</c>: the chapters of the class's subject to choose from, for whoever can write the report.</remarks>
+public sealed record ClassReportViewDto(ClassReportDto? Report, bool CanWrite, bool CanRateUnderstanding, IReadOnlyList<LookupItem>? Chapters = null);
+/// <remarks>The quick check (answers right, out of how many) is about one student, like <c>Understanding</c>, and shown by the same rule.</remarks>
 public sealed record ClassReportDto(
     Guid Id, Guid SessionId, string Covered, string? Homework, string? NextSteps, ClassUnderstanding? Understanding, PublicationStatus Status,
-    DateTime? PublishedAtUtc, DateTime UpdatedAtUtc, string AuthorName, string RowVersion);
+    DateTime? PublishedAtUtc, DateTime UpdatedAtUtc, string AuthorName, string RowVersion,
+    Guid? ChapterId = null, string? ChapterTitle = null, int? QuickCheckScore = null, int? QuickCheckOutOf = null);
 /// <summary><c>Share</c> is the state wanted after saving: true = the people of the class can read it.</summary>
-public sealed record SaveClassReportRequest(string Covered, string? Homework, string? NextSteps, ClassUnderstanding? Understanding, bool Share, string? RowVersion);
+public sealed record SaveClassReportRequest(string Covered, string? Homework, string? NextSteps, ClassUnderstanding? Understanding, bool Share, string? RowVersion,
+    Guid? ChapterId = null, int? QuickCheckScore = null, int? QuickCheckOutOf = null);
 /// <summary>The homework set in a student's latest shared class report, for their home screen.</summary>
 public sealed record LastHomeworkDto(Guid SessionId, string ClassTitle, DateTime StartUtc, string Homework);
 /// <summary>One class on a student's monthly report: what its shared class report says was covered.</summary>
@@ -41,6 +45,20 @@ public sealed record LibraryQuery : PageQuery
     public Guid? SubjectId { get; init; }
     public Guid? SessionId { get; init; }
 }
+
+// ---------- A student's completed classes ----------
+
+public sealed record CompletedClassQuery : PageQuery
+{
+    public Guid? SubjectId { get; init; }
+}
+/// <summary>A class of the student's that is over, and what it holds for them. The counts follow the class page's own rules.</summary>
+/// <remarks><c>Covered</c> and <c>Homework</c> come from the class report once it is shared; <c>Attendance</c> is the student's own mark.</remarks>
+public sealed record CompletedClassDto(
+    Guid Id, string Title, DateTime StartUtc, DateTime EndUtc, Guid? SubjectId, string? SubjectName, string? ChapterTitle, string TeacherName,
+    StudentSync.Domain.Scheduling.AttendanceStatus? Attendance, string? Covered, string? Homework, int Notes, int Materials, int Videos, int Recordings, int Assignments);
+/// <summary><c>Subjects</c>: the subjects of all the student's completed classes, to narrow the list by.</summary>
+public sealed record CompletedClassesDto(PagedResult<CompletedClassDto> Classes, IReadOnlyList<LookupItem> Subjects);
 
 // ---------- Recordings, consent, transcripts ----------
 

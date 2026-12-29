@@ -338,6 +338,7 @@ public static class I18n
             ["Availability"] = "التوفر",
             ["Subjects"] = "المواد",
             ["Timetable"] = "الجدول الدراسي",
+            ["Completed classes"] = "الحصص المكتملة",
             ["Learning"] = "التعلّم",
             ["Tasks"] = "المهام",
             ["Home"] = "الرئيسية",
@@ -378,6 +379,7 @@ public static class I18n
             ["Availability"] = "ലഭ്യത",
             ["Subjects"] = "വിഷയങ്ങൾ",
             ["Timetable"] = "ടൈംടേബിൾ",
+            ["Completed classes"] = "പൂർത്തിയായ ക്ലാസുകൾ",
             ["Learning"] = "പഠനം",
             ["Tasks"] = "ജോലികൾ",
             ["Home"] = "ഹോം",
@@ -416,7 +418,8 @@ public static class Navigation
                 new("Change requests", "/class-requests", "calendar-clock"), new("Pre-recorded videos", "/videos", "video")),
             NavItem.Group("People", "users",
                 new("Students", "/admin/students", "users"),
-                new("Teachers", "/admin/teachers", "user-check")),
+                new("Teachers", "/admin/teachers", "user-check"),
+                new("Parents", "/admin/parents", "heart"), new("Family requests", "/admin/family", "star")),
             NavItem.Group("Learning", "book",
                 new("Subjects", "/admin/subjects", "layers"), new("Academics", "/admin/academics", "book"), new("Assignments", "/assignments", "clipboard"),
                 new("Exams", "/exams", "check-square"), new("Doubt Centre", "/doubts", "help"), new("Play & learn", "/play/manage", "puzzle")),
@@ -484,18 +487,21 @@ public static class Navigation
             new("Dashboard", "/student", "grid", true),
             new("Subjects", "/subjects", "book-open"),
             new("Timetable", "/timetable", "calendar"),
+            new("Completed classes", "/completed-classes", "check-circle"),
             new("Learning", "/learning", "graduation"),
             new("Learning plan", "/learning-plan", "target"),
+            new("My teachers", "/my-teachers", "star"),
             new("Play & learn", "/play", "puzzle"),
             new("Doubt Centre", "/doubts", "help"),
             new("AI assistant", "/assistant", "sparkle"),
             NavItem.Group("Communication", "message",
                 new("Messages", "/messages", "message"), new("Announcements", "/announcements", "megaphone")),
         ],
+        // Parents (owner decision 2026-12-29): one home about their child, and what the centre announces. Nothing else is theirs.
         _ =>
         [
-            new("Dashboard", "/parent", "grid", true), new("Calendar", "/sessions", "calendar"), new("Messages", "/messages", "message"),
-            new("Announcements", "/announcements", "megaphone"),
+            new("Home", "/parent", "home", true), new("Announcements", "/announcements", "megaphone"),
+            new("Notifications", "/notifications", "bell"), new("Profile", "/profile", "user"),
         ],
     };
 
@@ -510,7 +516,7 @@ public static class Navigation
         UserRole.Student =>
         [
             new("Home", "/student", "home", true),
-            new("Subjects", "/subjects", "book-open", Children: [new("Timetable", "/timetable", "calendar"), new("Classes", "/sessions", "calendar")]),
+            new("Subjects", "/subjects", "book-open", Children: [new("Timetable", "/timetable", "calendar"), new("Classes", "/sessions", "calendar"), new("Completed classes", "/completed-classes", "check-circle")]),
             new("Learning", "/learning", "graduation", Children: [new("Assignments", "/assignments", "clipboard"), new("Exams", "/exams", "check-square"), new("Videos", "/videos", "video"), new("Results", "/attempts", "check-square"), new("Library", "/library", "book"), new("Learning plan", "/learning-plan", "target")]),
             new("Doubts", "/doubts", "help"),
             // Students only (owner request 2026-12-29): messages are one tap away, as a fifth tab.
@@ -543,6 +549,13 @@ public static class Navigation
             new("Leads", "/marketing/leads", "user-plus"),
             new("Follow-ups", "/marketing/follow-ups", "calendar-clock"),
             new("Campaigns", "/marketing/campaigns", "megaphone"),
+        ],
+        UserRole.Parent =>
+        [
+            new("Home", "/parent", "home", true, Children: [new("Monthly report", "/progress/reports", "chart-line")]),
+            new("News", "/announcements", "megaphone"),
+            new("Alerts", "/notifications", "bell"),
+            new("Profile", "/profile", "user", Children: [new("Password", "/change-password", "key")]),
         ],
         _ => [],
     };

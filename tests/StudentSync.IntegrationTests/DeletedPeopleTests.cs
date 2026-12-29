@@ -16,7 +16,7 @@ namespace StudentSync.IntegrationTests;
 public sealed class DeletedPeopleTests(ApiFixture api)
 {
     private static string Tag() => Guid.NewGuid().ToString("N")[..8];
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Today => CentreDay.Today; // the institute's day, as the server dates things
 
     [Fact]
     public async Task A_deleted_student_and_teacher_disappear_everywhere_and_are_kept_in_one_place()

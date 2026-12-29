@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using StudentSync.Application.Common;
 using StudentSync.Application.Jobs;
 using StudentSync.Domain.Communication;
+using StudentSync.Domain.Identity;
 using StudentSync.Domain.Platform;
 using StudentSync.Infrastructure.Identity;
 using StudentSync.Infrastructure.Persistence;
@@ -58,6 +59,28 @@ public sealed class PasswordChangeGate(RequestDelegate next)
             return http.Response.WriteAsJsonAsync(new { title = "Change your temporary password to continue.", status = 403, code = "password_change_required" });
         }
         return next(http);
+    }
+}
+
+/// <summary>
+/// A parent's account reaches only the family area (owner decision 2026-12-29: parents sign in, read-only, own child).
+/// Everything else in the API is refused here, before any service runs, so a rule written for staff or students can
+/// never open to a parent by accident. What a parent may read inside the family area is decided by the services.
+/// </summary>
+public sealed class ParentGate(RequestDelegate next)
+{
+    private const string Api = "/api/v1";
+    // Any method: the parent's own account, the family area, their notifications and devices.
+    private static readonly string[] Open = ["/auth", "/me", "/family", "/notifications", "/devices", "/public"];
+    // Reading only: announcements sent to parents, a sent monthly report of their child, a picture link already issued.
+    private static readonly string[] ReadOnly = ["/announcements", "/progress-reports", "/files/download"];
+
+    public Task InvokeAsync(HttpContext http)
+    {
+        if (!http.User.HasClaim(ClaimNames.Role, nameof(UserRole.Parent)) || !http.Request.Path.StartsWithSegments(Api, out var rest)) return next(http);
+        if (Open.Any(p => rest.StartsWithSegments(p)) || (HttpMethods.IsGet(http.Request.Method) && ReadOnly.Any(p => rest.StartsWithSegments(p)))) return next(http);
+        http.Response.StatusCode = 403;
+        return http.Response.WriteAsJsonAsync(new { title = "This is not part of the parent account.", status = 403, code = "forbidden" });
     }
 }
 

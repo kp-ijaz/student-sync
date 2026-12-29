@@ -1,0 +1,125 @@
+@page "/admin/family"
+@attribute [Authorize(Roles = "InstitutionAdmin")]
+@inherits AppPage
+
+@* People ▸ Family requests (admin only): what students and parents asked the centre (another teacher, a meeting with a
+   teacher) and how families rate the teachers. Answering records the decision and tells the family; a new teacher is
+   still booked on the calendar as usual. Ratings are for the admin only: teachers do not see who wrote what. *@
+<AppTitle Value="Family requests" />
+<PageHeader Title="Family requests" Subtitle="What students and parents ask the centre, and how they rate the teachers. Only admins see this page." />
+
+<PillTabs TKey="string" Tabs="Tabs" @bind-Active="_tab" Label="Family requests and teacher ratings">
+@if (_tab == "requests")
+{
+    <div class="card">
+        <DataView Loading="_requests is null && _error is null" Error="_error" OnRetry="LoadAsync" IsEmpty="_requests?.Count == 0"
+                  EmptyTitle="Nothing has been asked" EmptyText="When a student or parent asks for another teacher or a meeting, it appears here." EmptyIcon="inbox">
+            <ul class="list family-desk">
+                @foreach (var q in _requests ?? [])
+                {
+                    <li>
+                        <div class="row-between">
+                            <div><strong>@(q.Kind == FamilyRequestKind.Meeting ? $"Meeting with {q.TeacherName}" : $"Another teacher instead of {q.TeacherName}")</strong>
+                                <div class="caption"><a href="/students/@q.StudentId">@q.StudentName</a>@(q.StudentCode is { } code ? $" ({code})" : "") · asked by @(q.AskedByParent ? $"{q.AskedBy}, parent" : "the student") · @Time.Short(q.CreatedAtUtc, Tz)</div></div>
+                            <Badge Style="FamilyTeachers.Style(q.Status)" />
+                        </div>
+                        <p class="family-answer">@q.Note</p>
+                        @if (q.PreferredTime is { } pt) { <p class="caption">Free: @pt</p> }
+                        @if (q.MeetingAtUtc is { } at) { <p class="caption"><strong>Meeting: @Time.Short(at, Tz)</strong> (@Time.ZoneName(Tz))</p> }
+                        @if (q.Answer is { } a) { <p class="caption">Your answer: @a</p> }
+                        @if (q.Status == FamilyRequestStatus.Open) { <button class="btn btn-secondary btn-sm" @onclick="() => OpenAnswer(q)">Answer<span class="sr-only"> @q.StudentName's request</span></button> }
+                    </li>
+                }
+            </ul>
+        </DataView>
+    </div>
+}
+else
+{
+    <DataView Loading="_feedback is null && _error is null" Error="_error" OnRetry="LoadAsync" IsEmpty="_feedback?.Teachers.Count == 0"
+              EmptyTitle="No ratings yet" EmptyText="Students and parents can rate each of their teachers once a month." EmptyIcon="star">
+        <div class="card" style="margin-bottom:16px">
+            <div class="card-head"><div><h2>Average by teacher</h2><div class="caption">The average of every rating given (1 to 5 stars), and how many were given this month.</div></div></div>
+            <div class="table-wrap"><table class="table stack-mobile">
+                <thead><tr><th>Teacher</th><th>Average</th><th>Ratings</th><th>This month</th></tr></thead>
+                <tbody>@foreach (var t in _feedback?.Teachers ?? [])
+                {
+                    <tr><td data-label="Teacher"><a href="/teachers/@t.TeacherId">@t.TeacherName</a></td>
+                        <td data-label="Average" class="num"><strong>@t.Average.ToString("0.0")</strong> of 5</td>
+                        <td data-label="Ratings" class="num">@t.Ratings</td><td data-label="This month" class="num">@t.ThisMonth</td></tr>
+                }</tbody>
+            </table></div>
+        </div>
+        <div class="card">
+            <div class="card-head"><h2>Latest ratings</h2></div>
+            <ul class="list family-desk">
+                @foreach (var f in _feedback?.Latest ?? [])
+                {
+                    <li>
+                        <div class="row-between"><strong>@f.TeacherName</strong><span class="family-rated" role="img" aria-label="@f.Rating of 5 stars"><span aria-hidden="true">@(new string('★', f.Rating) + new string('☆', 5 - f.Rating))</span></span></div>
+                        <div class="caption"><a href="/students/@f.StudentId">@f.StudentName</a> · by @(f.ByParent ? $"{f.By}, parent" : "the student") · @f.Month.ToString("MMMM yyyy")</div>
+                        @if (f.Comment is { } c) { <p class="family-answer">@c</p> }
+                    </li>
+                }
+            </ul>
+        </div>
+    </DataView>
+}
+</PillTabs>
+
+<Modal Open="_answering is not null" OpenChanged="_ => _answering = null" Title="Answer the request">
+    @if (_answering is { } q)
+    {
+        <div class="stack">
+            <p><strong>@q.StudentName</strong>: @(q.Kind == FamilyRequestKind.Meeting ? $"meeting with {q.TeacherName}" : $"another teacher instead of {q.TeacherName}")</p>
+            <Choice TValue="bool" Label="Your decision" Options="Decisions" @bind-Value="_accept" />
+            @if (q.Kind == FamilyRequestKind.Meeting && _accept)
+            {
+                <div class="form-grid">
+                    <div class="field"><label for="fd-d">Meeting day *</label><input id="fd-d" class="input" type="date" @bind="_day" /></div>
+                    <div class="field"><label for="fd-t">Time (your time, @Time.ZoneName(Tz)) *</label><input id="fd-t" class="input" type="time" @bind="_time" /></div>
+                </div>
+            }
+            <div class="field"><label for="fd-a">@(_accept ? "Message to the family (optional)" : "Reason, for the family *")</label>
+                <textarea id="fd-a" class="textarea" rows="3" maxlength="600" @bind="_answer"></textarea>
+                <span class="help">@(q.Kind == FamilyRequestKind.Meeting
+                    ? "The family is told. When you agree, the teacher is told the time too."
+                    : "The family is told. If you agree, book the classes with the new teacher on the calendar as usual.")</span></div>
+            <div class="form-actions"><button class="btn btn-secondary" @onclick="() => _answering = null">Cancel</button>
+                <button class="btn btn-primary" disabled="@(Busy || (!_accept && string.IsNullOrWhiteSpace(_answer)) || (q.Kind == FamilyRequestKind.Meeting && _accept && (_day is null || _time is null)))" @onclick="Answer">Send answer</button></div>
+        </div>
+    }
+</Modal>
+
+@code {
+    private static readonly IReadOnlyList<Choice<bool>.Option> Decisions = [new(true, "Agree"), new(false, "Do not agree")];
+    private IReadOnlyList<PillTabs<string>.Tab> Tabs => [new("requests", "Requests", _requests?.Count(r => r.Status == FamilyRequestStatus.Open) is > 0 and var n ? n : null), new("ratings", "Teacher ratings")];
+
+    private string _tab = "requests";
+    private List<FamilyRequestDto>? _requests;
+    private TeacherFeedbackSummaryDto? _feedback;
+    private ApiException? _error;
+    private FamilyRequestDto? _answering;
+    private bool _accept = true;
+    private string? _answer;
+    private DateOnly? _day;
+    private TimeOnly? _time;
+
+    protected override async Task LoadAsync()
+    {
+        (_requests, _error) = await Fetch(() => Api.GetAsync<List<FamilyRequestDto>>("family/admin/requests"));
+        if (_error is null) (_feedback, _error) = await Fetch(() => Api.GetAsync<TeacherFeedbackSummaryDto>("family/admin/feedback"));
+    }
+
+    private void OpenAnswer(FamilyRequestDto q) => (_answering, _accept, _answer, _day, _time) = (q, true, null, null, null);
+
+    private async Task Answer()
+    {
+        var q = _answering!;
+        // The admin types the meeting time on their own clock; it travels as UTC.
+        DateTime? at = q.Kind == FamilyRequestKind.Meeting && _accept && _day is { } d && _time is { } t ? StudentSync.Domain.Scheduling.ZonedTime.ToUtc(d, t, Tz).Utc : null;
+        if (!await Run(() => Api.PostAsync($"family/admin/requests/{q.Id}/answer", new AnswerFamilyRequest(_accept, _answer, at, q.RowVersion)), "Answer sent to the family.")) return;
+        _answering = null;
+        await LoadAsync();
+    }
+}

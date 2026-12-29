@@ -1,0 +1,140 @@
+@page "/completed-classes"
+@attribute [Authorize(Roles = "Student")]
+@inherits AppPage
+
+@* Completed classes: every class of the student's that is over, latest first and grouped by month, so an old class and
+   its notes are found in one place instead of paging back through the timetable. Each row says what was covered and
+   the homework (from the shared class report) and links straight to what the class holds: report, notes, materials,
+   videos, recordings, assignments. The list, the counts and the search all come from the API's own access rules. *@
+<PageHeader Title="Completed classes" Subtitle="@($"Your finished classes, latest first, with their notes and homework. Times shown in {Time.ZoneName(Tz)}.")">
+    <Actions><a class="btn btn-secondary btn-pill" href="/timetable"><Icon Name="calendar" /> Timetable</a></Actions>
+</PageHeader>
+
+<div class="cc-filters" role="search">
+    <label class="sr-only" for="cc-search">Search completed classes</label>
+    <input id="cc-search" class="input" type="search" placeholder="Search by class, topic or note" maxlength="100" @bind="_search" @bind:after="Refilter" />
+    @if (_subjects.Count > 1)
+    {
+        <label class="sr-only" for="cc-subject">Subject</label>
+        <select id="cc-subject" class="select" @bind="_subject" @bind:after="Refilter">
+            <option value="">All subjects</option>
+            @foreach (var s in _subjects) { <option value="@s.Id">@s.Name</option> }
+        </select>
+    }
+</div>
+
+<DataView Loading="_page is null && _error is null" Error="_error" OnRetry="Load" LoadingLabel="Loading completed classes">
+    @if (_page is { } list)
+    {
+        @if (list.TotalCount == 0 && !Filtered)
+        {
+            <StateView Title="No completed classes yet" Message="After each class it appears here with its report, notes and files." Illustration="@Illustrations.Empty">
+                <a class="btn btn-secondary btn-pill" href="/timetable"><Icon Name="calendar" /> See your timetable</a>
+            </StateView>
+        }
+        else if (list.TotalCount == 0)
+        {
+            <StateView Title="No class matches" Message="Try another word or subject." Illustration="@Illustrations.Search">
+                <button type="button" class="btn btn-secondary btn-pill" @onclick="Clear">Show all completed classes</button>
+            </StateView>
+        }
+        else
+        {
+            <p class="caption cc-count" role="status">@list.TotalCount @(list.TotalCount == 1 ? "class" : "classes")@(Filtered ? " found" : " completed")</p>
+            @foreach (var month in list.Items.GroupBy(c => { var d = ClassTimes.Day(c.StartUtc, Tz); return new DateOnly(d.Year, d.Month, 1); }))
+            {
+                var heading = $"cc-m-{month.Key:yyyyMM}";
+                <section class="cc-month" aria-labelledby="@heading">
+                    <h2 id="@heading">@month.Key.ToString("MMMM yyyy", Inv)</h2>
+                    <ul class="cc-list">
+                        @foreach (var c in month)
+                        {
+                            var inside = Inside(c);
+                            <li class="st-slot-card cc-row" style="--subj:@SubjectColors.For(c.SubjectName ?? c.Title)">
+                                <div class="cc-top">
+                                    <div class="grow">
+                                        <a class="st-slot-title stretched" href="/sessions/@c.Id">@c.Title</a>
+                                        <div class="caption">@ClassTimes.DateTime(c.StartUtc, Tz)–@Time.Clock(c.EndUtc, Tz) · @People.ShortName(c.TeacherName)</div>
+                                        @if (Topic(c) is { } topic) { <div class="caption">@topic</div> }
+                                    </div>
+                                    @if (c.Attendance is { } attendance) { <Badge Style="StatusStyles.For(attendance)" /> }
+                                </div>
+                                @if (c.Covered is not null) { <p class="cc-line"><strong>Covered:</strong> @c.Covered</p> }
+                                @if (!string.IsNullOrWhiteSpace(c.Homework)) { <p class="cc-line"><strong>Homework:</strong> @c.Homework</p> }
+                                @if (inside.Count > 0)
+                                {
+                                    <ul class="cc-inside" aria-label="@($"In {c.Title}")">
+                                        @foreach (var i in inside)
+                                        {
+                                            <li><a class="tag-pill" href="@($"/sessions/{c.Id}?tab={i.Section}")"><Icon Name="@i.Icon" /><span>@i.Label</span></a></li>
+                                        }
+                                    </ul>
+                                }
+                                else
+                                {
+                                    <p class="caption cc-none">Nothing has been added to this class yet.</p>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+            <Pager Page="list.Page" TotalPages="list.TotalPages" Total="list.TotalCount" OnPage="Go" />
+        }
+    }
+</DataView>
+
+@code {
+    private const int PageSize = 20;
+    private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+
+    private sealed record Part(string Section, string Icon, string Label);
+
+    private PagedResult<CompletedClassDto>? _page;
+    private IReadOnlyList<LookupItem> _subjects = [];
+    private ApiException? _error;
+    private string _search = "", _subject = "";
+    private int _pageNo = 1;
+
+    private bool Filtered => _subject != "" || !string.IsNullOrWhiteSpace(_search);
+
+    protected override Task LoadAsync() => Load();
+
+    private async Task Load()
+    {
+        _page = null; _error = null;
+        var q = $"my/completed-classes?page={_pageNo}&pageSize={PageSize}";
+        if (_subject != "") q += $"&subjectId={_subject}";
+        if (!string.IsNullOrWhiteSpace(_search)) q += $"&search={Uri.EscapeDataString(_search.Trim())}";
+        (var result, _error) = await Fetch(() => Api.GetAsync<CompletedClassesDto>(q));
+        if (result is null) return;
+        _page = result.Classes;
+        _subjects = result.Subjects;
+    }
+
+    private Task Refilter() { _pageNo = 1; return Load(); }
+    private Task Clear() { _search = ""; _subject = ""; return Refilter(); }
+    private Task Go(int page) { _pageNo = page; return Load(); }
+
+    /// <summary>Subject and chapter, left out when the class's title already says the same.</summary>
+    private static string? Topic(CompletedClassDto c)
+    {
+        var parts = new[] { c.SubjectName, c.ChapterTitle }.Where(x => !string.IsNullOrWhiteSpace(x) && !string.Equals(x, c.Title, StringComparison.OrdinalIgnoreCase)).ToList();
+        return parts.Count == 0 ? null : string.Join(" · ", parts);
+    }
+
+    /// <summary>What the class holds, each linking to its section of the class page (the ?tab= names it scrolls to).</summary>
+    private static List<Part> Inside(CompletedClassDto c)
+    {
+        var parts = new List<Part>();
+        if (c.Covered is not null) parts.Add(new("report", "file", "Class report"));
+        if (c.Notes > 0) parts.Add(new("notes", "notebook", Count(c.Notes, "note")));
+        if (c.Materials > 0) parts.Add(new("materials", "folder", Count(c.Materials, "file or link", "files and links")));
+        if (c.Videos > 0) parts.Add(new("videos", "play-circle", Count(c.Videos, "video")));
+        if (c.Recordings > 0) parts.Add(new("recordings", "clapperboard", Count(c.Recordings, "recording")));
+        if (c.Assignments > 0) parts.Add(new("assignments", "clipboard", Count(c.Assignments, "assignment")));
+        return parts;
+    }
+
+    private static string Count(int n, string one, string? many = null) => $"{n} {(n == 1 ? one : many ?? one + "s")}";
+}

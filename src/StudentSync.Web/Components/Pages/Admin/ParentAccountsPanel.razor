@@ -1,0 +1,200 @@
+@inherits AppComponent
+
+@* Parents who sign in (owner decision 2026-12-29). The admin creates each account and hands over the one-time password;
+   a parent only ever sees a child linked here. With StudentId: the parents of that student (student page). Without:
+   every parent account (People ▸ Parents), where another child can be linked to the same parent. *@
+<section class="card" aria-labelledby="@_hid" id="parents">
+    <div class="card-head">
+        <div><h2 id="@_hid">@(StudentId is null ? "Parent accounts" : "Parents who can sign in")</h2>
+            <div class="caption">A parent sees this student's classes, attendance, class reports, monthly reports, hours left and fees to pay. They change nothing.</div></div>
+        <button class="btn btn-secondary btn-sm" @onclick="New"><Icon Name="plus" /> Add a parent</button>
+    </div>
+    <DataView Loading="_items is null && _error is null" Error="_error" OnRetry="LoadAsync" IsEmpty="_items?.Count == 0"
+              EmptyTitle="No parent signs in yet" EmptyText="Add a parent with their own email. You give them a one-time password." EmptyIcon="heart">
+        <div class="table-wrap"><table class="table stack-mobile">
+            <thead><tr><th>Parent</th>@if (StudentId is null) { <th>Children</th> }<th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+            <tbody>@foreach (var p in _items ?? [])
+            {
+                <tr>
+                    <td data-label="Parent"><strong>@p.FullName</strong><div class="caption">@p.Email@(Mine(p) is { } l ? $" · {l.Relationship}" : "")</div></td>
+                    @if (StudentId is null)
+                    {
+                        <td data-label="Children">
+                            @if (p.Children.Count == 0) { <span class="muted small">No child linked: sees nothing</span> }
+                            else { <span class="pill-list">@foreach (var c in p.Children) { <a class="badge blue" href="/students/@c.StudentId">@c.StudentName</a> }</span> }
+                        </td>
+                    }
+                    <td data-label="Status"><span class="badge @(p.IsActive ? "green" : "slate")">@(p.IsActive ? "Can sign in" : "Switched off")</span></td>
+                    <td data-label="Last sign-in" class="small">@(p.LastLoginAtUtc is { } t ? Time.Short(t, Tz) : "Never")</td>
+                    <td class="lead-actions"><button class="btn btn-ghost btn-sm" @onclick="() => Edit(p)">Edit<span class="sr-only"> @p.FullName</span></button></td>
+                </tr>
+            }</tbody>
+        </table></div>
+    </DataView>
+</section>
+
+<Modal @bind-Open="_open" Title="@(_edit is null ? "Add a parent" : $"Edit {_edit.FullName}")">
+    <div class="form-grid">
+        <div class="field full"><label for="@($"{_hid}-n")">Parent's full name *</label><input id="@($"{_hid}-n")" class="input" maxlength="150" autocomplete="off" @bind="_name" /></div>
+        @if (_edit is null)
+        {
+            <div class="field full"><label for="@($"{_hid}-e")">Parent's email (for sign-in) *</label><input id="@($"{_hid}-e")" class="input" type="email" autocomplete="off" @bind="_email" />
+                <span class="help">Their own email, not the student's. A one-time password is shown next; they choose their own at first sign-in.</span></div>
+            @if (StudentId is null)
+            {
+                <div class="field full"><label for="@($"{_hid}-s")">Child *</label>
+                    <select id="@($"{_hid}-s")" class="select" @bind="_student"><option value="">Choose the student…</option>@foreach (var s in _students) { <option value="@s.Id">@s.Name (@s.Detail)</option> }</select></div>
+            }
+            <div class="field full"><Choice TValue="GuardianRelationship" Label="Relationship" Options="Relationships" @bind-Value="_relationship" /></div>
+        }
+        else
+        {
+            <div class="field full"><label class="check"><input type="checkbox" @bind="_active" /> Can sign in</label></div>
+            @if (StudentId is null)
+            {
+                <div class="field full">
+                    <span class="label">Children this parent sees</span>
+                    <div class="pill-list">
+                        @foreach (var c in _edit.Children)
+                        {
+                            <span class="badge removable blue"><span>@c.StudentName · @c.Relationship</span>
+                                <button type="button" class="chip-remove" aria-label="Stop @_edit.FullName seeing @c.StudentName" title="Unlink" disabled="@Busy" @onclick="() => Unlink(c)"><Icon Name="x" /></button></span>
+                        }
+                        @if (_edit.Children.Count == 0) { <span class="muted small">None. This parent sees nothing until a child is linked.</span> }
+                    </div>
+                </div>
+                <div class="field full"><label for="@($"{_hid}-l")">Link another child</label>
+                    <div class="row" style="gap:8px">
+                        <select id="@($"{_hid}-l")" class="select" @bind="_student"><option value="">Choose the student…</option>@foreach (var s in _students.Where(s => _edit.Children.All(c => c.StudentId != s.Id))) { <option value="@s.Id">@s.Name (@s.Detail)</option> }</select>
+                        <button class="btn btn-secondary" disabled="@(Busy || _student is null)" @onclick="Link">Link</button>
+                    </div>
+                    <span class="help">Link a child only when you know this is their parent or guardian.</span></div>
+            }
+        }
+    </div>
+    <div class="form-actions">
+        @if (_edit is not null)
+        {
+            <button class="btn btn-ghost" @onclick="ResetPassword" disabled="@Busy"><Icon Name="key" /> Reset password</button>
+            <button class="btn btn-ghost danger-text" style="margin-right:auto" @onclick="() => (_open, _deleteOpen) = (false, true)" disabled="@Busy"><Icon Name="trash" /> @(StudentId is null ? "Delete" : "Remove")</button>
+        }
+        <button class="btn btn-secondary" @onclick="() => _open = false">Cancel</button>
+        <button class="btn btn-primary" @onclick="Save" disabled="@(Busy || string.IsNullOrWhiteSpace(_name) || (_edit is null && (string.IsNullOrWhiteSpace(_email) || (StudentId is null && _student is null))))">@(_edit is null ? "Add parent" : "Save")</button>
+    </div>
+</Modal>
+
+<ConfirmDialog @bind-Open="_deleteOpen" Title="@(StudentId is null ? $"Delete {_name}?" : $"Remove {_name} from this student?")" ConfirmText="@(StudentId is null ? "Delete parent" : "Remove parent")" KeepText="Keep" Busy="Busy" OnConfirm="Delete">
+    @if (StudentId is null) { <text>They can no longer sign in or see any child. If they rated a teacher or asked the centre for something, the account is switched off instead so their name stays on those records.</text> }
+    else { <text>They stop seeing this student. If this was their only child here, their sign-in is removed too.</text> }
+</ConfirmDialog>
+<TempPasswordDialog @bind-Password="_tempPassword" Title="@_tempTitle" />
+
+@code {
+    /// <summary>The student whose parents are shown; null lists every parent account.</summary>
+    [Parameter] public Guid? StudentId { get; set; }
+
+    private static readonly IReadOnlyList<Choice<GuardianRelationship>.Option> Relationships =
+        Enum.GetValues<GuardianRelationship>().Select(r => new Choice<GuardianRelationship>.Option(r, r.ToString())).ToList();
+
+    private readonly string _hid = $"pa-{Guid.NewGuid():N}"[..11];
+    private List<ParentAccountDto>? _items;
+    private ApiException? _error;
+    private List<LookupItem> _students = [];
+    private ParentAccountDto? _edit;
+    private bool _open, _deleteOpen, _active = true;
+    private string _name = "", _email = "", _tempTitle = "Parent account created";
+    private string? _tempPassword;
+    private Guid? _student;
+    private GuardianRelationship _relationship = GuardianRelationship.Mother;
+
+    private Guid? _loadedFor;
+    private bool _loaded;
+
+    // Load once per student: the page around this panel re-renders often.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded && _loadedFor == StudentId) return;
+        (_loaded, _loadedFor) = (true, StudentId);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (StudentId is { } id) (_items, _error) = await Fetch(() => Api.GetAsync<List<ParentAccountDto>>($"students/{id}/parents"));
+        else
+        {
+            var (page, error) = await Fetch(() => Api.GetAsync<PagedResult<ParentAccountDto>>("parents?pageSize=100"));
+            (_items, _error) = (page?.Items.ToList(), error);
+        }
+    }
+
+    private ChildLinkDto? Mine(ParentAccountDto p) => StudentId is { } id ? p.Children.FirstOrDefault(c => c.StudentId == id) : null;
+
+    private async Task LoadStudentsAsync()
+    {
+        if (StudentId is null && _students.Count == 0) _students = (await Fetch(() => Api.GetAsync<List<LookupItem>>("students/lookup"))).Value ?? [];
+    }
+
+    private async Task New() { (_edit, _name, _email, _student, _relationship) = (null, "", "", null, GuardianRelationship.Mother); await LoadStudentsAsync(); _open = true; }
+    private async Task Edit(ParentAccountDto p) { (_edit, _name, _active, _student) = (p, p.FullName, p.IsActive, null); await LoadStudentsAsync(); _open = true; }
+
+    private async Task Save()
+    {
+        var ok = await Run(async () =>
+        {
+            if (_edit is { } p)
+            {
+                await Api.PutAsync($"parents/{p.Id}", new UpdateParentRequest(_name, _active));
+                // Switched on again: the old password no longer works, so hand over a new one-time password now.
+                if (_active && !p.IsActive)
+                {
+                    _tempTitle = $"New one-time password for {_name}";
+                    _tempPassword = (await Api.PostAsync<TemporaryPasswordResponse>($"parents/{p.Id}/reset-password", null)).TemporaryPassword;
+                }
+            }
+            else
+            {
+                // The one-time password is shown once in the dialog and never stored on the client.
+                _tempTitle = "Parent account created";
+                _tempPassword = (await Api.PostAsync<CreatedPersonResponse>("parents", new CreateParentAccountRequest(_name, _email, StudentId ?? _student, _relationship))).TemporaryPassword;
+            }
+        }, _edit is null ? null : "Saved.");
+        if (ok) { _open = false; await LoadAsync(); }
+    }
+
+    private async Task ResetPassword()
+    {
+        if (await Run(async () => { _tempTitle = "Temporary password issued"; _tempPassword = (await Api.PostAsync<TemporaryPasswordResponse>($"parents/{_edit!.Id}/reset-password", null)).TemporaryPassword; })) _open = false;
+    }
+
+    private async Task Link()
+    {
+        if (!await Run(() => Api.PostAsync($"parents/{_edit!.Id}/children", new LinkChildRequest(_student!.Value, GuardianRelationship.Guardian, true)), "Child linked.")) return;
+        _open = false;
+        await LoadAsync();
+    }
+
+    private async Task Unlink(ChildLinkDto c)
+    {
+        if (!await Run(() => Api.DeleteAsync($"parents/{_edit!.Id}/children/{c.LinkId}"), $"{_edit!.FullName} no longer sees {c.StudentName}.")) return;
+        _open = false;
+        await LoadAsync();
+    }
+
+    // On a student's page "Remove" takes the parent off this student; the account goes too when no other child is left.
+    private async Task Delete()
+    {
+        var p = _edit!;
+        var link = Mine(p);
+        string? message = null;
+        var ok = await Run(async () =>
+        {
+            if (link is not null && p.Children.Count > 1) { await Api.DeleteAsync($"parents/{p.Id}/children/{link.LinkId}"); message = $"{p.FullName} no longer sees this student."; }
+            else message = (await Api.DeleteAsync<RemovePersonResponse>($"parents/{p.Id}")).Message;
+        });
+        if (!ok) return;
+        Toasts.Show(message!);
+        _deleteOpen = false;
+        await LoadAsync();
+    }
+}

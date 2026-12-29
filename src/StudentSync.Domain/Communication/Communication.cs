@@ -60,7 +60,9 @@ public enum NotificationType
     // HR & accounts (2026-12-22). New values go at the end: the number is what is stored.
     LeaveRequested, LeaveAnswered,
     // Play & learn (2026-12-22): a prize the student asked for was given or refused.
-    PrizeAnswered
+    PrizeAnswered,
+    // Families (2026-12-29): a student or parent asked for another teacher or a meeting; the centre answered.
+    FamilyRequested, FamilyAnswered
 }
 
 /// <summary>An in-app notification. (UserId, DedupeKey) is unique, so retried events never notify twice.</summary>

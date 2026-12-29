@@ -800,6 +800,30 @@ a.t-today:hover strong { text-decoration: underline; }
 .st-slot-teacher { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 12px; color: var(--ss-text-2); min-width: 0; }
 .st-slot-card .badge, .st-slot-join { position: relative; z-index: 1; }
 .st-slot-join { margin-top: var(--sp-3); }
+
+/* Completed classes (student): search + subject, then the finished classes by month. Each row is a timetable card
+   (subject stripe) with what was covered, the homework and links to what the class holds. */
+.cc-filters { display: flex; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+.cc-filters .input { flex: 1 1 260px; max-width: 420px; }
+.cc-filters .select { flex: 0 1 240px; width: auto; }
+.cc-count { margin: 0 0 var(--sp-3); }
+.cc-month { margin-bottom: var(--sp-5); }
+.cc-month h2 { font-size: 18px; margin: 0 0 var(--sp-3); }
+.cc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
+.cc-top { display: flex; align-items: flex-start; gap: var(--sp-3); }
+.cc-row .st-slot-title { white-space: normal; overflow-wrap: anywhere; }
+.cc-line { margin: var(--sp-2) 0 0; font-size: 14px; line-height: 20px; color: var(--ss-ink); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.cc-inside { list-style: none; margin: var(--sp-3) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.cc-inside li { position: relative; z-index: 1; max-width: 100%; }
+.cc-inside a.tag-pill { text-decoration: none; padding: 6px 12px; min-height: 32px; }
+.cc-inside a.tag-pill:hover { background: var(--ss-hairline); }
+.cc-inside a.tag-pill:focus-visible { outline: 2px solid var(--ss-main); outline-offset: 2px; }
+.cc-none { margin: var(--sp-2) 0 0; }
+@media (max-width: 599px) {
+  .cc-filters { flex-direction: column; }
+  .cc-filters .input, .cc-filters .select { flex: none; max-width: 100%; width: 100%; }
+}
 .join-btn { position: relative; z-index: 1; }
 
 /* Compact class row (subject tabs, teacher dialog) and media rows. */
@@ -2041,6 +2065,50 @@ a.finance-bar-btn { text-decoration: none; }
 .report-tab .card { max-width: 720px; }
 .doc-covered-note { margin: calc(-1 * var(--sp-1)) 0 var(--sp-3); }
 .home-homework-text { margin: 0 0 var(--sp-1); white-space: pre-line; overflow-wrap: anywhere; font-weight: 500; color: var(--ss-ink); }
+
+/* ---------- Families: the parent's home, teacher ratings and requests (owner decision 2026-12-29) ---------- */
+.family-switch { max-width: 420px; margin-bottom: var(--sp-4); }
+.family-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); margin-bottom: var(--sp-4); }
+.family-child h2 { margin: 0; }
+.family-classes li { display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr); gap: var(--sp-4); align-items: center; }
+.family-when { display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
+.family-classes + .caption { margin-top: var(--sp-3); }
+.family-when span { font-size: 13px; color: var(--ss-text-2); }
+.family-reports { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-5); }
+.family-reports > li { display: grid; gap: var(--sp-3); border-inline-start: 3px solid var(--ss-fill); padding-inline-start: var(--sp-4); }
+.family-report-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px var(--sp-3); overflow-wrap: anywhere; }
+.family-money { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); margin: 0 0 var(--sp-3); }
+.family-money > div { padding: var(--sp-3); border-radius: var(--r-control); background: var(--ss-fill); min-width: 0; }
+.family-money dt { font-size: 12px; font-weight: 600; color: var(--ss-text-2); }
+.family-money dd { margin: 2px 0 0; font-size: 20px; font-weight: 700; color: var(--ss-ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.family-money dd.family-low { color: var(--ss-warn-deep); }
+.family-attendance li > div { min-width: 0; overflow-wrap: anywhere; }
+.family-mentor { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3); margin-bottom: var(--sp-3); border-radius: var(--r-control); background: var(--ss-fill); }
+.family-teacher-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-4); }
+.family-teacher-list > li { display: grid; gap: var(--sp-2); padding-bottom: var(--sp-4); border-bottom: 1px solid var(--ss-border); }
+.family-teacher-list > li:last-child { border-bottom: 0; padding-bottom: 0; }
+.family-teacher-who { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.family-teacher-who > div { min-width: 0; overflow-wrap: anywhere; }
+.family-rated { color: var(--ss-warn-text); letter-spacing: 1px; white-space: nowrap; }
+.family-sub { font-size: 15px; margin: var(--sp-5) 0 var(--sp-2); }
+.family-requests li, .family-desk li { display: grid; gap: var(--sp-1); justify-items: start; }
+.family-requests li > .row-between, .family-desk li > .row-between { width: 100%; gap: var(--sp-3); align-items: flex-start; }
+.family-answer { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.rating { border: 0; margin: 0; padding: 0; min-width: 0; }
+.rating legend { font-weight: 600; margin-bottom: var(--sp-2); padding: 0; }
+.rating-row { display: flex; gap: var(--sp-1); }
+.rating-star { width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: var(--r-control); background: transparent; color: var(--ss-slate); cursor: pointer; }
+.rating-star svg { width: 30px; height: 30px; fill: none; }
+.rating-star.on { color: var(--ss-warning); }
+.rating-star.on svg { fill: currentColor; }
+.rating-star:hover { background: var(--ss-fill); }
+.rating-star:focus-visible { outline: 2px solid var(--ss-main); outline-offset: 2px; }
+.quick-check { border: 0; margin: 0; padding: 0; min-width: 0; }
+.quick-check legend { font-weight: 600; font-size: 14px; margin-bottom: var(--sp-2); padding: 0; }
+.quick-check-row { flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.quick-check-row .input { width: 88px; }
+.chapter-progress-note { margin: var(--sp-3) 0 0; }
+.mentor-select { max-width: 280px; min-height: 40px; }
 .report-list { padding: 0; overflow: hidden; }
 .report-list li { padding: 0; }
 .report-row { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "month go" "about go"; align-items: center; gap: 2px var(--sp-3); padding: var(--sp-3) var(--sp-4); min-height: 56px; color: inherit; text-decoration: none; }

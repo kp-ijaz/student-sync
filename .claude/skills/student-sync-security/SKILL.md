@@ -30,7 +30,7 @@ results, documents, packages/payments, or credentials, and for any auth/account 
 - Derive tenant and user from the authenticated principal. Never trust a client-supplied tenant, student, teacher
   or session id without verifying it belongs to the caller's institution and permitted scope.
 - Students see only their own records and content published to them; never another student's answers, results,
-  attendance, files, hours or profile. Teachers see only assigned/visible students. Parents have no login.
+  attendance, files, hours or profile. Teachers see only assigned/visible students. Parents (admin-created, owner decision 2026-12-29) are read-only for their own verified child: `ParentGate` allow-lists their API addresses, `/family` checks the child on every call, and they never receive a class link, messages or another person's contact details.
 - **Student accounts are admin-created only** (addendum B): no public registration endpoint or page; temporary
   password forced to change at first login; plaintext never stored or logged; reset/activate/deactivate/suspend are
   admin actions and audited.

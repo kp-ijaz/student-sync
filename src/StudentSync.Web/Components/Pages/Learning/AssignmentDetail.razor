@@ -1,5 +1,5 @@
 @page "/assignments/{Id:guid}"
-@attribute [Authorize(Roles = "InstitutionAdmin,Teacher,Student,Parent")]
+@attribute [Authorize(Roles = "InstitutionAdmin,Teacher,Student")]
 @inherits AppPage
 @inject IConfiguration Config
 
@@ -32,10 +32,6 @@
                     }
                 </div>
                 @if (IsStudent) { <SubmissionEditor Me="Me!" Assignment="_a" /> }
-                @if (IsParent && _childSubmission is { } cs)
-                {
-                    <div class="card"><h2>Your child's submission</h2><div class="row"><Badge Style="StatusStyles.For(cs.Status)" />@if (cs.Marks is { } m) { <strong>@m / @cs.MaxMarks</strong> }</div>@if (cs.Feedback is not null) { <p style="margin-top:8px"><strong>Feedback:</strong> @cs.Feedback</p> }</div>
-                }
                 @if (_a.CanManage)
                 {
                     <div class="card">
@@ -84,11 +80,10 @@
     }
 
     [Parameter] public Guid Id { get; set; }
-    [SupplyParameterFromQuery(Name = "studentId")] public Guid? StudentParam { get; set; }
     private AssignmentDetailDto? _a;
     private ApiException? _error;
     private List<SubmissionDto>? _subs;
-    private SubmissionDto? _grading, _childSubmission;
+    private SubmissionDto? _grading;
     private decimal _marks;
     private string? _feedback;
     private bool _return;
@@ -97,7 +92,6 @@
     {
         (_a, _error) = await Fetch(() => Api.GetAsync<AssignmentDetailDto>($"assignments/{Id}"));
         if (_a?.CanManage == true) _subs = (await Fetch(() => Api.GetAsync<List<SubmissionDto>>($"assignments/{Id}/submissions"))).Value ?? [];
-        if (_a is not null && IsParent && StudentParam is { } sid) _childSubmission = (await Fetch(() => Api.GetOrDefaultAsync<SubmissionDto>($"assignments/{Id}/my-submission?studentId={sid}"))).Value;
     }
 
     private async Task Publish() { if (await Run(() => Api.PostAsync($"assignments/{Id}/publish"), "Assignment published. Students and parents have been notified.")) await LoadAsync(); }

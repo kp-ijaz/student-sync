@@ -26,6 +26,21 @@ public sealed class FeeService(IAppDbContext db, ICurrentUser user, AccessPolicy
     public async Task<StudentFeesDto> ForStudentAsync(Guid studentId, CancellationToken ct)
     {
         access.Require(Permissions.FinanceManage);
+        return await BuildAsync(studentId, ct);
+    }
+
+    /// <summary>
+    /// What a family is told about money: hours left and what is still to pay, nothing else (no prices, payments or
+    /// packages). The caller has already checked that the reader is this student's verified parent.
+    /// </summary>
+    public async Task<FamilyMoneyDto> FamilySummaryAsync(Guid studentId, CancellationToken ct)
+    {
+        var f = await BuildAsync(studentId, ct);
+        return new FamilyMoneyDto(f.CurrencyCode, f.Packages.Any(p => p.Status == PackageStatus.Active), f.HoursLeft, f.Due, f.Due > 0 ? f.OldestDueOn : null);
+    }
+
+    private async Task<StudentFeesDto> BuildAsync(Guid studentId, CancellationToken ct)
+    {
         if (!await db.Students.AnyAsync(s => s.Id == studentId, ct)) throw new NotFoundException("Student");
         var (currency, _) = await centre.GetAsync(ct);
 

@@ -72,10 +72,11 @@
 
 @code {
     // Six places that are not already one tap away on the phone's bottom bar (Home, Subjects, Learning, Doubts, Messages).
+    // Assignments are the Learning tab's first page and are listed above when due, so their place went to completed classes.
     private static readonly IReadOnlyList<ShortcutItem> Shortcuts =
     [
         new("Timetable", "/timetable", "calendar", "blue"),
-        new("Assignments", "/assignments", "clipboard", "orange"),
+        new("Completed classes", "/completed-classes", "check-circle", "orange"),
         new("Exams", "/exams", "check-square", "violet"),
         new("Videos", "/videos", "video", "red"),
         new("Learning plan", "/learning-plan", "target", "green"),

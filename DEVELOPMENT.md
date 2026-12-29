@@ -60,7 +60,7 @@ All demo accounts are fictional, use the non-deliverable `example.test` domain a
 | Student | `aisha@`, `ben@`, `chloe@`, `dev@`, `ethan@` `horizon.example.test` | Batch students (various time zones); Class 10 Section A timetable |
 | Student | `fatima@horizon.example.test` | One-to-one only; has an unresolved doubt on the next lesson's agenda |
 | Student | `gabriel@horizon.example.test`, `hiro@horizon.example.test` | One-to-one IELTS / not in any batch |
-| Parent | `parent.khan@horizon.example.test`, `parent.almansoori@horizon.example.test` | Kept in the data but **cannot sign in**: the institute runs without a parent portal |
+| Parent | `parent.khan@horizon.example.test`, `parent.almansoori@horizon.example.test` | Read-only family home for their own child (owner decision 2026-12-29). In a database seeded before that date these two were switched off by the migration: switch them on in People ▸ Parents |
 | Admin (Northbridge) | `admin@northbridge.example.test`, `teacher@northbridge.example.test`, `student@northbridge.example.test` | Second institution for isolation testing (`northbridge-demo`) |
 
 **Demo profile photos.** `seed-demo` gives the eight demo staff accounts (Horizon teachers Amira, Priya, Daniel, Lucas; admins Hana and Omar; Northbridge's Oliver and Nora) a profile photo from `src/StudentSync.Infrastructure/Seeding/DemoPhotos/<key>.jpg` (embedded resources; licence and sources in `CREDITS.md` there). Demo students get no photo and show initials; they can upload their own on *Profile*. Photo seeding runs on every `seed-demo`, also when the demo data already exists, and only fills accounts that have no photo, so re-running changes nothing; a missing image is skipped with a warning.

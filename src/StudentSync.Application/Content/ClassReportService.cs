@@ -15,7 +15,7 @@ namespace StudentSync.Application.Content;
 /// who manage the class (its teacher and admins); sharing it tells the people of the class and lets them read it. It is
 /// never deleted, only no longer shared. A cancelled class shows its report to nobody but those who manage it.
 /// </summary>
-public sealed class ClassReportService(IAppDbContext db, ICurrentUser user, AccessPolicy access, IClock clock, AuditService audit, NotificationService notify)
+public sealed class ClassReportService(IAppDbContext db, ICurrentUser user, AccessPolicy access, IClock clock, AuditService audit, NotificationService notify, CentreService centre)
 {
     public async Task<ClassReportViewDto> GetAsync(Guid sessionId, CancellationToken ct)
     {
@@ -28,9 +28,14 @@ public sealed class ClassReportService(IAppDbContext db, ICurrentUser user, Acce
         var only = await OnlyStudentAsync(s.Id, ct);
         var report = await q.Select(r => new ClassReportDto(r.Id, r.SessionId, r.Covered, r.Homework, r.NextSteps,
             only != null && r.UnderstandingStudentId == only ? r.Understanding : null, r.Status, r.PublishedAtUtc,
-            r.UpdatedAtUtc ?? r.CreatedAtUtc, db.Users.Where(u => u.Id == r.AuthorUserId).Select(u => u.FullName).FirstOrDefault() ?? "", RowVersions.Encode(r.RowVersion))).FirstOrDefaultAsync(ct);
+            r.UpdatedAtUtc ?? r.CreatedAtUtc, db.Users.Where(u => u.Id == r.AuthorUserId).Select(u => u.FullName).FirstOrDefault() ?? "", RowVersions.Encode(r.RowVersion),
+            r.ChapterId, db.Chapters.Where(c => c.Id == r.ChapterId).Select(c => c.Title).FirstOrDefault(),
+            only != null && r.UnderstandingStudentId == only ? r.QuickCheckScore : null, only != null && r.UnderstandingStudentId == only ? r.QuickCheckOutOf : null)).FirstOrDefaultAsync(ct);
         var canWrite = manage && user.Has(Permissions.ContentManage) && CanBeReported(s);
-        return new ClassReportViewDto(report, canWrite, canWrite && only is not null);
+        var chapters = canWrite && s.SubjectId is { } subject
+            ? await db.Chapters.Where(c => c.SubjectId == subject).OrderBy(c => c.SortOrder).ThenBy(c => c.Title).Select(c => new LookupItem(c.Id, c.Title, null)).Take(200).ToListAsync(ct)
+            : null;
+        return new ClassReportViewDto(report, canWrite, canWrite && only is not null, chapters);
     }
 
     public async Task SaveAsync(Guid sessionId, SaveClassReportRequest r, CancellationToken ct)
@@ -44,6 +49,18 @@ public sealed class ClassReportService(IAppDbContext db, ICurrentUser user, Acce
         if (r.Understanding is not null && students.Count != 1)
             throw new DomainException("How the class went can be recorded only for a class with one student.", "understanding_one_student");
         if (r.Understanding is { } u && !Enum.IsDefined(u)) throw new DomainException("Choose how the class went from the list.", "understanding_unknown");
+        // The quick check is one student's answers, so it follows the same rule.
+        if ((r.QuickCheckScore is null) != (r.QuickCheckOutOf is null))
+            throw RequestValidationException.For("quickCheckOutOf", "Enter both numbers of the quick check: how many right, out of how many.");
+        if (r.QuickCheckOutOf is { } outOf)
+        {
+            if (students.Count != 1) throw new DomainException("A quick check can be recorded only for a class with one student.", "understanding_one_student");
+            if (outOf is < 1 or > 100) throw RequestValidationException.For("quickCheckOutOf", "A quick check has 1 to 100 questions.");
+            if (r.QuickCheckScore is < 0 || r.QuickCheckScore > outOf) throw RequestValidationException.For("quickCheckScore", $"Enter how many were right, from 0 to {outOf}.");
+        }
+        // The chapter is one of the class's subject: that is what chapter-wise progress is counted by.
+        if (r.ChapterId is { } chapterId && !await db.Chapters.AnyAsync(c => c.Id == chapterId && c.SubjectId == s.SubjectId, ct))
+            throw RequestValidationException.For("chapterId", "Choose a chapter of this class's subject.");
 
         var report = await db.ClassReports.FirstOrDefaultAsync(x => x.SessionId == s.Id, ct);
         var isNew = report is null;
@@ -58,7 +75,9 @@ public sealed class ClassReportService(IAppDbContext db, ICurrentUser user, Acce
         report.Homework = Text.Optional(r.Homework, "homework", 1000);
         report.NextSteps = Text.Optional(r.NextSteps, "nextSteps", 1000);
         report.Understanding = r.Understanding;
-        report.UnderstandingStudentId = r.Understanding is null ? null : students[0];
+        report.UnderstandingStudentId = r.Understanding is null && r.QuickCheckOutOf is null ? null : students[0];
+        report.ChapterId = r.ChapterId;
+        (report.QuickCheckScore, report.QuickCheckOutOf) = (r.QuickCheckScore, r.QuickCheckOutOf);
 
         var wasShared = report.Status == PublicationStatus.Published;
         report.Status = r.Share ? PublicationStatus.Published : PublicationStatus.Draft;
@@ -67,8 +86,9 @@ public sealed class ClassReportService(IAppDbContext db, ICurrentUser user, Acce
             report.PublishedAtUtc = clock.UtcNow;
             // Once per report: sharing again after a correction does not notify twice.
             // Homework is what the student has to act on, so it leads the message when there is some.
-            await notify.NotifyAsync(students, NotificationType.NotesPublished, $"Class report: {s.Title}", Shorten(report.Homework is { } hw ? $"Homework: {hw}" : report.Covered),
-                $"/sessions/{s.Id}?tab=report", $"class-report:{report.Id}", ct);
+            // The students' parents who sign in are told too; for them it opens their home, where class reports are listed.
+            await notify.NotifyAsync(await notify.WithGuardiansAsync(students, ct), NotificationType.NotesPublished, $"Class report: {s.Title}",
+                Shorten(report.Homework is { } hw ? $"Homework: {hw}" : report.Covered), $"/sessions/{s.Id}?tab=report", $"class-report:{report.Id}", ct);
         }
         audit.Record(isNew ? "class_report.created" : "class_report.updated", "SessionClassReport", report.Id, s.Title);
         if (r.Share != wasShared) audit.Record(r.Share ? "class_report.shared" : "class_report.unshared", "SessionClassReport", report.Id, s.Title);
@@ -93,6 +113,75 @@ public sealed class ClassReportService(IAppDbContext db, ICurrentUser user, Acce
                           select new { s.Id, s.StartUtc, Subject = db.Subjects.Where(x => x.Id == s.SubjectId).Select(x => x.Name).FirstOrDefault(), r.Covered, r.Homework })
             .Take(62).ToListAsync(ct);
         return rows.Select(x => new CoveredClassDto(x.Id, DateOnly.FromDateTime(ZonedTime.ToLocal(x.StartUtc, timeZoneId)), x.Subject, x.Covered, x.Homework)).ToList();
+    }
+
+    /// <summary>
+    /// A student's shared class reports, the same ones the student reads: latest first, classes they were marked absent
+    /// from left out. "How it went" and the quick check appear only when they were written about this student.
+    /// The caller has already decided the reader may see this student.
+    /// </summary>
+    public async Task<List<FamilyClassReportDto>> ForFamilyAsync(Guid studentId, int take, CancellationToken ct) =>
+        await (from r in Shared(studentId, null)
+               join s in db.Sessions on r.SessionId equals s.Id
+               orderby s.StartUtc descending
+               select new FamilyClassReportDto(s.Id, s.StartUtc, db.Subjects.Where(x => x.Id == s.SubjectId).Select(x => x.Name).FirstOrDefault(),
+                   db.Chapters.Where(c => c.Id == r.ChapterId).Select(c => c.Title).FirstOrDefault(), s.Teacher!.User!.FullName, r.Covered, r.Homework, r.NextSteps,
+                   r.UnderstandingStudentId == studentId ? r.Understanding : null,
+                   r.UnderstandingStudentId == studentId ? r.QuickCheckScore : null, r.UnderstandingStudentId == studentId ? r.QuickCheckOutOf : null))
+            .Take(take).ToListAsync(ct);
+
+    /// <summary>
+    /// Chapter-wise progress: the syllabus chapters a student's shared class reports name, with how many classes worked on
+    /// each, when last, how the latest went and the quick-check answers added up. It counts what was written down, not a
+    /// share of the syllabus. A teacher counts only their own classes (<paramref name="onlyTeacherId"/>).
+    /// </summary>
+    public async Task<List<ChapterProgressDto>> ChaptersAsync(Guid studentId, Guid? onlyTeacherId, CancellationToken ct)
+    {
+        var (_, zone) = await centre.GetAsync(ct);
+        var rows = await (from r in Shared(studentId, onlyTeacherId)
+                          join s in db.Sessions on r.SessionId equals s.Id
+                          join c in db.Chapters on r.ChapterId equals c.Id
+                          orderby s.StartUtc
+                          select new
+                          {
+                              c.Id,
+                              c.Title,
+                              c.SortOrder,
+                              Subject = db.Subjects.Where(x => x.Id == c.SubjectId).Select(x => x.Name).FirstOrDefault(),
+                              s.StartUtc,
+                              Mine = r.UnderstandingStudentId == studentId,
+                              r.Understanding,
+                              r.QuickCheckScore,
+                              r.QuickCheckOutOf,
+                          }).Take(500).ToListAsync(ct);
+        return rows.GroupBy(x => x.Id).Select(g =>
+        {
+            var checks = g.Where(x => x.Mine && x.QuickCheckOutOf is not null).ToList();
+            return new
+            {
+                g.First().SortOrder,
+                Dto = new ChapterProgressDto(g.Key, g.First().Subject ?? "", g.First().Title, g.Count(), DateOnly.FromDateTime(ZonedTime.ToLocal(g.Last().StartUtc, zone)),
+                    g.LastOrDefault(x => x.Mine && x.Understanding is not null)?.Understanding,
+                    checks.Count == 0 ? null : checks.Sum(x => x.QuickCheckScore), checks.Count == 0 ? null : checks.Sum(x => x.QuickCheckOutOf)),
+            };
+        }).OrderBy(x => x.Dto.SubjectName).ThenBy(x => x.SortOrder).ThenBy(x => x.Dto.ChapterTitle).Select(x => x.Dto).ToList();
+    }
+
+    /// <summary>Shared reports of classes the student was in and was not marked absent from; cancelled classes left out.</summary>
+    private IQueryable<SessionClassReport> Shared(Guid studentId, Guid? onlyTeacherId) =>
+        db.ClassReports.Where(r => r.Status == PublicationStatus.Published
+            && db.Sessions.Any(s => s.Id == r.SessionId && s.Status != SessionStatus.Cancelled && (onlyTeacherId == null || s.TeacherId == onlyTeacherId)
+                && s.Participants.Any(p => p.StudentId == studentId && p.Status == ParticipantStatus.Active))
+            && !db.Attendance.Any(a => a.SessionId == r.SessionId && a.StudentId == studentId && a.Status == AttendanceStatus.Absent));
+
+    /// <summary>
+    /// Chapter-wise progress for whoever may see the student: the student, a parent of theirs, their teacher (own classes
+    /// only) and admins.
+    /// </summary>
+    public async Task<List<ChapterProgressDto>> ChaptersForAsync(Guid studentId, CancellationToken ct)
+    {
+        await access.EnsureCanViewStudentAsync(studentId, ct);
+        return await ChaptersAsync(studentId, access.IsTeacher ? user.UserId : null, ct);
     }
 
     /// <summary>A report is about a class that has happened or is happening: not a cancelled one, not one still to come.</summary>

@@ -36,6 +36,8 @@ public interface IAppDbContext
     DbSet<Student> Students { get; }
     DbSet<Parent> Parents { get; }
     DbSet<ParentStudentLink> ParentLinks { get; }
+    DbSet<FamilyRequest> FamilyRequests { get; }
+    DbSet<TeacherFeedback> TeacherFeedback { get; }
     DbSet<AcademicYear> AcademicYears { get; }
     DbSet<Term> Terms { get; }
     DbSet<GradeLevel> GradeLevels { get; }

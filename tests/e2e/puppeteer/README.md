@@ -27,6 +27,15 @@ BASE_URL=none npm run puppeteer:smoke        # no app needed: proves Chrome laun
 * `upload-after-reconnect.mjs` — `FilePicker`: a picture chosen while the live connection is down (what a phone's file
   picker causes) is not lost. On Question bank ▸ New question it drops the connection, chooses the picture and lets the
   page reconnect; then the ordinary case. The question is never saved.
+* `completed-classes.mjs` — a student's completed classes in one list: the way in (menu, Home ▸ Go to, Timetable), a
+  finished class before and after its report is shared and a note published, search by topic and note title, the
+  "no match" state, the note link opening the class's notes, phone and tablet, a teacher refused, and a cancelled
+  class leaving the list. Books one past class through the API and cancels it.
+* `family.mjs` — the parent portal: the admin admits a student with a parent's email (two one-time passwords), the
+  teacher shares a class report with a chapter and a quick check, the parent signs in, must choose a password, sees the
+  family home at 375/768/1440 with no Join link and can open nothing else, rates the teacher and asks for a meeting,
+  the admin answers at `/admin/family`; mentor, Chapters, People ▸ Parents, the student's `/my-teachers` and the
+  enquiry form's "Best time to call". Removes what it made. Needs the local test database (`PG_URL`).
 * `class-report.mjs` — the teacher's report after a class: written on the class page and saved as a draft (the student
   sees nothing), shared (the student's class page shows it on a phone and the notification opens it), listed under
   *What we covered* on the monthly progress report, then no longer shared. Books one past class through the API and

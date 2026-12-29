@@ -36,10 +36,11 @@ public sealed class NotificationService(IAppDbContext db, ITenantContext tenant,
         var asked = userIds.Distinct().ToList();
         if (asked.Count == 0) return;
         // One rule for every sender: a deleted person (or any account that is switched off) gets no notification.
-        var people = await db.Users.Where(u => asked.Contains(u.Id) && u.IsActive).Select(u => new { u.Id, u.TimeZoneId }).ToListAsync(ct);
+        var people = await db.Users.Where(u => asked.Contains(u.Id) && u.IsActive).Select(u => new { u.Id, u.TimeZoneId, u.Role }).ToListAsync(ct);
         if (people.Count == 0) return;
         var zones = people.ToDictionary(u => u.Id, u => u.TimeZoneId);
         var targets = people.Select(u => u.Id).ToList();
+        var parents = people.Where(u => u.Role == Domain.Identity.UserRole.Parent).Select(u => u.Id).ToHashSet();
         var key = dedupeKey.Length > 200 ? dedupeKey[..200] : dedupeKey;
         var existing = await db.Notifications.Where(n => targets.Contains(n.UserId) && n.DedupeKey == key).Select(n => n.UserId).ToListAsync(ct);
         var pending = db.Notifications.Local.Where(n => n.DedupeKey == key).Select(n => n.UserId);
@@ -53,12 +54,20 @@ public sealed class NotificationService(IAppDbContext db, ITenantContext tenant,
                 // Each person reads a class time in the time zone they are in, whoever booked it and wherever.
                 Title = Truncate(NotificationTimes.For(title, zones[userId]), 200),
                 Body = Truncate(NotificationTimes.For(body, zones[userId]), 1000),
-                Link = link,
+                Link = parents.Contains(userId) ? FamilyLink(link) : link,
                 DedupeKey = key,
                 CreatedAtUtc = clock.UtcNow,
             });
         }
     }
+
+    /// <summary>
+    /// Where a notification opens for a parent: their own pages, or their home. A class, assignment or exam page belongs
+    /// to the student and is closed to parents, so its link would lead nowhere.
+    /// </summary>
+    public static string FamilyLink(string? link) =>
+        link is not null && (link == "/parent" || link.StartsWith("/parent/", StringComparison.Ordinal) || link.StartsWith("/parent?", StringComparison.Ordinal)
+            || link.StartsWith("/progress/reports/", StringComparison.Ordinal) || link == "/announcements") ? link : "/parent";
 
     /// <summary>Students plus their verified parents/guardians.</summary>
     public async Task<List<Guid>> WithGuardiansAsync(IEnumerable<Guid> studentIds, CancellationToken ct)

@@ -47,6 +47,8 @@ public class AutomationSettings : TenantEntity
     /// <summary>On the 1st, prepare a progress report per student for the teacher to approve; approved reports go to the guardian.</summary>
     public bool ProgressReports { get; set; } = true;
     public bool ProgressReportSms { get; set; }
+    /// <summary>On Friday, tell each family how the week went (always in the parent's account; by SMS too when this is on).</summary>
+    public bool WeeklySummarySms { get; set; }
 
     // Teaching and site health
     /// <summary>Start the AI class-notes draft as soon as a recording's transcript is ready (still a draft for the teacher).</summary>

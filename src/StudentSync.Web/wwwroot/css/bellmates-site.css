@@ -654,7 +654,7 @@ html:has(.site dialog[open]) { overflow:hidden; }
 .bm-call-topics input:focus-visible + span { outline:3px solid var(--site-accent); outline-offset:3px; }
 .bm-call-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
 .bm-call-fields label { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto 1fr; gap:7px; }
-.bm-call-parent, .bm-call-message { grid-column:1/-1; }
+.bm-call-message { grid-column:1/-1; }
 .bm-call-fields small { color:var(--site-muted); font-size:13px; font-weight:400; }
 .bm-call-fields :is(input,select,textarea) {
     display:block; width:100%; min-width:0; max-width:100%; min-height:49px; border:1px solid #a9bbca;

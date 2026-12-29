@@ -61,7 +61,7 @@ public sealed class PublicEnquiryService(IAppDbContext db, ITenantContext tenant
         var postId = postSlug.Length is 0 or > Domain.Website.SitePost.MaxSlug ? null
             : await db.SitePosts.Where(p => p.Slug == postSlug && p.IsPublished && p.PublishedAtUtc <= now).Select(p => (Guid?)p.Id).FirstOrDefaultAsync(ct);
 
-        var lead = new Lead { StudentName = name, Phone = phone, GuardianName = guardian, GradeLevelId = r.GradeLevelId, Interest = interest, Source = LeadSource.Website, EnquiredOn = today, FromWebsiteForm = true, SitePostId = postId };
+        var lead = new Lead { StudentName = name, Phone = phone, GuardianName = guardian, GradeLevelId = r.GradeLevelId, Interest = interest, Source = LeadSource.Website, EnquiredOn = today, FromWebsiteForm = true, SitePostId = postId, PreferredTime = MarketingRules.PreferredTime(r.PreferredTime) };
         db.Leads.Add(lead);
         var team = await db.Users.Where(u => u.TenantId == t.Id && u.IsActive && (u.Role == UserRole.Marketing || u.Role == UserRole.InstitutionAdmin)).Select(u => u.Id).ToListAsync(ct);
         // The notification names nobody: the details are on the lead, behind sign-in.

@@ -48,6 +48,10 @@ public sealed class DashboardService(IAppDbContext db, ICurrentUser user, Access
         var noLink = await SchedulingService.TeachersWithNoWayToJoin(db, now).CountAsync(ct);
         if (noLink > 0) alerts.Add(new AlertDto("info", noLink == 1 ? "1 teacher with classes in the next 2 weeks has no class link: their students have no Join button."
             : $"{noLink} teachers with classes in the next 2 weeks have no class link: their students have no Join button.", "/admin/teachers?show=no-link"));
+        // What students and parents asked the centre and nobody has answered yet (a deleted student's requests are not counted).
+        var asked = await db.FamilyRequests.CountAsync(x => x.Status == FamilyRequestStatus.Open && !db.Students.Any(st => st.Id == x.StudentId && st.Status == PersonStatus.Archived), ct);
+        if (asked > 0)
+            alerts.Add(new AlertDto("warning", asked == 1 ? "1 request from a family is waiting for your answer." : $"{asked} requests from families are waiting for your answer.", "/admin/family"));
         var sub = await db.Subscriptions.Include(s => s.Plan).FirstOrDefaultAsync(ct);
         if (sub?.Plan is { } plan && students >= plan.MaxStudents * 0.9)
             alerts.Add(new AlertDto("info", $"You are using {students} of {plan.MaxStudents} student places on the {plan.Name} plan.", "/settings"));
@@ -162,28 +166,6 @@ public sealed class DashboardService(IAppDbContext db, ICurrentUser user, Access
         var homework = await classReports.LastHomeworkAsync(me, ct);
         return new StudentDashboardDto(name.Split(' ')[0], upcoming.FirstOrDefault(), upcoming, due, doubts,
             notes.Concat(recs).OrderByDescending(x => x.AtUtc).Take(6).ToList(), await progress.ForStudentAsync(me, ct), notifications, homework);
-    }
-
-    public async Task<ParentDashboardDto> ParentAsync(Guid? childId, CancellationToken ct)
-    {
-        if (!access.IsParent) throw new ForbiddenException();
-        var ids = await access.ChildIdsAsync(ct);
-        var children = await db.Students.Where(s => ids.Contains(s.Id)).OrderBy(s => s.User!.FullName).Select(s => new LookupItem(s.Id, s.User!.FullName, s.StudentCode)).ToListAsync(ct);
-        var selected = childId is { } c && ids.Contains(c) ? c : children.FirstOrDefault()?.Id;
-        if (childId is { } requested && !ids.Contains(requested)) throw new NotFoundException("Student");
-        if (selected is not { } sid) return new ParentDashboardDto(children, null, null);
-
-        var now = clock.UtcNow;
-        var sessions = db.Sessions.Where(s => s.Participants.Any(p => p.StudentId == sid && p.Status == ParticipantStatus.Active));
-        var upcoming = await photos.WithTeacherPhotosAsync(await SchedulingService.Project(sessions.Where(s => s.Status == SessionStatus.Scheduled && s.EndUtc > now).OrderBy(s => s.StartUtc).Take(6)).ToListAsync(ct), ct);
-        var attendance = await db.Attendance.Where(a => a.StudentId == sid).OrderByDescending(a => a.Session!.StartUtc).Take(10)
-            .Select(a => new AttendanceItemDto(a.SessionId, a.Session!.Title, a.Session.StartUtc, a.Session.SessionType, a.Status)).ToListAsync(ct);
-        var work = await assignments.Project(db.Assignments.Where(a => a.Status != AssignmentStatus.Draft && a.Recipients.Any(r => r.StudentId == sid))
-            .OrderByDescending(a => a.DueAtUtc).Take(8), sid).ToListAsync(ct);
-        var results = await db.ExamAttempts.Where(a => a.StudentId == sid && a.Exam!.ResultsReleased && a.Status == AttemptStatus.Graded).OrderByDescending(a => a.SubmittedAtUtc).Take(6)
-            .Select(a => new ExamResultItemDto(a.ExamId, a.Exam!.Title, a.SubmittedAtUtc, a.Score, a.Exam.Questions.Sum(q => q.Marks))).ToListAsync(ct);
-        var name = children.First(x => x.Id == sid).Name;
-        return new ParentDashboardDto(children, sid, new ChildOverviewDto(sid, name, upcoming, attendance, work, results, await progress.ForStudentAsync(sid, ct)));
     }
 
     /// <summary>"session.participant_added" → "Session participant added".</summary>

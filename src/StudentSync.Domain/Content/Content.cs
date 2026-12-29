@@ -55,8 +55,16 @@ public class SessionClassReport : TenantEntity
     public string? Homework { get; set; }
     public string? NextSteps { get; set; }
     public ClassUnderstanding? Understanding { get; set; }
-    /// <summary>The one student <see cref="Understanding"/> was written about. It is shown only while that student is the class's only student.</summary>
+    /// <summary>
+    /// The one student <see cref="Understanding"/> and the quick check were written about. They are shown only while that
+    /// student is the class's only student.
+    /// </summary>
     public Guid? UnderstandingStudentId { get; set; }
+    /// <summary>The syllabus chapter the class worked on (a chapter of the class's subject), for chapter-wise progress.</summary>
+    public Guid? ChapterId { get; set; }
+    /// <summary>A few questions asked at the end of the class: how many the student got right, out of how many.</summary>
+    public int? QuickCheckScore { get; set; }
+    public int? QuickCheckOutOf { get; set; }
     public PublicationStatus Status { get; set; } = PublicationStatus.Draft;
     public DateTime? PublishedAtUtc { get; set; }
 }

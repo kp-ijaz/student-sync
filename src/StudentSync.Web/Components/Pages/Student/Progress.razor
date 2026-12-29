@@ -38,6 +38,9 @@
             </div>
             <p class="caption" style="margin-top:16px">Recording views are used only to let you resume playback; they never affect these measures.</p>
 
+            <SectionHeader Title="Chapters" Icon="layers" Tone="violet" />
+            <div class="card"><ChapterProgress Chapters="_chapters" /></div>
+
             <SectionHeader Title="Monthly reports" Icon="file" Tone="blue" />
             <p class="small muted">Your teacher's report for each month. Open one to read it, print it or save it as a PDF to share at home.</p>
             @if (_reports is { Count: > 0 })
@@ -69,11 +72,14 @@
     private IEnumerable<MetricDto> Metrics => _p is null ? [] :
         [_p.Attendance, _p.AssignmentsSubmitted, _p.AverageAssignmentMark, _p.AverageExamScore, _p.OpenDoubts, _p.LessonsAttended, _p.ActiveWeeks];
 
+    private List<ChapterProgressDto> _chapters = [];
+
     protected override async Task LoadAsync()
     {
         _error = null;
         (_p, _error) = await Fetch(() => Api.GetAsync<ProgressDto>($"students/{Me!.Id}/progress"));
-        // The reports are an extra: the measures above still show if they cannot be read.
+        // The chapters and reports are extras: the measures above still show if they cannot be read.
+        _chapters = (await Fetch(() => Api.GetAsync<List<ChapterProgressDto>>($"students/{Me!.Id}/chapters"))).Value ?? [];
         await LoadReports();
     }
 

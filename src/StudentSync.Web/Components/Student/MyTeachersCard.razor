@@ -4,7 +4,7 @@
    teacher picks a new time) or rescheduled (the student proposes one). The request goes to the teacher; nothing moves
    until they accept. One open request per class; it can be withdrawn while waiting. *@
 <section class="card my-teachers" aria-labelledby="mt-h">
-    <div class="card-head"><h2 id="mt-h">Your teachers</h2></div>
+    <div class="card-head"><h2 id="mt-h">Your teachers</h2><a href="/my-teachers">Rate or change</a></div>
     @if (_teachers is null && _error is null) { <div class="sk sk-line w60" aria-hidden="true"></div><div class="sk sk-line w40" aria-hidden="true"></div> }
     else if (_error is not null) { <p class="caption">Could not load your teachers. <button class="btn btn-ghost btn-sm" @onclick="Load">Retry</button></p> }
     else if (_teachers!.Count == 0) { <InlineEmpty Icon="users" Text="Your teachers appear here once your classes are booked." /> }

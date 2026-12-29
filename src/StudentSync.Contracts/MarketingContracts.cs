@@ -38,7 +38,7 @@ public sealed record LeadDto(
     Guid? CurriculumId, string? CurriculumName, string? SchoolName, string? Interest, LeadSource Source, Guid? CampaignId, string? CampaignName,
     LeadStatus Status, string? LostReason, Guid? AssignedToUserId, string? AssignedToName, DateOnly? NextFollowUpOn, string? Notes,
     DateOnly EnquiredOn, Guid? ConvertedStudentId, int Calls, DateTime? LastContactUtc, bool FollowUpOverdue,
-    string? ReferredBy = null, DateTime? TrialAtUtc = null, string? TrialNotes = null, bool FromWebsiteForm = false);
+    string? ReferredBy = null, DateTime? TrialAtUtc = null, string? TrialNotes = null, bool FromWebsiteForm = false, string? PreferredTime = null);
 
 public sealed record SaveLeadRequest(
     string StudentName, string Phone, LeadSource Source, string? GuardianName = null, string? Email = null, Guid? GradeLevelId = null,
@@ -133,7 +133,7 @@ public sealed record SetEnquiryFormRequest(bool Enabled);
 public sealed record PublicEnquiryInfoDto(string InstituteName, IReadOnlyList<LookupItem> Grades);
 /// <summary><c>Website</c> is a hidden field real visitors leave empty (spam bots fill it in; such posts are dropped).</summary>
 public sealed record PublicEnquiryRequest(string StudentName, string Phone, string? GuardianName = null, Guid? GradeLevelId = null, string? Interest = null, string? Website = null,
-    string? Post = null);
+    string? Post = null, string? PreferredTime = null);
 
 /// <summary>
 /// Leads pasted from a spreadsheet, one per line: name, phone, parent, class, asked about (comma or tab separated; a

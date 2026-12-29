@@ -33,7 +33,9 @@ else
         <div class="field"><label for="eq-p">Phone / WhatsApp number *</label><input id="eq-p" name="phone" class="input" type="tel" maxlength="30" required autocomplete="tel" inputmode="tel" /></div>
         <div class="field"><label for="eq-g">Parent / guardian's name</label><input id="eq-g" name="guardianName" class="input" maxlength="150" /></div>
         <EnquiryStudies Grades="_info.Grades" Standalone="true" />
-        <div class="field"><label for="eq-i">What else should we know?</label><input id="eq-i" name="interest" class="input" maxlength="@EnquiryFields.MessageLimit([])" placeholder="Other subjects or a good time to call" /></div>
+        <div class="field"><label for="eq-t">Best time to call you</label>
+            <select id="eq-t" name="preferredTime" class="select"><option value="">Any time</option>@foreach (var t in MarketingRules.PreferredTimes) { <option value="@t">@t</option> }</select></div>
+        <div class="field"><label for="eq-i">What else should we know?</label><input id="eq-i" name="interest" class="input" maxlength="@EnquiryFields.MessageLimit([])" placeholder="Other subjects, or anything we should know" /></div>
         <div class="hp-field" aria-hidden="true"><label for="eq-w">Leave this empty</label><input id="eq-w" name="website" tabindex="-1" autocomplete="off" /></div>
         <button type="submit" class="btn btn-primary btn-pill btn-block">Send enquiry</button>
         <p class="caption" style="margin:0">We use these details only to contact you about tuition.</p>

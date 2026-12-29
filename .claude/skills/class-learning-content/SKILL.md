@@ -46,8 +46,10 @@ for a one-student class, Homework, NextSteps, draft/shared), `Content/ClassRepor
 `GET/PUT sessions/{id}/report`, `Hub/ReportTab.razor`, `Shared/ClassReportView.razor`; shared reports feed
 "What we covered" on the monthly progress report (`ProgressReportService.PageAsync`). Tests:
 `ClassReportTests`, `tests/e2e/puppeteer/class-report.mjs`. Files and links stay under Materials.
-Missing: syllabus/chapter mapping and objectives on the report; per-student chronological class
-history by subject; publication to "the assigned group" when there is no session.
+Also exists (2026-12-30): the student's **completed classes** list — `Content/CompletedClassesService.cs`,
+`GET my/completed-classes` (students only), `Pages/Student/CompletedClasses.razor`; its counts must keep following the
+class page's own visibility rules. Tests: `CompletedClassesTests`, `tests/e2e/puppeteer/completed-classes.mjs`.
+Missing: objectives on the report; the same class history on the student's page for teachers and admins; publication to "the assigned group" when there is no session.
 
 ## Rules that must hold (addendum F; master prompt §10)
 

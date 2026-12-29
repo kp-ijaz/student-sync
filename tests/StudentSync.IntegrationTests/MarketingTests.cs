@@ -15,7 +15,7 @@ namespace StudentSync.IntegrationTests;
 public sealed class MarketingTests(ApiFixture api)
 {
     private static string Tag() => Guid.NewGuid().ToString("N")[..8];
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Today => CentreDay.Today; // the institute's day, as the server dates things
 
     private async Task<(Client Admin, Client Marketer, Guid MarketerId)> TeamAsync(string tag)
     {

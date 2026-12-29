@@ -9,7 +9,7 @@ public sealed record AutomationSettingsDto(
     bool FeeReminders, int FeeReminderDaysBefore, int FeeReminderDaysAfter, bool FeeReminderSms, bool PaymentLinks, bool MonthEndSalaries,
     bool MorningSummary, TimeOnly MorningSummaryAt, bool MonthEndReport, bool ProgressReports, bool ProgressReportSms,
     bool AutoAiNotes, bool JobFailureAlerts,
-    bool EmailReady, bool SmsReady, bool PaymentsReady, int SmsSentThisMonth);
+    bool EmailReady, bool SmsReady, bool PaymentsReady, int SmsSentThisMonth, bool WeeklySummarySms = false);
 
 public sealed record SaveAutomationSettingsRequest(
     bool AttendanceNudge, int AttendanceNudgeAfterMinutes, bool AbsenceSms, int AbsenceFlagAt,
@@ -17,7 +17,7 @@ public sealed record SaveAutomationSettingsRequest(
     bool LowHoursAlert, decimal LowHoursAt, bool LowHoursSms,
     bool FeeReminders, int FeeReminderDaysBefore, int FeeReminderDaysAfter, bool FeeReminderSms, bool PaymentLinks, bool MonthEndSalaries,
     bool MorningSummary, TimeOnly MorningSummaryAt, bool MonthEndReport, bool ProgressReports, bool ProgressReportSms,
-    bool AutoAiNotes, bool JobFailureAlerts);
+    bool AutoAiNotes, bool JobFailureAlerts, bool WeeklySummarySms = false);
 
 /// <summary>One automated SMS in the log. The phone number is masked.</summary>
 public sealed record OutboundMessageDto(Guid Id, string Kind, Guid StudentId, string StudentName, string Recipient, string PhoneMasked,

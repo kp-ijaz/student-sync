@@ -53,6 +53,10 @@ public sealed class ApiFixture : IAsyncLifetime
             _connection = new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = database }.ConnectionString;
         }
 
+        // A PostgreSQL server allows 100 connections by default. Test classes run side by side, so cap the pool below
+        // that: a busy moment then waits for a connection instead of failing a random test with "too many clients".
+        _connection = new NpgsqlConnectionStringBuilder(_connection) { MaxPoolSize = 60 }.ConnectionString;
+
         Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseEnvironment("Testing");
@@ -162,6 +166,16 @@ public sealed record Client(HttpClient Http, AuthResponse Auth)
         var json = await r.Content.ReadFromJsonAsync<JsonElement>();
         return json.TryGetProperty("code", out var c) ? c.GetString() ?? "" : "";
     }
+}
+
+/// <summary>
+/// The demo institute's own day. The server dates payments, leads and "today" figures where the centre is (Asia/Dubai),
+/// not in UTC, so a test that means "today" must use this: the UTC date is a day behind from 00:00 to 04:00 in Dubai.
+/// </summary>
+public static class CentreDay
+{
+    public const string TimeZoneId = "Asia/Dubai";
+    public static DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, TimeZoneId));
 }
 
 public static class Accounts

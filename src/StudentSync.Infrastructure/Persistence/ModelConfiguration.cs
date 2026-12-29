@@ -290,6 +290,7 @@ internal static class ModelConfiguration
             e.Property(x => x.Phone).HasMaxLength(30);
             e.Property(x => x.Email).HasMaxLength(256);
             e.Property(x => x.SchoolName).HasMaxLength(200);
+            e.Property(x => x.PreferredTime).HasMaxLength(60);
             e.Property(x => x.Interest).HasMaxLength(300);
             e.Property(x => x.LostReason).HasMaxLength(300);
             e.Property(x => x.ReferredBy).HasMaxLength(150);
@@ -445,6 +446,32 @@ internal static class ModelConfiguration
         Fk<Student, GradeLevel>(b, x => x.GradeLevelId);
         Fk<Student, Curriculum>(b, x => x.CurriculumId);
         Fk<Student, AcademicYear>(b, x => x.AcademicYearId);
+        // A mentor who is later deleted for good simply stops being the mentor.
+        Fk<Student, Teacher>(b, x => x.MentorTeacherId, DeleteBehavior.SetNull);
+        b.Entity<FamilyRequest>(e =>
+        {
+            e.HasIndex(x => new { x.TenantId, x.Status, x.CreatedAtUtc });
+            e.HasIndex(x => x.StudentId);
+            // The same thing is waiting at most once, even when two requests arrive together.
+            e.HasIndex(x => new { x.TenantId, x.StudentId, x.Kind, x.TeacherId }).IsUnique().HasFilter("\"Status\" = 'Open'");
+            e.Property(x => x.Note).HasMaxLength(600);
+            e.Property(x => x.PreferredTime).HasMaxLength(200);
+            e.Property(x => x.Answer).HasMaxLength(600);
+        });
+        Fk<FamilyRequest, Student>(b, x => x.StudentId);
+        Fk<FamilyRequest, Teacher>(b, x => x.TeacherId);
+        Fk<FamilyRequest, AppUser>(b, x => x.RequestedByUserId);
+        b.Entity<TeacherFeedback>(e =>
+        {
+            // One rating per family member, teacher and month.
+            e.HasIndex(x => new { x.TenantId, x.StudentId, x.TeacherId, x.ByUserId, x.Month }).IsUnique();
+            e.HasIndex(x => new { x.TeacherId, x.Month });
+            e.Property(x => x.Comment).HasMaxLength(600);
+            e.ToTable(t => t.HasCheckConstraint("CK_TeacherFeedback_Rating", "\"Rating\" BETWEEN 1 AND 5"));
+        });
+        Fk<TeacherFeedback, Student>(b, x => x.StudentId);
+        Fk<TeacherFeedback, Teacher>(b, x => x.TeacherId);
+        Fk<TeacherFeedback, AppUser>(b, x => x.ByUserId);
         b.Entity<StudentLearningNeed>(e =>
         {
             // One open need per student/subject/chapter. A NULL chapter means the whole subject, so NULLs must count as
@@ -636,6 +663,9 @@ internal static class ModelConfiguration
         });
         Fk<SessionClassReport, LearningSession>(b, x => x.SessionId);
         Fk<SessionClassReport, AppUser>(b, x => x.AuthorUserId);
+        Fk<SessionClassReport, Chapter>(b, x => x.ChapterId, DeleteBehavior.SetNull);
+        b.Entity<SessionClassReport>().ToTable(t => t.HasCheckConstraint("CK_ClassReports_QuickCheck",
+            "(\"QuickCheckScore\" IS NULL AND \"QuickCheckOutOf\" IS NULL) OR (\"QuickCheckOutOf\" BETWEEN 1 AND 100 AND \"QuickCheckScore\" BETWEEN 0 AND \"QuickCheckOutOf\")"));
         b.Entity<LearningMaterial>(e =>
         {
             e.HasOne(x => x.File).WithMany().HasForeignKey(x => x.FileId).OnDelete(R);

@@ -27,7 +27,7 @@ public sealed class AutomationSettingsService(IAppDbContext db, AccessPolicy acc
             s.LowHoursAlert, s.LowHoursAt, s.LowHoursSms,
             s.FeeReminders, s.FeeReminderDaysBefore, s.FeeReminderDaysAfter, s.FeeReminderSms, s.PaymentLinks, s.MonthEndSalaries,
             s.MorningSummary, s.MorningSummaryAt, s.MonthEndReport, s.ProgressReports, s.ProgressReportSms,
-            s.AutoAiNotes, s.JobFailureAlerts, email, sms, payments, sent);
+            s.AutoAiNotes, s.JobFailureAlerts, email, sms, payments, sent, s.WeeklySummarySms);
     }
 
     public async Task SaveAsync(SaveAutomationSettingsRequest r, CancellationToken ct)
@@ -47,8 +47,8 @@ public sealed class AutomationSettingsService(IAppDbContext db, AccessPolicy acc
         (s.FeeReminders, s.FeeReminderDaysBefore, s.FeeReminderDaysAfter, s.FeeReminderSms) = (r.FeeReminders, r.FeeReminderDaysBefore, r.FeeReminderDaysAfter, r.FeeReminderSms);
         (s.PaymentLinks, s.MonthEndSalaries) = (r.PaymentLinks, r.MonthEndSalaries);
         (s.MorningSummary, s.MorningSummaryAt, s.MonthEndReport, s.ProgressReports, s.ProgressReportSms) = (r.MorningSummary, r.MorningSummaryAt, r.MonthEndReport, r.ProgressReports, r.ProgressReportSms);
-        (s.AutoAiNotes, s.JobFailureAlerts) = (r.AutoAiNotes, r.JobFailureAlerts);
-        var smsOn = new[] { (r.AbsenceSms, "absence"), (r.ClassDaySms, "class day"), (r.LowHoursSms, "low hours"), (r.FeeReminderSms, "fees"), (r.ProgressReportSms, "progress") }
+        (s.AutoAiNotes, s.JobFailureAlerts, s.WeeklySummarySms) = (r.AutoAiNotes, r.JobFailureAlerts, r.WeeklySummarySms);
+        var smsOn = new[] { (r.AbsenceSms, "absence"), (r.ClassDaySms, "class day"), (r.LowHoursSms, "low hours"), (r.FeeReminderSms, "fees"), (r.ProgressReportSms, "progress"), (r.WeeklySummarySms, "weekly summary") }
             .Where(x => x.Item1).Select(x => x.Item2).ToList();
         audit.Record("automations.saved", nameof(AutomationSettings), s.Id, $"SMS on for: {(smsOn.Count == 0 ? "nothing" : string.Join(", ", smsOn))}");
         await db.SaveChangesAsync(ct);

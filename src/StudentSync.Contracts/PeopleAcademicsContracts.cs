@@ -29,7 +29,8 @@ public sealed record UpdateTeacherRequest(string FullName, string? EmployeeCode,
 /// <summary>PhotoUrl is only returned to the student, admins and teachers who teach them — never to other students or parents.</summary>
 public sealed record StudentDto(Guid Id, string FullName, string Email, string StudentCode, Guid? GradeLevelId, string? GradeLevelName, string? SchoolName, PersonStatus Status, string TimeZoneId, string? PhotoUrl = null,
     Guid? CurriculumId = null, string? CurriculumName = null, Guid? AcademicYearId = null, string? AcademicYearName = null,
-    string? Phone = null, string? GuardianName = null, string? GuardianPhone = null, DateOnly? JoinedOn = null);
+    string? Phone = null, string? GuardianName = null, string? GuardianPhone = null, DateOnly? JoinedOn = null,
+    Guid? MentorTeacherId = null, string? MentorName = null);
 /// <summary>
 /// Admission: the account and profile, plus optionally the tuition subjects, the goal the student/parent described and the
 /// last school result, all saved together. Phone numbers are visible to admins only.
@@ -47,9 +48,7 @@ public sealed record SaveSchoolReportRequest(string Title, DateOnly? ExamDate = 
 /// <summary>Adds a subject to the centre's simple subject list (or returns the existing one with that name).</summary>
 public sealed record CentreSubjectRequest(string Name);
 
-public sealed record ParentDto(Guid Id, string FullName, string Email, PersonStatus Status, IReadOnlyList<ChildLinkDto> Children);
 public sealed record ChildLinkDto(Guid LinkId, Guid StudentId, string StudentName, GuardianRelationship Relationship, bool IsVerified);
-public sealed record CreateParentRequest(string FullName, string Email, string? TimeZoneId);
 public sealed record LinkChildRequest(Guid StudentId, GuardianRelationship Relationship, bool Verified);
 
 public sealed record CreatedPersonResponse(Guid Id, string TemporaryPassword);

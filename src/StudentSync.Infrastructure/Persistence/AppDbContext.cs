@@ -39,6 +39,8 @@ public sealed class AppDbContext(
     public DbSet<Student> Students => Set<Student>();
     public DbSet<Parent> Parents => Set<Parent>();
     public DbSet<ParentStudentLink> ParentLinks => Set<ParentStudentLink>();
+    public DbSet<FamilyRequest> FamilyRequests => Set<FamilyRequest>();
+    public DbSet<TeacherFeedback> TeacherFeedback => Set<TeacherFeedback>();
     public DbSet<AcademicYear> AcademicYears => Set<AcademicYear>();
     public DbSet<Term> Terms => Set<Term>();
     public DbSet<GradeLevel> GradeLevels => Set<GradeLevel>();

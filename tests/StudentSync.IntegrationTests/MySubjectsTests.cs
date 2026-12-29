@@ -240,7 +240,7 @@ public sealed class MySubjectsTests(ApiFixture api)
         var admin = await SignIn(Accounts.Admin);
         Assert.Superset(new HashSet<string> { "MATH10", "PHYS10", "CHEM10", "IELTS-W" }, (await admin.Get<List<MySubjectDto>>("my/subjects")).Select(s => s.Code).ToHashSet());
 
-        // Only institution admins, teachers and students may call it (parents cannot sign in at all).
+        // Only institution admins, teachers and students may call it (a parent is refused by ParentGate, covered in FamilyTests).
         var superAdmin = await SignIn(Accounts.SuperAdmin);
         Assert.Equal(HttpStatusCode.Forbidden, (await superAdmin.GetRaw("my/subjects")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await superAdmin.GetRaw($"my/subjects/{physicsId}")).StatusCode);

@@ -55,7 +55,10 @@ public class Student : TenantEntity
     public Guid? CurriculumId { get; set; }
     public Guid? AcademicYearId { get; set; }
     public PersonStatus Status { get; set; } = PersonStatus.Active;
-    /// <summary>Contact details the centre uses (calls/WhatsApp). Parents do not sign in; their contact is kept here. Admins only.</summary>
+    /// <summary>
+    /// Contact details the centre uses (calls/WhatsApp and family SMS). Admins only. A parent who signs in is a separate
+    /// account (<see cref="Parent"/>, linked by <see cref="ParentStudentLink"/>); this contact needs no account.
+    /// </summary>
     public string? Phone { get; set; }
     public string? GuardianName { get; set; }
     public string? GuardianPhone { get; set; }
@@ -63,6 +66,8 @@ public class Student : TenantEntity
     public DateOnly? JoinedOn { get; set; }
     /// <summary>The student's fee per hour (institute currency). Prices new hour packages: hours × rate. Admins only.</summary>
     public decimal? HourlyRate { get; set; }
+    /// <summary>The teacher who looks after this student overall (the family's named contact). Set by the admin; optional.</summary>
+    public Guid? MentorTeacherId { get; set; }
 }
 
 /// <summary>
@@ -101,6 +106,46 @@ public class Parent : TenantEntity
 }
 
 public enum GuardianRelationship { Mother, Father, Guardian, Other }
+
+public enum FamilyRequestKind { ChangeTeacher, Meeting }
+public enum FamilyRequestStatus { Open, Accepted, Declined }
+
+/// <summary>
+/// Something a student or their parent asks the centre for: a different teacher, or a meeting with a teacher. The admin
+/// answers it; nothing changes by itself (a new teacher is still booked by the admin, a meeting is a time the admin sets).
+/// </summary>
+public class FamilyRequest : TenantEntity
+{
+    public Guid StudentId { get; set; }
+    public Guid RequestedByUserId { get; set; }
+    public FamilyRequestKind Kind { get; set; }
+    /// <summary>The teacher it is about: the one to change from, or the one to meet.</summary>
+    public Guid TeacherId { get; set; }
+    public string Note { get; set; } = "";
+    /// <summary>When the family is free for a meeting, as they wrote it.</summary>
+    public string? PreferredTime { get; set; }
+    public FamilyRequestStatus Status { get; set; } = FamilyRequestStatus.Open;
+    public string? Answer { get; set; }
+    /// <summary>The time agreed for a meeting.</summary>
+    public DateTime? MeetingAtUtc { get; set; }
+    public Guid? AnsweredByUserId { get; set; }
+    public DateTime? AnsweredAtUtc { get; set; }
+}
+
+/// <summary>
+/// A family's rating of a teacher for one month (1 to 5 stars and an optional comment). One per student, teacher, author
+/// and month; it can be changed during that month. Read by admins only: the teacher never sees who wrote what.
+/// </summary>
+public class TeacherFeedback : TenantEntity
+{
+    public Guid StudentId { get; set; }
+    public Guid TeacherId { get; set; }
+    public Guid ByUserId { get; set; }
+    /// <summary>First day of the month it is about (centre's calendar).</summary>
+    public DateOnly Month { get; set; }
+    public int Rating { get; set; }
+    public string? Comment { get; set; }
+}
 
 /// <summary>Verified parent/guardian ↔ child relationship. Parents only ever see children linked here.</summary>
 public class ParentStudentLink : TenantEntity

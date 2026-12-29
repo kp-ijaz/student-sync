@@ -2,7 +2,9 @@
    Plain text only (never HTML or Markdown): line breaks are kept by CSS. *@
 <dl class="class-report">
     <div><dt><Icon Name="book-open" /> What we covered</dt><dd>@Report.Covered</dd></div>
+    @if (Report.ChapterTitle is { } chapter) { <div><dt><Icon Name="layers" /> Chapter</dt><dd>@chapter</dd></div> }
     @if (Report.Understanding is { } u) { <div><dt><Icon Name="target" /> How it went</dt><dd><span class="badge @Tone(u)">@Label(u)</span></dd></div> }
+    @if (Report.QuickCheckOutOf is { } outOf) { <div><dt><Icon Name="check-square" /> Quick check</dt><dd>@Report.QuickCheckScore of @outOf right</dd></div> }
     @if (!string.IsNullOrWhiteSpace(Report.Homework)) { <div><dt><Icon Name="clipboard" /> Homework</dt><dd>@Report.Homework</dd></div> }
     @if (!string.IsNullOrWhiteSpace(Report.NextSteps)) { <div><dt><Icon Name="chevron-right" /> Next</dt><dd>@Report.NextSteps</dd></div> }
 </dl>
@@ -17,5 +19,5 @@
         ClassUnderstanding.Developing => "Getting there",
         _ => "Needs more practice",
     };
-    private static string Tone(ClassUnderstanding u) => u switch { ClassUnderstanding.Secure => "green", ClassUnderstanding.Developing => "blue", _ => "orange" };
+    public static string Tone(ClassUnderstanding u) => u switch { ClassUnderstanding.Secure => "green", ClassUnderstanding.Developing => "blue", _ => "orange" };
 }

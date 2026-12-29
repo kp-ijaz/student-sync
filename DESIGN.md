@@ -71,7 +71,7 @@ Navigation is a single side menu with collapsible groups (for example *Classes �
 
 **Phones and tablets (< 1024 px) use the Flutter app's shell (owner request 2026-11-04: the PWA must match the mobile app).** `Navigation.Tabs(role)` defines the same four tabs as `role_shell.dart` — student *Home · Subjects · Learning · Doubts · Messages* (the fifth tab is the web's own, owner request 2026-12-29, students only: unread count as a red badge, `.tabbar.five` narrows the selected pill, and below 360 px the selected tab is icon-only too), teacher *Home · Classes · Students · Tasks*, admin *Home · Students · Classes · Reports* — rendered by `MainLayout` as a floating bar (16 px side margins, 12 px above the home indicator via `env(safe-area-inset-bottom)`, 72 px high, 28 px radius, frosted white, floating shadow). The selected tab is a navy pill with icon + label and grows to twice the width; the others are icon-only fill tiles with tooltips. A tab also owns its child routes (for highlighting only, e.g. `/timetable` and class pages under *Subjects*; `/assignments`, `/exams`, `/videos`, `/learning-plan` under *Learning*). Everything not in the four tabs stays reachable from the drawer (menu button). Content keeps 100 px + safe area of bottom padding so the last card and the toasts clear the bar; a page's single primary action may float above the bar with `.fab-mobile` (used by Doubt Centre's *Ask a doubt*, like the mobile FAB). On desktop (≥ 1024 px) nothing changes: docked side menu, no tab bar.
 
-- **Student:** Dashboard · Subjects (`/subjects`) · Timetable (`/timetable`) · Learning (`/learning`, one page with pill tabs Assignments · Exams · Videos; `/assignments`, `/exams`, `/videos` keep working) · Doubt Centre · AI assistant · *Communication ▸* Messages, Announcements. No Library (notes belong to each class page; `/library` still works for existing links) and no Progress item (it opens from Profile → *My progress*).
+- **Student:** Dashboard · Subjects (`/subjects`) · Timetable (`/timetable`) · Completed classes (`/completed-classes`: finished classes by month as timetable cards, each with *Covered*, *Homework* and a pill link per thing it holds) · Learning (`/learning`, one page with pill tabs Assignments · Exams · Videos; `/assignments`, `/exams`, `/videos` keep working) · Doubt Centre · AI assistant · *Communication ▸* Messages, Announcements. No Library (notes belong to each class page; `/library` still works for existing links) and no Progress item (it opens from Profile → *My progress*).
 - **Teacher:** Dashboard · *Classes ▸* Timetable (`/sessions` calendar), Add classes, Pre-recorded videos, Availability · *Teaching ▸* Students, Tasks (`/teacher/tasks`), Assignments, Exams, Question bank, Doubt Centre · *Communication ▸*.
 - **Admin:** unchanged.
 
@@ -539,7 +539,7 @@ classes; it reminds, alerts and prepares, and people decide.
   a footer with the sent date), Back and *Print or save as PDF* above it (`no-print`); print shows the report alone.
   A document page has no `PageHeader`, so it sets the phone app-bar title itself (`ShellState.SetTitle`). Students
   reach it from **My progress ▸ Monthly reports** (`.report-list` of `.report-row` links: month, attended, average,
-  teacher) and from the notification. This is how a family sees progress: parents do not sign in. Below the figures:
+  teacher) and from the notification. A linked parent opens the same page from the family home (`/parent`). Below the figures:
   one muted line for the month before, then **What we covered** (`.doc-covered`: date · subject, the teacher's words,
   homework) from the month's shared class reports; the section is left out when there are none.
 - **Class report** (class page ▸ *Class report* tab, `ReportTab`): a status badge (Not written yet / Draft / Shared),
@@ -635,6 +635,29 @@ classes; it reminds, alerts and prepares, and people decide.
 - **Manage (`/play/manage`).** `PillTabs`: Questions · Students · Prizes · Rules (the last two admin only). Tables use
   `stack-mobile`; add/edit in a `Modal`, delete in `ConfirmDialog`.
 - Colours are brand tokens only; no game has its own palette.
+
+### Families: parent home, ratings and requests (owner decision 2026-12-29)
+
+- **Navigation.** A parent's side menu is flat: Home (`/parent`), Announcements, Notifications, Profile. On phones the
+  four tabs are Home, News, Alerts, Profile. No Messages icon in the app bar. Admins get **People ▸ Parents** and
+  **People ▸ Family requests**; students get **My teachers** (`/my-teachers`).
+- **Parent home** uses the home pattern (`.home-main`: a wide column and a side column that stack on phones): the
+  child's name (`.family-child`, with a `Choice` to switch when there are several children), Next classes
+  (`.family-classes`, date and time in the parent's zone, never a Join button), After each class (`.family-reports` of
+  `ClassReportView` rows), Chapters, Monthly reports (`.report-list`), Hours and fees and Attendance (`.family-money`
+  stat tiles), then Teachers.
+- **`FamilyTeachers`** (parent home and `/my-teachers`): one row per teacher with Rate, Ask to meet (parents only) and
+  Ask for another teacher, then "What you asked the centre" with a status `Badge` and the centre's answer. Rating is a
+  dialog with five 48 px star buttons (`.rating`, `.rating-star`, `aria-pressed`, labelled "1 star" … "5 stars"); this
+  is not the Play & learn `.stars` counter. Say who reads it ("Only the centre's admin reads this").
+- **`ChapterProgress`**: a `stack-mobile` table (chapter, classes, last class, how it went, quick check) with one muted
+  line saying where the figures come from. No percentage and no progress bar: the count is of classes, not of a syllabus.
+- **`ParentAccountsPanel`** (student page and People ▸ Parents): table of parents with a "Can sign in / Switched off"
+  badge; Add a parent → `TempPasswordDialog`. On admission the parent's one-time password follows the student's.
+- **Class report form**: chapter is a plain select ("Not a syllabus chapter" first); the quick check is two small number
+  fields in one `fieldset.quick-check` ("right" / "out of"), offered only for a class with one student.
+- **Family desk** (`/admin/family`): `PillTabs` Requests / Teacher ratings; the answer dialog uses `Choice` for the
+  decision and asks for the meeting day and time only when agreeing to a meeting.
 
 ### Marketing (2026-11-24)
 

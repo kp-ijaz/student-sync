@@ -251,10 +251,12 @@ public sealed class PeopleService(
             Dto = new StudentDto(x.Id, x.User!.FullName, x.User.Email!, x.StudentCode, x.GradeLevelId,
                 db.GradeLevels.Where(g => g.Id == x.GradeLevelId).Select(g => g.Name).FirstOrDefault(), x.SchoolName, x.Status, x.User.TimeZoneId, null,
                 x.CurriculumId, db.Curricula.Where(c => c.Id == x.CurriculumId).Select(c => c.Name).FirstOrDefault(), x.AcademicYearId, db.AcademicYears.Where(y => y.Id == x.AcademicYearId).Select(y => y.Name).FirstOrDefault(),
-                x.Phone, x.GuardianName, x.GuardianPhone, x.JoinedOn),
+                x.Phone, x.GuardianName, x.GuardianPhone, x.JoinedOn, x.MentorTeacherId,
+                // A deleted teacher is off every screen, so is no longer shown as the mentor.
+                db.Teachers.Where(t => t.Id == x.MentorTeacherId && t.Status != PersonStatus.Archived).Select(t => t.User!.FullName).FirstOrDefault()),
             x.User.PhotoFileId,
         }).FirstAsync(ct);
-        // Parents may view the profile (when the portal is on) but never receive the photo; teachers here already teach the student.
+        // The photo goes to the student, admins and their teachers only.
         var s = HideContactUnlessAdmin(row.Dto) with { PhotoUrl = access.IsAdmin || access.IsTeacher || id == user.UserId ? photos.For(row.PhotoFileId) : null };
         var courses = await db.CourseEnrolments.Where(e => e.StudentId == id && e.Status == EnrolmentStatus.Active).Select(e => new LookupItem(e.CourseId, e.Course!.Name, e.Course.Code)).ToListAsync(ct);
         var batches = await db.BatchEnrolments.Where(e => e.StudentId == id && e.Status == EnrolmentStatus.Active).Select(e => new LookupItem(e.BatchId, e.Batch!.Name, e.Batch.Code)).ToListAsync(ct);
@@ -518,38 +520,126 @@ public sealed class PeopleService(
 
     // ---------------- Parents ----------------
 
-    public async Task<PagedResult<ParentDto>> ParentsAsync(PersonQuery q, CancellationToken ct)
+    // Parents sign in (owner decision 2026-12-29) to read about their own child. The admin creates the account, usually
+    // while admitting the student, and hands over a one-time password. Only a verified link shows a child to a parent.
+
+    private IQueryable<ParentAccountDto> ProjectParents(IQueryable<Parent> q) =>
+        q.Select(p => new ParentAccountDto(p.Id, p.User!.FullName, p.User.Email!, p.User.IsActive, p.User.LastLoginAtUtc,
+            db.ParentLinks.Where(l => l.ParentId == p.Id && l.Student!.Status != PersonStatus.Archived)
+                .Select(l => new ChildLinkDto(l.Id, l.StudentId, l.Student!.User!.FullName, l.Relationship, l.IsVerified)).ToList()));
+
+    public async Task<PagedResult<ParentAccountDto>> ParentsAsync(PersonQuery q, CancellationToken ct)
     {
         access.Require(Permissions.UsersManage);
         var items = db.Parents.AsQueryable();
         if (!string.IsNullOrWhiteSpace(q.Search)) items = items.Where(p => p.User!.FullName.ToLower().Contains(q.Search.ToLowerInvariant()) || p.User.Email!.ToLower().Contains(q.Search.ToLowerInvariant()));
         var total = await items.CountAsync(ct);
-        var page = await items.OrderBy(p => p.User!.FullName).Skip((q.SafePage - 1) * q.SafePageSize).Take(q.SafePageSize)
-            .Select(p => new ParentDto(p.Id, p.User!.FullName, p.User.Email!, p.Status,
-                db.ParentLinks.Where(l => l.ParentId == p.Id).Select(l => new ChildLinkDto(l.Id, l.StudentId, l.Student!.User!.FullName, l.Relationship, l.IsVerified)).ToList()))
-            .ToListAsync(ct);
-        return new PagedResult<ParentDto>(page, q.SafePage, q.SafePageSize, total);
+        var page = await ProjectParents(items.OrderBy(p => p.User!.FullName).Skip((q.SafePage - 1) * q.SafePageSize).Take(q.SafePageSize)).ToListAsync(ct);
+        return new PagedResult<ParentAccountDto>(page, q.SafePage, q.SafePageSize, total);
     }
 
-    public async Task<CreatedPersonResponse> CreateParentAsync(CreateParentRequest r, CancellationToken ct)
+    /// <summary>The parents who can sign in for one student (admins only).</summary>
+    public async Task<List<ParentAccountDto>> ParentsOfAsync(Guid studentId, CancellationToken ct)
+    {
+        access.Require(Permissions.UsersManage);
+        if (!await db.Students.AnyAsync(s => s.Id == studentId, ct)) throw new NotFoundException("Student");
+        return await ProjectParents(db.Parents.Where(p => db.ParentLinks.Any(l => l.ParentId == p.Id && l.StudentId == studentId)).OrderBy(p => p.User!.FullName)).ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// Creates a parent's sign-in with a one-time password. With a student, the child is linked in the same transaction
+    /// (the admin who admits a student knows whose parent this is), so there is never an account that sees nobody.
+    /// </summary>
+    public async Task<CreatedPersonResponse> CreateParentAsync(CreateParentAccountRequest r, CancellationToken ct)
     {
         access.Require(Permissions.UsersManage);
         var t = await TenantAsync(ct);
-        // Account and profile are created atomically.
+        if (!Enum.IsDefined(r.Relationship)) throw RequestValidationException.For("relationship", "Choose the relationship from the list.");
+        if (r.StudentId is { } sid && !await db.Students.AnyAsync(s => s.Id == sid && s.Status != PersonStatus.Archived, ct))
+            throw RequestValidationException.For("studentId", "Student not found.");
+        // Account, profile and link are created atomically.
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var account = await accounts.CreateAsync(t.Id, r.Email, Text.Required(r.FullName, "fullName", 150), UserRole.Parent, TimeZoneOr(r.TimeZoneId, t.DefaultTimeZoneId), null, false, ct);
+        var name = Text.Required(r.FullName, "fullName", 150);
+        var account = await accounts.CreateAsync(t.Id, r.Email, name, UserRole.Parent, t.DefaultTimeZoneId, null, false, ct);
         db.Parents.Add(new Parent { Id = account.UserId });
-        audit.Record("parent.created", "Parent", account.UserId, r.FullName);
+        audit.Record("parent.created", "Parent", account.UserId, name);
+        if (r.StudentId is { } studentId)
+        {
+            db.ParentLinks.Add(new ParentStudentLink { ParentId = account.UserId, StudentId = studentId, Relationship = r.Relationship, IsVerified = true, VerifiedAtUtc = clock.UtcNow, VerifiedByUserId = user.UserId });
+            audit.Record("parent.link", "Student", studentId, $"{name} ({r.Relationship}) verified=True");
+        }
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return new CreatedPersonResponse(account.UserId, account.TemporaryPassword!);
+    }
+
+    private async Task<AppUser> ParentAccountAsync(Guid id, CancellationToken ct) =>
+        await db.Users.FirstOrDefaultAsync(u => u.Id == id && u.Role == UserRole.Parent && db.Parents.Any(p => p.Id == id), ct) ?? throw new NotFoundException("Parent");
+
+    /// <summary>Renames a parent or switches their sign-in off or on. Switched off, they are signed out everywhere.</summary>
+    public async Task UpdateParentAsync(Guid id, UpdateParentRequest r, CancellationToken ct)
+    {
+        access.Require(Permissions.UsersManage);
+        var parent = await ParentAccountAsync(id, ct);
+        var name = Text.Required(r.FullName, "fullName", 150);
+        if (parent.FullName != name)
+        {
+            audit.Record("parent.renamed", "Parent", id, $"{parent.FullName} → {name}");
+            parent.FullName = name;
+        }
+        if (parent.IsActive != r.IsActive)
+        {
+            await accounts.SetActiveAsync(id, r.IsActive, ct);
+            // Switched on again: whatever password the account had before stops working. The admin issues a new
+            // one-time password (Reset password), which the parent must change.
+            if (r.IsActive) await accounts.ResetPasswordAsync(id, ct);
+            audit.Record("parent.status", "Parent", id, r.IsActive ? "Active" : "Inactive");
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<TemporaryPasswordResponse> ResetParentPasswordAsync(Guid id, CancellationToken ct)
+    {
+        access.Require(Permissions.UsersManage);
+        await ParentAccountAsync(id, ct);
+        var password = await accounts.ResetPasswordAsync(id, ct);
+        audit.Record("parent.password_reset", "Parent", id, null);
+        await db.SaveChangesAsync(ct);
+        return new TemporaryPasswordResponse(password);
+    }
+
+    /// <summary>
+    /// Removes a parent's sign-in. A parent who rated a teacher or asked the centre for something is on record there, so
+    /// that account is switched off and unlinked from every child instead; one who did nothing is deleted for good.
+    /// </summary>
+    public async Task<RemovePersonResponse> DeleteParentAsync(Guid id, CancellationToken ct)
+    {
+        access.Require(Permissions.UsersManage);
+        var parent = await ParentAccountAsync(id, ct);
+        var name = parent.FullName;
+        var deleted = await TryDeleteForeverAsync(async () =>
+        {
+            await db.ParentLinks.Where(x => x.ParentId == id).ExecuteDeleteAsync(ct);
+            await db.Parents.Where(x => x.Id == id).ExecuteDeleteAsync(ct);
+            await db.Users.Where(x => x.Id == id).ExecuteDeleteAsync(ct);
+        }, "parent.deleted", "Parent", id, name, ct);
+        if (deleted) return new RemovePersonResponse(true, $"{name} was deleted.");
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var unlinked = await db.ParentLinks.Where(x => x.ParentId == id).ExecuteDeleteAsync(ct);
+        await accounts.SetActiveAsync(id, false, ct);
+        audit.Record("parent.deactivated", "Parent", id, $"Deleted by admin; kept because their name is on records. Unlinked from {unlinked} child(ren)");
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return new RemovePersonResponse(false, $"{name} rated a teacher or asked the centre for something, so the account was switched off instead: they can no longer sign in or see any child.");
     }
 
     public async Task<Guid> LinkChildAsync(Guid parentId, LinkChildRequest r, CancellationToken ct)
     {
         access.Require(Permissions.UsersManage);
         if (!await db.Parents.AnyAsync(p => p.Id == parentId, ct)) throw new NotFoundException("Parent");
-        if (!await db.Students.AnyAsync(s => s.Id == r.StudentId, ct)) throw RequestValidationException.For("studentId", "Student not found.");
+        if (!await db.Students.AnyAsync(s => s.Id == r.StudentId && s.Status != PersonStatus.Archived, ct)) throw RequestValidationException.For("studentId", "Student not found.");
+        if (!Enum.IsDefined(r.Relationship)) throw RequestValidationException.For("relationship", "Choose the relationship from the list.");
         var link = await db.ParentLinks.FirstOrDefaultAsync(l => l.ParentId == parentId && l.StudentId == r.StudentId, ct);
         if (link is null) db.ParentLinks.Add(link = new ParentStudentLink { ParentId = parentId, StudentId = r.StudentId });
         link.Relationship = r.Relationship;

@@ -1,5 +1,5 @@
 @page "/sessions/{Id:guid}"
-@attribute [Authorize(Roles = "InstitutionAdmin,Teacher,Student,Parent")]
+@attribute [Authorize(Roles = "InstitutionAdmin,Teacher,Student")]
 @inherits AppPage
 
 <DataView Loading="_s is null && _error is null" Error="_error" OnRetry="LoadAsync">

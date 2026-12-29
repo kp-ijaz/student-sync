@@ -1,0 +1,28 @@
+@* Chapter-wise progress: the syllabus chapters named by a student's shared class reports. It counts classes and what
+   the teacher recorded; it is not a percentage of the syllabus. *@
+@if (Chapters.Count == 0)
+{
+    <InlineEmpty Icon="layers" Text="@EmptyText" />
+}
+else
+{
+    <div class="table-wrap"><table class="table stack-mobile chapter-progress">
+        <thead><tr><th>Chapter</th><th>Classes</th><th>Last class</th><th>How it went</th><th>Quick check</th></tr></thead>
+        <tbody>@foreach (var c in Chapters)
+        {
+            <tr>
+                <td data-label="Chapter"><strong>@c.ChapterTitle</strong><div class="caption">@c.SubjectName</div></td>
+                <td data-label="Classes" class="num">@c.Classes</td>
+                <td data-label="Last class" class="small">@c.LastClassOn.ToString("d MMM yyyy")</td>
+                <td data-label="How it went">@if (c.LatestUnderstanding is { } u) { <span class="badge @ClassReportView.Tone(u)">@ClassReportView.Label(u)</span> } else { <span class="muted">—</span> }</td>
+                <td data-label="Quick check" class="num">@if (c.QuickCheckAsked is { } asked) { <text>@c.QuickCheckRight of @asked right</text> } else { <span class="muted">—</span> }</td>
+            </tr>
+        }</tbody>
+    </table></div>
+    <p class="caption chapter-progress-note">From the class reports teachers shared that name a chapter. "How it went" is the latest class on that chapter; the quick check adds up the answers of every class on it.</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ChapterProgressDto> Chapters { get; set; } = [];
+    [Parameter] public string EmptyText { get; set; } = "No chapter recorded yet. It appears here when a teacher names the chapter in a class report.";
+}

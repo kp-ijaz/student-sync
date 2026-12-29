@@ -4,7 +4,9 @@
 
 @* Timetable — mirrors timetable_screen.dart: Day | Month. Day: a Monday–Sunday week strip (dots on days with classes)
    and the chosen day hour by hour. Month: the shared MonthGrid (as on /sessions) with the chosen day's classes below. *@
-<PageHeader Title="Timetable" Subtitle="@($"Times shown in {Tz}.")" />
+<PageHeader Title="Timetable" Subtitle="@($"Times shown in {Tz}.")">
+    <Actions><a class="btn btn-secondary btn-pill" href="/completed-classes"><Icon Name="check-circle" /> Completed classes</a></Actions>
+</PageHeader>
 
 <div class="st-tt-bar">
     <Segmented TValue="string" Label="Timetable view" Options="Views" Value="_view" ValueChanged="SetView" Class="st-seg" />

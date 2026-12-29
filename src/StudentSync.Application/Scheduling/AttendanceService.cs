@@ -65,9 +65,12 @@ public sealed class AttendanceService(IAppDbContext db, ICurrentUser user, Acces
         // Guardians are told about absences only.
         foreach (var studentId in absentees)
         {
-            var parents = await db.ParentLinks.Where(l => l.StudentId == studentId && l.IsVerified).Select(l => l.ParentId).ToListAsync(ct);
-            await notify.NotifyAsync(parents, NotificationType.AttendanceMarked, "Absence recorded",
-                $"{s.Title} on {SchedulingService.DescribeLocal(s.StartUtc, s.TimeZoneId)} was marked absent.", "/parent", $"absent:{s.Id}:{studentId}", ct);
+            var parents = await db.ParentLinks.Where(l => l.StudentId == studentId && l.IsVerified && l.Student!.Status != StudentSync.Domain.People.PersonStatus.Archived).Select(l => l.ParentId).ToListAsync(ct);
+            if (parents.Count == 0) continue;
+            // A parent may have several children: say whose class it was.
+            var child = (await db.Users.Where(u => u.Id == studentId).Select(u => u.FullName).FirstAsync(ct)).Split(' ')[0];
+            await notify.NotifyAsync(parents, NotificationType.AttendanceMarked, $"{child}: absence recorded",
+                $"{child} was marked absent from {s.Title} on {SchedulingService.DescribeLocal(s.StartUtc, s.TimeZoneId)}.", "/parent", $"absent:{s.Id}:{studentId}", ct);
         }
         if (absentees.Count > 0) await AbsenceAutomationsAsync(s, absentees, ct);
         await db.SaveChangesAsync(ct);

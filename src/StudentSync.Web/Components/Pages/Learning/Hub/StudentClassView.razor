@@ -12,7 +12,8 @@
     var organiser = ClassTimes.Organiser(s.StartUtc, s.EndUtc, s.TimeZoneId, Tz);
     var duration = CalendarMath.Duration(s.EndUtc - s.StartUtc);
 }
-<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/timetable">Timetable</a> ›</nav>
+@* A class that is over is reached from, and goes back to, the list of completed classes. *@
+<nav class="breadcrumbs" aria-label="Breadcrumb">@if (s.Status == SessionStatus.Completed || (s.Status != SessionStatus.Cancelled && s.EndUtc <= DateTime.UtcNow)) { <a href="/completed-classes">Completed classes</a> } else { <a href="/timetable">Timetable</a> } ›</nav>
 <div class="st-class-top">
     <ClassCover Subject="@s.SubjectName" Title="@s.Title" Height="clamp(190px, 24vw, 260px)" Class="st-class-cover">
         <div class="row-between" style="flex-wrap:nowrap">

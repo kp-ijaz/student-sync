@@ -27,8 +27,13 @@ public abstract class AppPage : ComponentBase
     {
         try { Me = await Api.MeAsync(); }
         catch (ApiException ex) when (ex.Status == 401) { Nav.NavigateTo("/login", forceLoad: true); return; }
+        // A parent's account opens the family pages only; the API refuses the rest as well (ParentGate).
+        if (IsParent && !FamilyPages.Any(x => PagePath == x || PagePath.StartsWith(x + "/", StringComparison.OrdinalIgnoreCase))) { Nav.NavigateTo("/forbidden"); return; }
         await LoadAsync();
     }
+
+    private static readonly string[] FamilyPages = ["/", "/parent", "/progress/reports", "/announcements", "/notifications", "/profile", "/change-password", "/forbidden"];
+    private string PagePath => "/" + Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/');
 
     protected virtual Task LoadAsync() => Task.CompletedTask;
 
