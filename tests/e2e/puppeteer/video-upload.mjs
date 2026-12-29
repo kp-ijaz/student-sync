@@ -1,9 +1,10 @@
-// Direct upload with a progress bar (owner request 2026-12-29): videos and class recordings are sent by the browser
-// itself to /upload/…, not over the live connection.
+// Direct upload with a progress bar (owner request 2026-12-29): videos, class recordings and class materials are sent
+// by the browser itself to /upload/…, not over the live connection.
 //   1. The bar appears, moves and says "42% · 12 MB of 40 MB"; the upload survives the live connection dropping
 //      half-way, the form cannot be closed by accident meanwhile, and the video arrives exactly once.
 //   2. "Cancel upload" stops it and nothing is saved; no file → "Choose a video file".
-//   3. The class page's Recordings form uses the same bar and shows the server's answer.
+//   3. The class page's Recordings form uses the same bar and shows the server's answer; its Materials form uploads a
+//      35 MB file with the bar (once), and says at once when a file is over 50 MB.
 //   4. The upload address refuses what is not the app's own script, an unknown kind, and a student.
 //   5. axe on the form while uploading; screenshots at phone and desktop width.
 // Needs the API (:5080) and web (:5090) running with the demo data. Run: node puppeteer/video-upload.mjs
@@ -27,6 +28,10 @@ const mine = async (title) => ((await (await fetch(`${API}/api/v1/videos?search=
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ss-video-"));
 const head = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypmp42")]);
 const big = path.join(dir, "lesson one.mp4"), small = path.join(dir, "short.mp4");
+const pdf = path.join(dir, "chapter notes.pdf"), huge = path.join(dir, "too big.pdf");
+const pdfHead = Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n"), pdfTail = Buffer.from("\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n");
+fs.writeFileSync(pdf, Buffer.concat([pdfHead, Buffer.alloc(35 * 1024 * 1024, 0x20), pdfTail]));
+fs.writeFileSync(huge, Buffer.concat([pdfHead, Buffer.alloc(51 * 1000 * 1000, 0x20), pdfTail]));
 fs.writeFileSync(big, Buffer.concat([head, Buffer.alloc(40 * 1024 * 1024)]));
 fs.writeFileSync(small, Buffer.concat([head, Buffer.alloc(4096)]));
 
@@ -61,7 +66,7 @@ try {
   const press = (label) => page.evaluate((l) => [...document.querySelectorAll(".modal button")].find((b) => b.textContent.trim() === l)?.click(), label);
   const toasts = () => page.evaluate(() => [...document.querySelectorAll(".toast")].map((t) => t.textContent.replace(/\s+/g, " ").trim()).join(" | "));
   const bar = () => page.evaluate(() => {
-    const b = document.getElementById("vup") ?? document.getElementById("rup");
+    const b = [...document.querySelectorAll("ss-upload-bar")].find((x) => !x.hidden);
     if (!b || b.hidden) return null;
     return { now: Number(b.querySelector("[role=progressbar]").getAttribute("aria-valuenow")), status: b.querySelector(".upload-status").textContent, name: b.querySelector(".upload-name").textContent };
   });
@@ -154,6 +159,46 @@ try {
     check("the recordings form uploads directly and shows the server's answer", answer.length > 0, answer);
   } else check("the recordings form uploads directly and shows the server's answer", false, "Recordings tab or button not found");
 
+  // ---- 5b. class materials: a 35 MB file with the bar, saved once; over 50 MB is said at once ----
+  const materials = async (t) => ((await (await fetch(`${API}/api/v1/sessions/${sessionId}/materials`, { headers: auth })).json()).items ?? []).filter((m) => m.title === t);
+  const openMaterial = async (t) => {
+    await page.goto(`${BASE_URL}/sessions/${sessionId}`, { waitUntil: "networkidle0" });
+    await sleep(1200);
+    await page.evaluate(() => [...document.querySelectorAll("[role=tab], .tabs button, .tabs a")].find((x) => /Materials/.test(x.textContent)).click());
+    await sleep(1200);
+    await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.includes("Add material")).click());
+    await page.waitForSelector("#mt");
+    await press("File upload");
+    await page.waitForSelector("#mf");
+    await page.type("#mt", t);
+    await page.keyboard.press("Tab");
+    await sleep(400);
+  };
+  const material = `Material ${tag}`;
+  await openMaterial(material);
+  await (await page.$("#mf")).uploadFile(huge);
+  await press("Add");
+  const tooBig = await waitToast(/larger than/, 5000);
+  check("a material over 50 MB is refused before sending", /larger than 50 MB/.test(tooBig) && !(await bar()), tooBig);
+  await (await page.$("#mf")).uploadFile(pdf);
+  await slow(4 * 1024 * 1024);
+  await press("Add");
+  await page.waitForFunction(() => { const b = document.getElementById("mup"); return b && !b.hidden; }, { timeout: 10000 });
+  await sleep(3000);
+  const m = await bar();
+  check("the material shows its progress", !!m && m.now > 0 && m.now < 100 && / of 35\.0 MB$/.test(m.status) && m.name === "chapter notes.pdf", JSON.stringify(m));
+  const added = await waitToast(/Material added/);
+  await slow(-1);
+  check("a 35 MB material is added", /Material added/.test(added), added);
+  await sleep(1500);
+  check("it is listed once", (await materials(material)).length === 1 && await page.evaluate((t) => document.body.textContent.includes(t), material), `${(await materials(material)).length} material(s)`);
+  for (const x of await materials(material)) await fetch(`${API}/api/v1/materials/${x.id}`, { method: "DELETE", headers: auth });
+  const studentMaterial = (p) => p.evaluate(async (id) => {
+    const f = new FormData(); f.append("title", "x"); f.append("sessionId", id);
+    f.append("file", new File(["%PDF-1.4\n%%EOF\n"], "x.pdf", { type: "application/pdf" }));
+    return (await fetch("/upload/materials", { method: "POST", body: f, headers: { "X-Upload": "1" }, redirect: "manual" })).status;
+  }, sessionId);
+
   // ---- 6. the upload address is not open to others ----
   const probe = (p, kind, header) => p.evaluate(async (id, kind, header) => {
     const f = new FormData(); f.append("title", "x"); f.append("unlockRule", "AfterClass"); f.append("unlockOffsetMinutes", "0");
@@ -168,6 +213,8 @@ try {
   await signIn(student.page, users.fatima);
   const asStudent = await probe(student.page, "videos", true);
   check("a student cannot upload a video", asStudent === 403 || asStudent === 404, `HTTP ${asStudent}`);
+  const materialAsStudent = await studentMaterial(student.page);
+  check("a student cannot upload a material", materialAsStudent === 403 || materialAsStudent === 404, `HTTP ${materialAsStudent}`);
   await student.page.evaluate(() => fetch("/account/logout", { method: "POST" }).catch(() => {}));
   const anon = await newPage(studentBrowser, viewports.mobile);
   await anon.page.goto(`${BASE_URL}/login`, { waitUntil: "networkidle0" });

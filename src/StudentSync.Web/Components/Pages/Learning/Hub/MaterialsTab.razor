@@ -24,7 +24,7 @@
     </DataView>
 </div>
 
-<Modal @bind-Open="_open" Title="Add material">
+<Modal Open="_open" OpenChanged="AddOpenChanged" Title="Add material">
     <div class="stack">
         <div class="segmented" role="group" aria-label="Material type">
             <button aria-pressed="@(Aria.Bool(!_isFile))" @onclick="() => _isFile = false">Link</button>
@@ -34,11 +34,12 @@
         <div class="field"><label for="md">Description</label><input id="md" class="input" @bind="_description" /></div>
         @if (_isFile)
         {
-            <div class="field"><label for="mf">File (PDF, image, Word, PowerPoint, Excel, text; up to 50 MB)</label><FilePicker id="mf" OnChange="e => _file = e.File" /></div>
+            <div class="field"><label for="mf">File (PDF, image, Word, PowerPoint, Excel, text; up to 50 MB)</label><input type="file" id="mf" /><span class="help">Keep this page open until the upload finishes.</span></div>
+            <UploadBar @ref="_bar" Id="mup" OnEnded="UploadEnded" />
             <label class="check"><input type="checkbox" @bind="_offline" /> Students may keep this for offline use</label>
         }
         else { <div class="field"><label for="mu">Link *</label><input id="mu" class="input" type="url" @bind="_url" placeholder="https://" /></div> }
-        <div class="form-actions"><button class="btn btn-secondary" @onclick="() => _open = false">Cancel</button><button class="btn btn-primary" @onclick="Add" disabled="@Busy">Add</button></div>
+        <div class="form-actions"><button class="btn btn-secondary" @onclick="() => AddOpenChanged(false)">Cancel</button><button class="btn btn-primary" @onclick="Add" disabled="@(Busy || Uploading)">@(Uploading ? "Uploading…" : "Add")</button></div>
     </div>
 </Modal>
 
@@ -69,28 +70,40 @@
     private bool _open, _isFile, _offline;
     private string _title = "";
     private string? _description, _url;
-    private IBrowserFile? _file;
+    private UploadBar? _bar;
+    private bool Uploading => _bar?.Active == true;
 
     protected override Task OnInitializedAsync() => Load();
     private async Task Load() { var (v, e) = await Fetch(() => Api.GetAsync<PagedResult<MaterialDto>>($"sessions/{Session.Id}/materials")); _items = v?.Items.ToList(); _error = e; }
 
     private async Task Add()
     {
-        var ok = await Run(async () =>
+        if (_isFile)
         {
-            if (!_isFile) { await Api.PostAsync("materials/link", new CreateLinkMaterialRequest(_title, _description, _url ?? "", Session.Id, null, null, null, false)); return; }
-            if (_file is null) throw new ApiException(400, "validation_failed", "Choose a file.", null, null);
-            using var form = new MultipartFormDataContent();
-            var content = new StreamContent(_file.OpenReadStream(50_000_000));
-            content.Headers.ContentType = new(string.IsNullOrEmpty(_file.ContentType) ? "application/octet-stream" : _file.ContentType);
-            form.Add(content, "file", _file.Name);
-            form.Add(new StringContent(_title), "title");
-            if (_description is not null) form.Add(new StringContent(_description), "description");
-            form.Add(new StringContent(Session.Id.ToString()), "sessionId");
-            form.Add(new StringContent(_offline ? "true" : "false"), "availableOffline");
-            await Api.PostFormAsync("materials/file", form);
-        }, "Material added.");
-        if (ok) { _open = false; _title = ""; _description = _url = null; _file = null; await Load(); }
+            // The browser sends the file itself (UploadBar): it shows the progress and does not need the live connection.
+            if (string.IsNullOrWhiteSpace(_title)) { Toasts.Show("Enter a title.", ToastKind.Error); return; }
+            var fields = new Dictionary<string, string> { ["title"] = _title.Trim(), ["sessionId"] = Session.Id.ToString(), ["availableOffline"] = _offline ? "true" : "false" };
+            if (!string.IsNullOrWhiteSpace(_description)) fields["description"] = _description;
+            if (await _bar!.StartAsync("mf", "/upload/materials", fields, maxBytes: 50_000_000) is { } problem) Toasts.Show(problem, ToastKind.Error);
+            return;
+        }
+        if (await Run(() => Api.PostAsync("materials/link", new CreateLinkMaterialRequest(_title, _description, _url ?? "", Session.Id, null, null, null, false)), "Material added.")) await Added();
+    }
+
+    private async Task UploadEnded(UploadBar.Result r)
+    {
+        if (!r.Ok) { Toasts.Show(r.Message ?? "The upload failed. Please try again.", ToastKind.Error); return; }
+        Toasts.Show("Material added.");
+        await Added();
+    }
+
+    private async Task Added() { _open = false; _title = ""; _description = _url = null; await Load(); }
+
+    // Closing the form would stop the upload, so it stays open until the upload is cancelled.
+    private void AddOpenChanged(bool open)
+    {
+        if (!open && Uploading) { Toasts.Show("The file is still uploading. Use Cancel upload to stop it.", ToastKind.Error); return; }
+        _open = open;
     }
 
     private async Task Delete(MaterialDto m)

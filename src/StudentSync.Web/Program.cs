@@ -295,19 +295,18 @@ app.MapPost("/account/time-zone", (DeviceTimeZoneRequest r, HttpContext http, Ap
     return Results.Json(new { reload = shown != account.TimeZoneId });
 })).RequireAuthorization();
 
-// ---------- Large uploads straight from the browser (videos and class recordings) ----------
+// ---------- Uploads straight from the browser (videos, class recordings, class materials) ----------
 // The browser sends the file here as an ordinary upload (wwwroot/js/app.js, ss.upload) and this passes the bytes on to
 // the API as they arrive, with the session's token: nothing is kept on this server and the file no longer travels over
 // the live connection, so a dropped connection does not stop it and the browser can show real progress. The API checks
 // who may add to the class, the file and every field. Only the app's own script can call this: the X-Upload header
 // cannot be sent by a form or a page of another site.
-app.MapPost("/upload/sessions/{id:guid}/{kind}", (Guid id, string kind, HttpContext http, ApiClient api, IHttpClientFactory factory) => PushCall(async () =>
+static Task<IResult> ForwardUpload(string apiPath, HttpContext http, ApiClient api, IHttpClientFactory factory) => PushCall(async () =>
 {
-    if (kind is not ("videos" or "recordings")) return Results.NotFound();
     if (http.Request.Headers["X-Upload"] != "1" || http.Request.ContentType?.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase) != true)
         return Results.Json(new { message = "The upload could not be read. Please try again." }, statusCode: 400);
     var tokens = await api.ForSession(http.User).TokensAsync();
-    using var request = new HttpRequestMessage(HttpMethod.Post, $"api/v1/sessions/{id}/{kind}") { Content = new StreamContent(http.Request.Body) };
+    using var request = new HttpRequestMessage(HttpMethod.Post, "api/v1/" + apiPath) { Content = new StreamContent(http.Request.Body) };
     request.Content.Headers.TryAddWithoutValidation("Content-Type", http.Request.ContentType);
     request.Content.Headers.ContentLength = http.Request.ContentLength;
     request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", tokens.AccessToken);
@@ -319,7 +318,12 @@ app.MapPost("/upload/sessions/{id:guid}/{kind}", (Guid id, string kind, HttpCont
     }
     catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested) { return Results.Empty; } // cancelled in the browser
     catch (HttpRequestException) { return Results.Json(new { message = "The upload did not finish. Check your connection and try again." }, statusCode: 502); }
-})).RequireAuthorization().DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(2_000_000_000));
+});
+app.MapPost("/upload/sessions/{id:guid}/{kind:regex(^(videos|recordings)$)}", (Guid id, string kind, HttpContext http, ApiClient api, IHttpClientFactory factory) =>
+    ForwardUpload($"sessions/{id}/{kind}", http, api, factory)).RequireAuthorization().DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(2_000_000_000));
+// A material is at most 50 MB (the API's rule); a little more is let through so the API can say so itself.
+app.MapPost("/upload/materials", (HttpContext http, ApiClient api, IHttpClientFactory factory) =>
+    ForwardUpload("materials/file", http, api, factory)).RequireAuthorization().DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(60_000_000));
 
 app.MapPost("/account/logout", async (HttpContext http, SessionStore store, IHttpClientFactory factory) =>
 {

@@ -63,7 +63,10 @@ kept on the web server). The API still decides who may add to the class and chec
 name, the bar, "42% · 12 MB of 40 MB" and *Cancel upload*; the upload no longer needs the live connection (it was
 also cut off after 100 seconds before), the form cannot be closed by accident meanwhile, and the screen is kept awake
 where the device allows it. Not built: resuming a half-sent file after the browser is closed or the phone suspends
-it. Checked by `video-upload.mjs` (23 checks).
+it. Checked by `video-upload.mjs` (28 checks).
+Class materials (owner request 2026-12-29) upload the same way (`POST /upload/materials`), up to 50 MB; a larger file
+is refused before it is sent. The API let only about 28 MB through for a material although 50 MB is the rule: its
+request limit for `materials/file` is now 60 MB. Class notes are text and have no file.
 
 Student home "Go to" and Messages tab (owner request 2026-12-29):
 * "Go to" is a grid of six equal tiles (`ShortcutTiles`: Timetable, Assignments, Exams, Videos, Learning plan,

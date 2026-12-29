@@ -1,7 +1,7 @@
 @implements IDisposable
 @inject IJSRuntime JS
 
-@* A large upload sent by the browser itself (videos, class recordings), with a progress bar.
+@* An upload sent by the browser itself (videos, class recordings, class materials), with a progress bar.
    The file goes to /upload/… as an ordinary upload (ss.upload in wwwroot/js/app.js), not over the live connection, so
    a dropped connection does not stop it; the bar is drawn by the script and keeps moving meanwhile. Put a plain
    <input type="file"> in the form, call StartAsync with its id, and handle OnEnded. Removing the bar from the page
@@ -20,10 +20,10 @@
     private DotNetObjectReference<UploadBar>? _self;
 
     /// <summary>Starts sending the file chosen in the input. Returns what is wrong when it cannot start (no file, too large), else null.</summary>
-    public async Task<string?> StartAsync(string inputId, string url, IReadOnlyDictionary<string, string> fields, string missing = "Choose a file.")
+    public async Task<string?> StartAsync(string inputId, string url, IReadOnlyDictionary<string, string> fields, string missing = "Choose a file.", long? maxBytes = null)
     {
         _self ??= DotNetObjectReference.Create(this);
-        var problem = await JS.InvokeAsync<string?>("ss.upload.start", new { bar = Id, input = inputId, url, fields, missing }, _self);
+        var problem = await JS.InvokeAsync<string?>("ss.upload.start", new { bar = Id, input = inputId, url, fields, missing, max = maxBytes }, _self);
         Active = problem is null;
         return problem;
     }

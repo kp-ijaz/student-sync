@@ -342,6 +342,7 @@ window.ss = {
       const file = input && input.files && input.files[0];
       if (!file || !bar) return o.missing || "Choose a file.";
       if (file.size === 0) return "This file is empty. Choose another one.";
+      if (o.max && file.size > o.max) return `This file is larger than ${Math.round(o.max / 1000000)} MB. Choose a smaller one.`;
       if (file.size > MAX) return "This file is larger than 2 GB. Choose a smaller one.";
       if (bar._xhr) return "An upload is already running.";
 

@@ -338,12 +338,12 @@ from shared components (do not hand-roll these again):
 - `QuickLinks` — up to five shortcut pills (`.quick-links`), a sideways scroller on phones.
 - `FilePicker` — the app's file input; use it instead of `InputFile` (same attributes). A phone's file picker puts the
   browser in the background and the live connection drops, so the choice used to be lost; `FilePicker` has the page send
-  it again after the reconnect (`ss.resendFiles`). Checked by `upload-after-reconnect.mjs`. Videos and recordings use
-  `UploadBar` instead.
-- `UploadBar` — a large upload sent by the browser itself, for videos and class recordings (`ss.upload`, `POST /upload/sessions/{id}/videos|recordings`
-  on the web app, which passes the bytes on to the API). Shows the file name, a bar, "42% · 12 MB of 40 MB" and *Cancel
+  it again after the reconnect (`ss.resendFiles`). Checked by `upload-after-reconnect.mjs`. Videos, recordings and
+  materials use `UploadBar` instead.
+- `UploadBar` — an upload sent by the browser itself, for videos, class recordings and class materials (`ss.upload`,
+  `POST /upload/sessions/{id}/videos|recordings` and `POST /upload/materials` on the web app, which passes the bytes on to the API). Shows the file name, a bar, "42% · 12 MB of 40 MB" and *Cancel
   upload*; the form scrolls to it, stays open until the upload ends or is cancelled, and the screen is kept awake where
-  the device allows. Use a plain `<input type="file">` with it. Small files (notes, photos, attachments) keep `FilePicker`.
+  the device allows. Use a plain `<input type="file">` with it. Small files (photos, attachments to doubts and work) keep `FilePicker`.
 - `ShortcutTiles` (`ShortcutItem(Label, Href, Icon, Tone)`) — the student home's "Go to": a grid of equal tiles
   (`.go-grid`, three across at every width), each a toned `IconTile` on white over its label (`.go-tile`). Keep to six
   (two full rows) and to short labels; the bottom tabs are not repeated here.

@@ -25,13 +25,14 @@ BASE_URL=none npm run puppeteer:smoke        # no app needed: proves Chrome laun
   Centre counts and sections for student and teacher; the teacher's class link on Profile. Books a class a few minutes
   ahead and cancels it afterwards.
 * `upload-after-reconnect.mjs` — a file chosen while the live connection is down (what a phone's file picker causes) is
-  not lost: on a class page's Materials form it drops the connection, chooses a file, lets the page reconnect and adds
-  it; then the ordinary case adds it exactly once. Removes the materials it added.
+  not lost: on Ask a doubt (a student) it drops the connection, attaches a file and lets the page reconnect; the
+  attachment appears once. Then the ordinary case attaches it exactly once. The doubt is never sent.
 * `video-upload.mjs` — direct upload with a progress bar: a 40 MB video on a slowed line shows the bar moving and
   "n% · x MB of 40.0 MB", survives the live connection dropping half-way, cannot be closed by accident, and is saved
-  exactly once; *Cancel upload* saves nothing; the Recordings form uses the same bar; the upload address refuses a
-  request without the app's header, an unknown kind, a student and a signed-out browser; axe; phone and desktop
-  screenshots. Removes the videos it added.
+  exactly once; *Cancel upload* saves nothing; the Recordings form uses the same bar; a class's Materials form uploads
+  a 35 MB file with the bar (once) and refuses one over 50 MB before sending; the upload addresses refuse a request
+  without the app's header, an unknown kind, a student and a signed-out browser; axe; phone and desktop screenshots.
+  Removes what it added.
 * `student-shell.mjs` — the student's phone shell: five tabs in order (Home, Subjects, Learning, Doubts, Messages) at
   320/375/430/768 with 44 px targets and no overflow, each tab selected with its whole label, Messages opening
   `/messages`; the home's "Go to" grid (six equal, aligned tiles, three across, at four widths, every tile opening its
