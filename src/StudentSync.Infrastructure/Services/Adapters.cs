@@ -84,14 +84,6 @@ public sealed class SmtpOptions
     public string FromName { get; set; } = "BellMates";
 }
 
-/// <summary>No push provider (e.g. Firebase Cloud Messaging) credentials are configured; nothing is sent.</summary>
-public sealed class NotConfiguredPushSender : IPushSender
-{
-    public bool IsConfigured => false;
-    public Task<DeliveryResult> SendAsync(string deviceToken, string title, string body, string? link, CancellationToken ct)
-        => Task.FromResult(new DeliveryResult(false, null, "Push provider not configured."));
-}
-
 public sealed class NotConfiguredTranscriptionProvider : ITranscriptionProvider
 {
     public bool IsConfigured => false;

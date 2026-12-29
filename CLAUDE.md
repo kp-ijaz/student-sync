@@ -126,6 +126,12 @@ First verify compatibility with the existing repository and the master specifica
   audited) and apply everywhere — app, sign-in, public website, emails, receipts, installable app — with no code change.
   Never hard-code the brand name, a logo path or a brand colour; use the brand tokens and components in `DESIGN.md` §1.
   Only pictures that are part of a brand are served publicly. Covered by `BrandingTests`.
+- **Notifications on devices (owner request 2026-12-29):** every in-app notification is also sent to the person's own
+  devices with Web Push (web app and installed PWA on Android, iOS and desktop; the server's `Push:Vapid` key pair, no
+  third-party account). New notification kinds need nothing extra: `NotificationService.NotifyAsync` is the one way in.
+  A device belongs to whoever signed in on it last and is removed at sign-out; the server posts only to the browsers'
+  push services (allow-list in `WebPushSender`), never logs a subscription's address, and asks for permission only in
+  answer to a tap. Covered by `PushTests`, `WebPushTests` and `push-notifications.mjs`.
 - **Student status "On hold" (owner decision 2026-11-24):** a paused student keeps their sign-in and stays on the fee
   lists, but cannot be booked into new classes until set Active again.
 - **Deleted students and teachers (owner decision 2026-11-24):** deleting someone with records sets them to "Deleted"

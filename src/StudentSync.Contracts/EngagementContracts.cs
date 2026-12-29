@@ -20,7 +20,13 @@ public sealed record CreateAnnouncementRequest(string Title, string Body, Announ
 public sealed record NotificationDto(Guid Id, NotificationType Type, string Title, string Body, string? Link, DateTime CreatedAtUtc, bool IsRead);
 public sealed record NotificationPreferencesDto(bool EmailEnabled, bool PushEnabled, TimeOnly? QuietHoursStart, TimeOnly? QuietHoursEnd, IReadOnlyList<NotificationType> MutedTypes, bool EmailProviderConfigured, bool PushProviderConfigured);
 public sealed record UpdateNotificationPreferencesRequest(bool EmailEnabled, bool PushEnabled, TimeOnly? QuietHoursStart, TimeOnly? QuietHoursEnd, List<NotificationType> MutedTypes);
-public sealed record RegisterDeviceRequest(string Platform, string Token);
+/// <summary>A browser or installed web app (platform "web"): Token is the push subscription's address, with its two keys.</summary>
+public sealed record RegisterDeviceRequest(string Platform, string Token, string? P256dh = null, string? Auth = null);
+public sealed record UnregisterDeviceRequest(string Token);
+/// <summary>PublicKey: what a browser subscribes with; null while the server has no push key pair.</summary>
+public sealed record PushSetupDto(string? PublicKey);
+/// <summary>Devices = this person's devices the test message was accepted for.</summary>
+public sealed record PushTestResult(int Devices);
 public sealed record UnreadCountsDto(int Notifications, int Messages);
 
 // ---------- Dashboards ----------

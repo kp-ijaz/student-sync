@@ -24,7 +24,8 @@ public sealed record LookupItem(Guid Id, string Name, string? Detail = null);
 
 public sealed record LoginRequest(string Email, string Password, string? InstitutionCode, string? ClientName);
 public sealed record RefreshRequest(string RefreshToken);
-public sealed record LogoutRequest(string RefreshToken);
+/// <summary>DeviceToken: this device's push subscription, so a signed-out device stops receiving the person's notifications.</summary>
+public sealed record LogoutRequest(string RefreshToken, string? DeviceToken = null);
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
 public sealed record AuthResponse(

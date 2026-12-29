@@ -603,6 +603,17 @@ a.teacher-card:hover { box-shadow: var(--shadow-2); }
 @media (min-width: 900px) { .auth:has(> .install-banner:not([hidden])) { grid-template-rows: auto 1fr; } }
 @media (max-width: 1023px) { .install-banner { padding: var(--sp-2) var(--sp-4); } .install-banner .btn-sm { min-height: 44px; padding: 0 var(--sp-4); } }
 
+/* Notifications on this device (PushDevice.razor): app.js shows the part that fits the browser's state. */
+ss-push { display: block; }
+ss-push[hidden], ss-push [hidden] { display: none !important; }
+.push-device { padding-bottom: var(--sp-4); border-bottom: 1px solid var(--ss-border); }
+.push-device .row-between { flex-wrap: nowrap; align-items: flex-start; }
+.push-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-3); }
+.push-actions:not(:has(> :not([hidden]))) { display: none; }
+.push-device .help { margin: var(--sp-2) 0 0; }
+@media (max-width: 1023px) { .push-actions .btn { min-height: 44px; } }
+ss-push.install-banner { display: flex; }
+
 /* ---------- Profile ---------- */
 .profile-hero { display: flex; align-items: center; gap: var(--sp-5); flex-wrap: wrap; }
 .profile-hero .who { flex: 1 1 220px; min-width: 0; }

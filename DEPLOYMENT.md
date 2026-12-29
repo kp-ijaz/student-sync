@@ -23,6 +23,7 @@ Both listen on port 8080 as a non-root user. Put them behind a TLS-terminating r
 | `Storage__Local__LocalRootPath` | ✓ | | Use a mounted volume; for multiple nodes implement `IFileStorage` on S3/Azure Blob |
 | `DataProtection__KeysPath` | ✓ | ✓ | Shared, persistent location (protects file links and auth cookies) |
 | `Email__Smtp__Host`, `Port`, `UseStartTls`, `Username`, `Password`, `FromAddress` | ✓ | | Without a host, email is recorded as "not configured" |
+| `Push__Vapid__PublicKey`, `Push__Vapid__PrivateKey`, `Push__Vapid__Subject` | ✓ | | Notifications on phones and computers (Web Push). Make the pair once with `dotnet StudentSync.Api.dll push-keys` and keep it for good: every device is subscribed to this public key, so a new pair silently ends all subscriptions until each person opens the app again. The private key is a secret. `Subject` is optional when `App__WebBaseUrl` or `Cors__Origins__0` is an https address (it is used), else `mailto:someone@your-domain`. Without the pair, notifications stay inside the app and by email. The API needs outbound HTTPS to `fcm.googleapis.com`, `*.push.apple.com`, `*.push.services.mozilla.com` and `*.notify.windows.com`; the web app must be served over HTTPS |
 | `Ai__Anthropic__ApiKey`, `Ai__Anthropic__Model` | ✓ | | Optional, paid. Model defaults to `claude-opus-5-5` |
 | `Cors__Origins__0…` | ✓ | | Only needed for browser clients calling the API directly |
 | `Api__BaseUrl` | | ✓ | Internal URL of the API |

@@ -67,6 +67,7 @@ builder.Services.AddHttpClient("api-anon", c => c.BaseAddress = new Uri(builder.
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<PublicSiteReader>();
 builder.Services.AddSingleton<BrandReader>();
+builder.Services.AddSingleton<PushKeyReader>();
 builder.Services.AddScoped<BrandState>();
 builder.Services.AddScoped<ToastService>();
 builder.Services.AddScoped<ShellState>();
@@ -256,13 +257,37 @@ app.MapPost("/account/login", async ([FromForm] string email, [FromForm] string 
     return Results.Redirect(safeReturn == "/" ? Navigation.Home(auth.User.Role) : safeReturn);
 }).AllowAnonymous();
 
+// ---------- Notifications on this device (Web Push) ----------
+// Called by wwwroot/js/app.js and the service worker, which hold the browser's subscription; the signed-in session
+// cookie says whose device it is. JSON only: a page on another site cannot send JSON here with the cookie.
+var push = app.MapGroup("/account/push").RequireAuthorization();
+static async Task<IResult> PushCall(Func<Task<IResult>> call)
+{
+    try { return await call(); }
+    catch (ApiException ex) { return Results.Json(new { message = ex.Describe() }, statusCode: ex.Status); }
+}
+push.MapPost("/", (PushSubscriptionForm f, HttpContext http, ApiClient api) => PushCall(async () =>
+{
+    await api.ForSession(http.User).PostAsync("devices", new RegisterDeviceRequest("web", f.Endpoint ?? "", f.P256dh, f.Auth), http.RequestAborted);
+    return Results.NoContent();
+}));
+push.MapPost("/off", (PushSubscriptionForm f, HttpContext http, ApiClient api) => PushCall(async () =>
+{
+    await api.ForSession(http.User).PostAsync("devices/remove", new UnregisterDeviceRequest(f.Endpoint ?? ""), http.RequestAborted);
+    return Results.NoContent();
+}));
+push.MapPost("/test", (HttpContext http, ApiClient api) => PushCall(async () =>
+    Results.Json(await api.ForSession(http.User).PostAsync<PushTestResult>("notifications/push/test", null, http.RequestAborted))));
+
 app.MapPost("/account/logout", async (HttpContext http, SessionStore store, IHttpClientFactory factory) =>
 {
     if (http.User.FindFirstValue("sid") is { } sid)
     {
         if (await store.GetAsync(sid) is { } tokens)
         {
-            try { await factory.CreateClient("api-anon").PostAsJsonAsync("api/v1/auth/logout", new LogoutRequest(tokens.RefreshToken)); }
+            // The device's push subscription travels with the form, so a signed-out device hears nothing more.
+            var device = http.Request.HasFormContentType ? (await http.Request.ReadFormAsync())["pushEndpoint"].ToString() : null;
+            try { await factory.CreateClient("api-anon").PostAsJsonAsync("api/v1/auth/logout", new LogoutRequest(tokens.RefreshToken, string.IsNullOrEmpty(device) ? null : device)); }
             catch (HttpRequestException) { /* token expires on its own */ }
         }
         await store.RemoveAsync(sid);
@@ -274,3 +299,6 @@ app.MapPost("/account/logout", async (HttpContext http, SessionStore store, IHtt
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 app.Run();
+
+/// <summary>A browser's push subscription as app.js sends it.</summary>
+public sealed record PushSubscriptionForm(string? Endpoint, string? P256dh, string? Auth);

@@ -20,6 +20,12 @@ BASE_URL=none npm run puppeteer:smoke        # no app needed: proves Chrome laun
 * `install-banner.mjs` — the PWA install banner on the sign-in page and the shell at 375/768/1440 (synthetic install
   event, Install / Not now / 14-day snooze, iPhone Share steps, standalone, keyboard, touch targets, axe). `INSTALL_USER`
   overrides the account that signs in.
+* `push-notifications.mjs` — notifications on this device (Web Push), a real round trip through Chrome's push service
+  (needs internet): the "Turn on notifications" strip at 375/768/1440 and "Not now"; with permission allowed the device
+  subscribes and Profile shows *This device — On*; *Send a test* and a real announcement arrive as system notifications
+  with their link; a device the server has forgotten is set up again by *Send a test*; *Turn off* and sign-out end the
+  subscription and nothing more arrives. A first message that Chrome's push service drops is sent again (the run says
+  how many sends it took).
 * `session-persistence.mjs` — *Keep me signed in*: persistent cookie, still signed in after closing the browser and after
   a web restart (`RESTART_WEB="<command>"`), encrypted store (`SESSION_DIR=<Sessions:StorePath>`), sign-out, unticked case.
 * `screenshots/` — git-ignored output; copy reviewed images into `docs/screenshots/` if they should be kept.

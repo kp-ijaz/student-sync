@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using StudentSync.Contracts;
 using StudentSync.Infrastructure.Seeding;
@@ -28,6 +29,7 @@ public sealed class ApiFixture : IAsyncLifetime
     private PostgreSqlContainer? _container;
     private string _connection = "";
     public WebApplicationFactory<Program> Factory { get; private set; } = default!;
+    public RecordingPushSender Push { get; } = new();
     /// <summary>Connection string of this run's database; tests that need an empty database swap the catalog name.</summary>
     public string ConnectionString => _connection;
 
@@ -61,6 +63,8 @@ public sealed class ApiFixture : IAsyncLifetime
             b.UseSetting("RateLimits:AuthPerMinute", "10000");
             b.UseSetting("Storage:Local:LocalRootPath", Path.Combine(Path.GetTempPath(), "ss-test-storage-" + database));
             b.UseSetting("Email:Smtp:Host", "");
+            // Notifications to devices are recorded here instead of going to a browser's push service.
+            b.ConfigureTestServices(services => services.AddSingleton<StudentSync.Application.Common.IPushSender>(Push));
         });
         _ = Factory.CreateClient(); // starts the host, migrates and seeds reference data
 
@@ -91,6 +95,28 @@ public sealed class ApiFixture : IAsyncLifetime
     }
 
     public HttpClient Anonymous() => Factory.CreateClient();
+}
+
+/// <summary>Stands in for the browsers' push services: keeps what would have been sent, and can play a subscription that has gone or a service that is down.</summary>
+public sealed class RecordingPushSender : StudentSync.Application.Common.IPushSender
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(StudentSync.Application.Common.PushTarget Target, StudentSync.Application.Common.PushMessage Message)> _sent = new();
+    public System.Collections.Concurrent.ConcurrentDictionary<string, bool> Gone { get; } = new();
+    public System.Collections.Concurrent.ConcurrentDictionary<string, bool> Down { get; } = new();
+    public bool IsConfigured => true;
+    public string? PublicKey => "test-public-key";
+    public bool IsAllowedEndpoint(string endpoint) => StudentSync.Infrastructure.Services.WebPushSender.IsPushService(endpoint);
+
+    public Task<StudentSync.Application.Common.PushResult> SendAsync(StudentSync.Application.Common.PushTarget target, StudentSync.Application.Common.PushMessage message, CancellationToken ct)
+    {
+        if (Gone.ContainsKey(target.Endpoint)) return Task.FromResult(new StudentSync.Application.Common.PushResult(false, true, "Push service answered 410."));
+        if (Down.ContainsKey(target.Endpoint)) return Task.FromResult(new StudentSync.Application.Common.PushResult(false, false, "Push service answered 503."));
+        _sent.Enqueue((target, message));
+        return Task.FromResult(new StudentSync.Application.Common.PushResult(true, false, null));
+    }
+
+    /// <summary>Messages sent to one device.</summary>
+    public List<StudentSync.Application.Common.PushMessage> To(string endpoint) => _sent.Where(x => x.Target.Endpoint == endpoint).Select(x => x.Message).ToList();
 }
 
 public sealed record Client(HttpClient Http, AuthResponse Auth)

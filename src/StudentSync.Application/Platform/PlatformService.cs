@@ -41,7 +41,7 @@ public sealed partial class PlatformService(IAppDbContext db, AccessPolicy acces
     public IReadOnlyList<IntegrationStatusDto> IntegrationStatuses() =>
     [
         new("Email (SMTP)", integrations.Email, integrations.Email ? "Messages are handed to the configured SMTP server." : "Not configured: email notifications are recorded as skipped."),
-        new("Push notifications", integrations.Push, integrations.Push ? "Configured." : "Not configured: no push provider credentials (e.g. Firebase Cloud Messaging)."),
+        new("Push notifications", integrations.Push, integrations.Push ? "Configured." : "Not configured: the server has no push key pair (Push:Vapid, see DEPLOYMENT.md)."),
         new("AI language model", integrations.LanguageModel, integrations.LlmDetail ?? (integrations.LanguageModel ? "Configured." : "Not configured: AI drafts and the student assistant are unavailable; manual notes still work.")),
         new("Transcription provider", integrations.Transcription, integrations.Transcription ? "Configured." : "Not configured: teachers upload transcripts (VTT/SRT/TXT) instead."),
         new("Google Workspace (Meet/Calendar)", integrations.GoogleWorkspace, integrations.GoogleWorkspace ? "OAuth client configured." : "Not configured: teachers paste meeting links manually; ICS export is available."),

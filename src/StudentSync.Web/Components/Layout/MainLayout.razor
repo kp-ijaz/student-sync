@@ -5,6 +5,7 @@
 @inject ToastService Toasts
 @inject ShellState Shell
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 @* Desktop (≥ 1024 px): docked grouped side menu. Phones and tablets: the side menu becomes a drawer and the shell
    mirrors the mobile app — page title in the app bar with the bell and the photo avatar, and a floating four-tab
@@ -45,6 +46,7 @@
     <div class="scrim" @onclick="() => _navOpen = false"></div>
     <div class="main">
         <InstallBanner />
+        <PushDevice Banner="true" />
         <header class="topbar">
             <button class="icon-btn menu-btn" aria-label="@I18n.T(Lang, "Open navigation")" aria-expanded="@(Aria.Bool(_navOpen))" @onclick="() => _navOpen = !_navOpen"><Icon Name="menu" /></button>
             @* Phones/tablets only (CSS): the page title in the app bar, as in the mobile app. Rendered from data-title by CSS so it is
@@ -101,6 +103,7 @@
     private readonly HashSet<string> _expanded = [];
     private UnreadCountsDto _unread = new(0, 0);
     private bool _navOpen;
+    private bool _interactive;
     private Timer? _poll;
     private string Lang => _me?.PreferredLanguage ?? "en";
     // Page title published by PageHeader, else the current tab or menu item (e.g. "Home" on the dashboards).
@@ -128,9 +131,11 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender || _me is null) return;
+        _interactive = true;
         Realtime.NotificationReceived += OnNotification;
         Realtime.MessageReceived += OnMessage;
         await Realtime.StartAsync();
+        await RefreshUnread();
         // Fallback refresh in case the real-time channel is unavailable.
         _poll = new Timer(_ => InvokeAsync(RefreshUnread), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
     }
@@ -166,7 +171,13 @@
     private async Task RefreshUnread()
     {
         try { _unread = await Api.GetAsync<UnreadCountsDto>("notifications/unread"); StateHasChanged(); }
-        catch (ApiException) { }
+        catch (ApiException) { return; }
+        // The count on the installed app's icon follows the bell.
+        if (_interactive)
+        {
+            try { await JS.InvokeVoidAsync("ss.badge", _unread.Notifications); }
+            catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { }
+        }
     }
 
     public ValueTask DisposeAsync()

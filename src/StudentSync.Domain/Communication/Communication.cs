@@ -104,11 +104,17 @@ public class NotificationPreference : Entity
     public string MutedTypes { get; set; } = "";
 }
 
+/// <summary>
+/// A device that receives push notifications for one user. For a browser or installed web app (Web Push) Token is the
+/// subscription's address and P256dh/Auth are its keys; a device belongs to whoever signed in on it last.
+/// </summary>
 public class DeviceRegistration : Entity
 {
     public Guid UserId { get; set; }
     public string Platform { get; set; } = "";
     public string Token { get; set; } = "";
+    public string? P256dh { get; set; }
+    public string? Auth { get; set; }
     public DateTime RegisteredAtUtc { get; set; }
     public DateTime LastSeenAtUtc { get; set; }
 }

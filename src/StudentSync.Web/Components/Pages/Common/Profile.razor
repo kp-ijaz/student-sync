@@ -65,15 +65,16 @@
                 @if (_prefs is not null)
                 {
                     <div class="stack">
-                        <p class="small muted" style="margin:0">In-app notifications are always on. External delivery:</p>
+                        <PushDevice />
+                        <p class="small muted" style="margin:0">Notifications inside the app are always on. Also send them by:</p>
                         <label class="check"><input type="checkbox" @bind="_email" /> Email @if (!_prefs.EmailProviderConfigured) { <span class="badge slate">Not configured by your institution</span> }</label>
-                        <label class="check"><input type="checkbox" @bind="_push" /> Push notifications @if (!_prefs.PushProviderConfigured) { <span class="badge slate">Not available yet</span> }</label>
+                        <label class="check"><input type="checkbox" @bind="_push" /> Notifications on my devices @if (!_prefs.PushProviderConfigured) { <span class="badge slate">Not available yet</span> }</label>
                         <div class="form-grid">
                             <div class="field"><label for="qs">Quiet hours from</label><input id="qs" type="time" class="input" @bind="_quietStart" /></div>
                             <div class="field"><label for="qe">until</label><input id="qe" type="time" class="input" @bind="_quietEnd" /></div>
                         </div>
-                        <span class="help">External notifications are held until quiet hours end (in your time zone).</span>
-                        <div class="field"><span class="label">Mute for email and push</span>
+                        <span class="help">Emails and device notifications are held until quiet hours end (in your time zone).</span>
+                        <div class="field"><span class="label">Mute for email and devices</span>
                             <div class="pill-list">@foreach (var nt in Enum.GetValues<NotificationType>()) { <label class="check small"><input type="checkbox" checked="@_muted.Contains(nt)" @onchange="e => { if (e.Value is true) _muted.Add(nt); else _muted.Remove(nt); }" /> @nt</label> }</div></div>
                         <div class="form-actions" style="margin-top:8px"><button class="btn btn-primary" @onclick="SavePrefs" disabled="@Busy">Save preferences</button></div>
                     </div>

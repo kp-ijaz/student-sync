@@ -236,6 +236,10 @@ public static class LearningEndpoints
         m.MapGet("/notifications/preferences", (NotificationQueryService s, CancellationToken ct) => s.PreferencesAsync(ct));
         m.MapPut("/notifications/preferences", async (UpdateNotificationPreferencesRequest r, NotificationQueryService s, CancellationToken ct) => { await s.SavePreferencesAsync(r, ct); return Results.NoContent(); });
         m.MapPost("/devices", async (RegisterDeviceRequest r, NotificationQueryService s, CancellationToken ct) => { await s.RegisterDeviceAsync(r, ct); return Results.NoContent(); });
+        m.MapGet("/notifications/push", (NotificationQueryService s) => s.PushSetup());
+        m.MapPost("/notifications/push/test", (NotificationQueryService s, CancellationToken ct) => s.SendTestAsync(ct));
+        // A browser subscription's token is a web address, which does not fit in a path.
+        m.MapPost("/devices/remove", async (UnregisterDeviceRequest r, NotificationQueryService s, CancellationToken ct) => { await s.UnregisterDeviceAsync(r.Token ?? "", ct); return Results.NoContent(); });
         m.MapDelete("/devices/{token}", async (string token, NotificationQueryService s, CancellationToken ct) => { await s.UnregisterDeviceAsync(token, ct); return Results.NoContent(); });
     }
 

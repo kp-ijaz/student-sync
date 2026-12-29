@@ -808,6 +808,9 @@ internal static class ModelConfiguration
         b.Entity<NotificationPreference>().HasIndex(x => x.UserId).IsUnique();
         Fk<NotificationPreference, AppUser>(b, x => x.UserId, C);
         b.Entity<DeviceRegistration>().HasIndex(x => x.Token).IsUnique();
+        b.Entity<DeviceRegistration>().Property(x => x.Token).HasMaxLength(1000);
+        b.Entity<DeviceRegistration>().Property(x => x.P256dh).HasMaxLength(200);
+        b.Entity<DeviceRegistration>().Property(x => x.Auth).HasMaxLength(100);
         Fk<DeviceRegistration, AppUser>(b, x => x.UserId, C);
 
         // ---------- AI ----------

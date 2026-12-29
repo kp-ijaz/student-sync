@@ -1,0 +1,62 @@
+@* Notifications on this device (Web Push): the same notifications as in the app, shown by the phone or computer
+   itself, also while the app is closed. Two forms: the strip at the top of the page that offers to turn them on
+   (Banner), and the "This device" block on Profile. Everything is rendered hidden; wwwroot/js/app.js shows the part
+   that fits what this browser reports (on, off, blocked, iPhone not yet on the Home Screen, not supported). The
+   browser only asks for permission in answer to a tap, so the buttons are handled there, not over the live connection. *@
+@inject ApiClient Api
+@inject PushKeyReader Keys
+
+@if (Banner)
+{
+    <ss-push class="install-banner" data-variant="banner" data-key="@_key" data-user="@_user" role="region" aria-label="Notifications on this device" hidden>
+        <IconTile Icon="bell" Tone="orange" Size="sm" />
+        <div class="install-text">
+            <strong>Turn on notifications</strong>
+            <span>Class reminders, messages and results reach this device, even when the app is closed.</span>
+            <span data-push-note role="status" hidden></span>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" data-push-action="enable">Turn on</button>
+        <button type="button" class="icon-btn" data-push-action="dismiss" aria-label="Not now"><Icon Name="x" /></button>
+    </ss-push>
+}
+else
+{
+    <ss-push class="push-device" data-key="@_key" data-user="@_user">
+        <div class="row-between">
+            <div class="grow">
+                <strong>This device</strong>
+                <div class="caption" data-push-mode="on" hidden>Notifications arrive here, even when the app is closed.</div>
+                <div class="caption" data-push-mode="off" hidden>Notifications are off on this device.</div>
+                <div class="caption" data-push-mode="blocked" hidden>Notifications are blocked for this app. Allow them in your device or browser settings, then open this page again.</div>
+                <div class="caption" data-push-mode="ios" hidden>On iPhone and iPad, first add the app to your Home Screen (Share button, then “Add to Home Screen”) and open it from there.</div>
+                <div class="caption" data-push-mode="unsupported" hidden>This browser cannot show notifications. Try the latest Chrome, Edge, Firefox or Safari.</div>
+                <div class="caption" data-push-mode="unavailable" hidden>Notifications on devices are not available yet.</div>
+            </div>
+            <span class="badge green" data-push-mode="on" hidden>On</span>
+            <span class="badge slate" data-push-mode="off blocked ios unsupported unavailable" hidden>Off</span>
+        </div>
+        <div class="push-actions">
+            <button type="button" class="btn btn-primary" data-push-mode="off" data-push-action="enable" hidden>Turn on notifications</button>
+            <button type="button" class="btn btn-secondary" data-push-mode="on" data-push-action="test" hidden>Send a test</button>
+            <button type="button" class="btn btn-ghost" data-push-mode="on" data-push-action="disable" hidden>Turn off</button>
+        </div>
+        <p class="help" data-push-note role="status" hidden></p>
+    </ss-push>
+}
+
+@code {
+    /// <summary>The strip that offers to turn notifications on; otherwise the "This device" block.</summary>
+    [Parameter] public bool Banner { get; set; }
+    private string? _key;
+    private string? _user;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _user = (await Api.MeAsync()).Id.ToString("N");
+            _key = await Keys.GetAsync(Api);
+        }
+        catch (ApiException) { /* signed out: the layout sends the person to sign in */ }
+    }
+}

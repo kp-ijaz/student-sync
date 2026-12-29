@@ -2,6 +2,52 @@
 
 Last updated: 2026-11-04. "Verified" means exercised by an automated test that was run and passed, or checked in a real browser. Anything not listed as verified has only been built/compiled.
 
+## Notifications on devices: Web Push (2026-12-29, owner request)
+
+Built: every in-app notification is also sent to the person's devices with the open Web Push standard — Android
+(browser or installed app), iPhone/iPad (installed to the Home Screen, iOS 16.4+) and desktop Chrome, Edge, Firefox and
+Safari — and shown by the device itself, also while the app is closed; a tap opens the page it is about; the installed
+app's icon carries the unread count. No third-party account: the server signs with its own key pair (`Push:Vapid`,
+`push-keys` command) and encrypts each message for one device (`Infrastructure/Services/WebPush.cs`, RFC 8291/8292, no
+new package). A strip in the shell offers "Turn on notifications" (after the install offer, 14-day "Not now"); Profile
+has *This device* (on/off, blocked, iPhone not yet installed, not supported) with *Send a test*. A device belongs to
+whoever signed in on it last, is removed at sign-out, and is forgotten when its push service says it has gone. The
+existing switches apply (Profile ▸ "Notifications on my devices", quiet hours, muted kinds). The server only ever posts
+to the browsers' push services. Migration `AddWebPushDevices` (two nullable columns, a longer token; no data change).
+
+Verified: unit `WebPushTests` (18: the RFC 8291 worked example byte for byte, token signature, message size in any
+script, address allow-list, bad keys); integration `PushTests` (7: delivery once with link, registration rules, device
+ownership, sign-out, gone devices, the off switch, test message); full suites 400 unit / 200 integration passed.
+Puppeteer `push-notifications.mjs`, a real round trip through Chrome's push service (messages accepted by FCM, decrypted
+and shown by Chrome): 26/26 in three consecutive runs at 375/768/1440 after the last change, no console errors or
+failed requests (24/24 in six runs before the two recovery checks were added).
+
+Re-verified after Docker Desktop died on a full disk (2026-12-29): the integration suite and the browser check were
+run against a throwaway PostgreSQL 16 on this Mac (`STUDENTSYNC_TEST_SQL`), not the PostgreSQL 18 container. `PushTests`
+7/7; full suite 200/200 in 12 of 14 runs — the two failing runs were both
+`IntegrationSettingsTests.Sms_and_payment_checks_call_the_provider_and_report_its_answer` (two tests share the fake SMS
+provider and one read the other's request; not part of this work, still to fix).
+
+Found in that re-run and fixed: the first message to a just-made subscription is sometimes refused or dropped by
+Chrome's push service. When it answered "unknown device" the server forgot the device while the page still said "On".
+Now *Send a test* that reaches no device subscribes the device afresh and says so ("…set up again: send another
+test"), and the sender logs the push service's host and answer for refused, unreachable and timed-out sends (never the
+address). The browser check presses *Send a test* again when a message does not arrive, as a person would, and
+reports how many presses it took (once in ten runs it took two).
+
+Not verified: a real iPhone or Android phone, Firefox and Safari (same standard, different push services); PostgreSQL
+18 for the two late changes. Limits: an expired session keeps its
+device subscribed until someone signs in or out there; opening a notification does not mark it read; a device the
+server forgot during an ordinary notification (not a test) is re-saved only when the browser's own subscription
+changes or the person presses *Send a test*; the parked Flutter app has no sender.
+
+Deployed 2026-12-29 (owner: "deploy to the live"): database backed up first; key pair made once and stored in the
+server's `api.env` (copy in the private deploy folder; `Push__Vapid__Subject=https://app.bellmates.org`); migration
+`AddWebPushDevices` applied at API start; API and web redeployed. Checked: health and sign-in pages 200, the live
+`service-worker.js` and `app.js` are the new ones, the running API has the three settings and logs no errors, and the
+API VM reaches the Google, Apple and Mozilla push services. Not checked live: an actual notification arriving, because
+that needs a signed-in person to press *Turn on* (real accounts are not used for testing).
+
 ## Add classes: booked classes, hours first, own time (2026-12-26, owner request)
 
 Built: on `/sessions/new` the picked student's hours ("Add hours for … first" blocks; `GET /sessions/student-hours/{id}`),
@@ -358,7 +404,7 @@ The owner decided Student Sync is for **one institute only** (not white-label Sa
 
 ## Not implemented / limitations (honest list)
 
-* **External providers not configured:** Claude API key (AI drafts and assistant inactive), automatic transcription provider (teachers upload transcripts), push notifications (FCM/APNs adapter not implemented — interface + device registration only), Google Meet/Calendar OAuth (manual meeting links and ICS export instead), payment/billing provider (subscriptions managed manually).
+* **External providers not configured:** Claude API key (AI drafts and assistant inactive), automatic transcription provider (teachers upload transcripts), push notifications (built 2026-12-29 as Web Push for the web app and installed PWA on Android, iOS and desktop; needs the server key pair `Push__Vapid__*`, see DEPLOYMENT.md; the parked Flutter app has no sender), Google Meet/Calendar OAuth (manual meeting links and ICS export instead), payment/billing provider (subscriptions managed manually).
 * **Teacher subjects connect everything (2026-11-13):** a teacher creates classes, questions, exams and assignments only
   in the subjects on their profile (`AccessPolicy.EnsureTeachesSubjectAsync`, 400 with a plain reason; admins unlimited);
   subject pickers call `GET /academics/subjects?mine=true`. `TeacherSubjectsTests` covers it. The teacher's Students menu
@@ -387,7 +433,7 @@ The owner decided Student Sync is for **one institute only** (not white-label Sa
 1. `docker compose up -d postgres mailpit`
 2. `dotnet run --project src/StudentSync.Api -- seed-demo`, then run API and Web (see DEVELOPMENT.md).
 3. Re-run the three test suites before and after changes.
-4. Next increments, in priority order: push notifications (FCM), S3/Azure Blob `IFileStorage`, Google Meet/Calendar OAuth, fees module, full content localisation, visual regression baselines.
+4. Next increments, in priority order: S3/Azure Blob `IFileStorage`, Google Meet/Calendar OAuth, fees module, full content localisation, visual regression baselines.
 
 ## Daily experience and one-to-one scheduling — 2026-11-12
 

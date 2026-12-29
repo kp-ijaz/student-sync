@@ -98,6 +98,185 @@ window.ss = {
   if (window.Blazor && window.Blazor.addEventListener) window.Blazor.addEventListener("enhancedload", update);
 })();
 
+// Notifications on this device (PushDevice.razor), with the open Web Push standard: Android, iPhone/iPad (installed
+// to the Home Screen, iOS 16.4+) and desktop browsers. The browser gives this device a subscription (an address at its
+// own push service plus two keys); the server keeps it for the signed-in person and sends there. Rules:
+//  - permission is asked only in answer to a tap on "Turn on";
+//  - once allowed, the device follows whoever is signed in: it is saved again after every sign-in and removed on
+//    sign-out, so nobody receives the previous person's notifications;
+//  - "Turn off" on Profile is remembered on this device until the person turns it on again.
+(function () {
+  const OFF = "ss-push-off", SAVED = "ss-push-saved", SNOOZE = "ss-push-dismissed", SNOOZE_MS = 14 * 24 * 60 * 60 * 1000;
+  const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const installed = () => window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const set = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* private mode */ } };
+  let sub = null, busy = false, note = "", synced = null, syncedFor = null;
+
+  // The server's public key and the signed-in person, from the element the page rendered.
+  // (Blazor sets the attributes one by one: nothing is known until both are there.)
+  const conf = () => {
+    const el = [...document.querySelectorAll("ss-push[data-key][data-user]")].find((e) => e.dataset.key && e.dataset.user);
+    return el ? { key: el.dataset.key, user: el.dataset.user } : null;
+  };
+  const permission = () => (supported ? Notification.permission : "denied");
+  const mode = () => {
+    if (!supported) return ios && !installed() ? "ios" : "unsupported";
+    if (!conf()) return "unavailable";
+    if (permission() === "denied") return "blocked";
+    return sub ? "on" : "off";
+  };
+  const snoozed = () => Date.now() - Number(get(SNOOZE) || 0) < SNOOZE_MS;
+  const update = () => {
+    const m = mode();
+    // One strip at a time: the offer to install the app comes first.
+    const installOffer = !!document.querySelector("ss-install-banner:not([hidden])");
+    document.querySelectorAll("ss-push").forEach((el) => {
+      if (el.dataset.variant === "banner") el.hidden = !(m === "off" && permission() === "default" && !snoozed() && !installOffer) && !(note && !el.hidden);
+      el.querySelectorAll("[data-push-mode]").forEach((c) => { c.hidden = !c.dataset.pushMode.split(" ").includes(m); });
+      el.querySelectorAll("[data-push-note]").forEach((c) => { if (c.textContent !== note) c.textContent = note; c.hidden = !note; });
+      el.querySelectorAll("[data-push-action]").forEach((b) => { b.disabled = busy; });
+    });
+  };
+
+  const bytes = (b64url) => {
+    const s = atob(b64url.replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from(s, (c) => c.charCodeAt(0));
+  };
+  // A subscription made with another server key (the key pair was replaced) no longer works: make a new one.
+  const sameKey = (s, key) => {
+    const have = s.options && s.options.applicationServerKey;
+    if (!have) return true;
+    const a = new Uint8Array(have), b = bytes(key);
+    return a.length === b.length && a.every((v, i) => v === b[i]);
+  };
+  const post = (path, body) => fetch(path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  const save = async (s, user) => {
+    const keys = s.toJSON().keys || {};
+    const res = await post("/account/push", { endpoint: s.endpoint, p256dh: keys.p256dh, auth: keys.auth });
+    if (!res.ok) throw new Error("save " + res.status);
+    set(SAVED, user + "|" + s.endpoint);
+  };
+  // One at a time: two subscriptions made at once could leave the server holding one the browser has dropped.
+  let queue = Promise.resolve();
+  const subscribe = () => (queue = queue.catch(() => {}).then(subscribeNow));
+  const subscribeNow = async () => {
+    const c = conf();
+    const reg = await navigator.serviceWorker.ready;
+    let s = await reg.pushManager.getSubscription();
+    if (s && !sameKey(s, c.key)) { await s.unsubscribe(); s = null; }
+    if (!s) s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(c.key) });
+    await save(s, c.user);
+    sub = s;
+  };
+
+  // Once per page: read this device's state, and keep an allowed device saved for whoever is signed in now.
+  // (The page holds this element twice on Profile, and Blazor renders it twice: still one read and one save.)
+  const sync = () => {
+    const c = conf();
+    // While Blazor is still filling the element there is no key yet: wait for it, and never start twice for one person.
+    if (!c) { update(); return synced || Promise.resolve(); }
+    const who = c.key + "|" + c.user;
+    if (syncedFor !== who) { syncedFor = who; synced = read(c).catch(() => {}).then(update); }
+    return synced;
+  };
+  const read = async (c) => {
+    if (!supported || !c) return;
+    const reg = await navigator.serviceWorker.ready;
+    sub = await reg.pushManager.getSubscription();
+    if (permission() !== "granted" || get(OFF) === "1") return;
+    if (sub && sameKey(sub, c.key) && get(SAVED) === c.user + "|" + sub.endpoint) return;
+    try { await subscribe(); } catch { sub = await reg.pushManager.getSubscription().catch(() => null); /* tried again on the next page */ }
+  };
+
+  const act = async (action) => {
+    if (action === "dismiss") { set(SNOOZE, String(Date.now())); note = ""; update(); return; }
+    if (busy) return;
+    busy = true; note = ""; update();
+    // Asked here, at once, inside the tap: browsers (iOS above all) refuse a permission question that does not answer one.
+    let asked = null;
+    if (action === "enable") { try { asked = Promise.resolve(Notification.requestPermission()); } catch { asked = Promise.resolve("denied"); } }
+    try {
+      await (synced || Promise.resolve()); // let the first read of this device finish
+      if (action === "enable") {
+        const answer = await asked;
+        if (answer === "granted") {
+          set(OFF, null);
+          try { await subscribe(); note = "Notifications are on for this device."; }
+          catch { note = "Notifications could not be turned on. Check your connection and try again."; }
+        }
+      } else if (action === "disable") {
+        set(OFF, "1");
+        if (sub) {
+          const s = sub;
+          sub = null; set(SAVED, null);
+          await post("/account/push/off", { endpoint: s.endpoint }).catch(() => {});
+          await s.unsubscribe().catch(() => {});
+        }
+      } else if (action === "test") {
+        const res = await post("/account/push/test");
+        const sent = res.ok ? (await res.json()).devices : -1;
+        if (sent > 0) note = "Sent. It should arrive in a moment.";
+        else if (sent < 0) note = "The test could not be sent. Try again in a moment.";
+        else {
+          // The push service no longer knows this device (the server has forgotten it too): subscribe it afresh.
+          try {
+            set(SAVED, null);
+            if (sub) { await sub.unsubscribe().catch(() => {}); sub = null; }
+            await subscribe();
+            note = "This device had stopped receiving notifications. It is set up again: send another test.";
+          } catch { note = "This device is no longer receiving notifications. Turn them off and on again."; }
+        }
+      }
+    } catch { note = "Something went wrong. Try again."; }
+    busy = false; update();
+    // The line under the buttons is a passing confirmation, not a lasting state.
+    const shown = note;
+    if (shown) setTimeout(() => { if (note === shown) { note = ""; update(); } }, 8000);
+  };
+
+  document.addEventListener("click", (e) => {
+    const button = e.target instanceof Element ? e.target.closest("ss-push [data-push-action]") : null;
+    if (button) act(button.dataset.pushAction);
+    // The install strip may have just been closed, which makes room for this one.
+    else if (e.target instanceof Element && e.target.closest("[data-install-action]")) setTimeout(update, 0);
+  });
+  // Sign-out: tell the server which device this is (it stops sending here) and drop the subscription.
+  document.addEventListener("submit", (e) => {
+    const form = e.target;
+    if (!sub || !form || !form.action || !form.action.endsWith("/account/logout")) return;
+    const input = document.createElement("input");
+    input.type = "hidden"; input.name = "pushEndpoint"; input.value = sub.endpoint;
+    form.appendChild(input);
+    set(SAVED, null);
+    sub.unsubscribe().catch(() => {});
+  });
+  window.addEventListener("beforeinstallprompt", () => setTimeout(update, 0));
+  window.addEventListener("appinstalled", () => setTimeout(update, 0));
+  customElements.define("ss-push", class extends HTMLElement {
+    // Blazor attaches the element first and fills it afterwards (and again when the page becomes interactive), so the
+    // state is applied whenever its content arrives, not only now.
+    connectedCallback() {
+      update();
+      this.filled = new MutationObserver(update);
+      this.filled.observe(this, { childList: true, subtree: true });
+      sync();
+    }
+    disconnectedCallback() { if (this.filled) this.filled.disconnect(); }
+    // The key arrives with the interactive render when the first one could not read it.
+    static get observedAttributes() { return ["data-key", "data-user"]; }
+    attributeChangedCallback() { if (this.isConnected) { sync(); update(); } }
+  });
+  if (window.Blazor && window.Blazor.addEventListener) window.Blazor.addEventListener("enhancedload", update);
+
+  // The number on the installed app's icon (where the device supports it) follows the unread notifications.
+  window.ss.badge = (count) => {
+    if (!navigator.setAppBadge) return;
+    (count > 0 ? navigator.setAppBadge(count) : navigator.clearAppBadge()).catch(() => {});
+  };
+})();
+
 // Tab bars (role="tablist", e.g. PillTabs and .tabs): Left/Right/Home/End move to and select the neighbouring tab,
 // following the WAI-ARIA tabs pattern (automatic activation).
 document.addEventListener("keydown", (e) => {

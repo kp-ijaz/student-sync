@@ -46,7 +46,8 @@ public sealed class NotificationDeliveryJob(IAppDbContext db, IEmailSender email
         if (EmailTypes.Contains(n.Type))
             await DeliverEmailAsync(n, u.Email!, u.FullName, !await email.IsConfiguredForAsync(n.TenantId, ct) ? "Email provider not configured" : muted || !prefs.EmailEnabled ? "Disabled by user preference" : u.IsDemo ? "Demo account" : null, ct);
 
-        var devices = await db.Devices.Where(d => d.UserId == u.Id).ToListAsync(ct);
+        // Browsers and installed web apps (Web Push). Rows of other platforms have no sender in this phase.
+        var devices = await db.Devices.Where(d => d.UserId == u.Id && d.Platform == "web" && d.P256dh != null && d.Auth != null).ToListAsync(ct);
         if (devices.Count > 0)
         {
             var skip = !push.IsConfigured ? "Push provider not configured" : muted || !prefs.PushEnabled ? "Disabled by user preference" : null;
@@ -54,15 +55,40 @@ public sealed class NotificationDeliveryJob(IAppDbContext db, IEmailSender email
             if (delivery.Status is DeliveryStatus.Pending)
             {
                 if (skip is not null) Complete(delivery, DeliveryStatus.Skipped, null, skip);
-                else
-                {
-                    DeliveryResult? last = null;
-                    foreach (var d in devices) last = await push.SendAsync(d.Token, n.Title, n.Body, n.Link, ct);
-                    Complete(delivery, last?.Accepted == true ? DeliveryStatus.Accepted : DeliveryStatus.Failed, last?.ProviderMessageId, last?.Error);
-                }
+                else await DeliverPushAsync(n, delivery, devices, ct);
             }
         }
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// One message per device. Accepted once any device took it; a device the push service no longer knows is forgotten.
+    /// When every device failed for a passing reason it is tried again (the tag makes a repeat replace, not stack).
+    /// </summary>
+    private async Task DeliverPushAsync(Notification n, NotificationDelivery delivery, List<DeviceRegistration> devices, CancellationToken ct)
+    {
+        delivery.Attempts++;
+        var unread = await db.Notifications.CountAsync(x => x.UserId == n.UserId && x.ReadAtUtc == null, ct);
+        var message = new PushMessage(n.Title, n.Body, n.Link, n.Id.ToString("N"), unread);
+        var accepted = 0;
+        string? error = null;
+        // All devices at once: a phone that answers slowly does not hold the others back.
+        var results = await Task.WhenAll(devices.Select(d => push.SendAsync(new PushTarget(d.Token, d.P256dh!, d.Auth!), message, ct)));
+        foreach (var (d, result) in devices.Zip(results))
+        {
+            if (result.Accepted) accepted++;
+            else if (result.Gone) db.Devices.Remove(d);
+            else error = result.Error;
+        }
+        if (accepted > 0) Complete(delivery, DeliveryStatus.Accepted, null, null);
+        else if (error is null) Complete(delivery, DeliveryStatus.Skipped, null, "No device is subscribed any more");
+        else if (delivery.Attempts >= 3) Complete(delivery, DeliveryStatus.Failed, null, error);
+        else
+        {
+            delivery.LastError = error;
+            logger.LogWarning("Push delivery attempt {Attempt} failed for notification {Id}", delivery.Attempts, n.Id);
+            jobs.Schedule<NotificationDeliveryJob>(j => j.DeliverAsync(n.Id, CancellationToken.None), TimeSpan.FromMinutes(2 * delivery.Attempts));
+        }
     }
 
     private async Task DeliverEmailAsync(Notification n, string address, string name, string? skipReason, CancellationToken ct)

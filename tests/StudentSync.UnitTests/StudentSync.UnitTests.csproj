@@ -26,6 +26,8 @@
   <ItemGroup>
     <!-- Pure web display rules (no UI dependencies), compiled in so they can be tested without referencing the web app. -->
     <Compile Include="..\..\src\StudentSync.Web\Services\EnquiryFields.cs" Link="Web\EnquiryFields.cs" />
+    <!-- Push message encryption has no dependencies beyond the framework: checked against the published test vector. -->
+    <Compile Include="..\..\src\StudentSync.Infrastructure\Services\WebPush.cs" Link="Linked\WebPush.cs" />
     <Compile Include="..\..\src\StudentSync.Web\Services\BlogTopics.cs" Link="Web\BlogTopics.cs" />
     <Compile Include="..\..\src\StudentSync.Web\Services\TeachingRules.cs" Link="Web\TeachingRules.cs" />
     <Compile Include="..\..\src\StudentSync.Web\Services\StudentViews.cs" Link="Web\StudentViews.cs" />

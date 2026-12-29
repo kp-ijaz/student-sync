@@ -68,6 +68,13 @@ public sealed class ApiClient(HttpClient http, SessionStore store, Authenticatio
     public static readonly JsonSerializerOptions Json = SessionStore.Json;
     private string? _sid;
 
+    /// <summary>For plain endpoints (outside a Blazor page), where the session comes from the request's cookie.</summary>
+    public ApiClient ForSession(ClaimsPrincipal user)
+    {
+        _sid = user.FindFirstValue("sid") ?? throw new ApiException(401, "unauthenticated", "Your session has ended. Please sign in again.", null, null);
+        return this;
+    }
+
     private async Task<string> SidAsync()
     {
         if (_sid is not null) return _sid;

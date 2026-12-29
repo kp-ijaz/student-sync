@@ -49,19 +49,65 @@ public sealed class NotificationQueryService(IAppDbContext db, ICurrentUser user
         await db.SaveChangesAsync(ct);
     }
 
+    public PushSetupDto PushSetup() => new(push.PublicKey);
+
+    /// <summary>
+    /// Remembers a device for the signed-in person. A device has one owner: registering it again (someone else signs
+    /// in on the same phone) moves it, so nobody receives the previous person's notifications.
+    /// </summary>
     public async Task RegisterDeviceAsync(RegisterDeviceRequest r, CancellationToken ct)
     {
-        var token = Text.Required(r.Token, "token", 500);
+        var token = Text.Required(r.Token, "token", 1000);
         var platform = Text.Required(r.Platform, "platform", 20).ToLowerInvariant();
         if (platform is not ("android" or "ios" or "web")) throw RequestValidationException.For("platform", "Platform must be android, ios or web.");
-        var d = await db.Devices.FirstOrDefaultAsync(x => x.Token == token, ct);
-        if (d is null) db.Devices.Add(d = new DeviceRegistration { Token = token, RegisteredAtUtc = clock.UtcNow });
-        d.UserId = user.UserId; d.Platform = platform; d.LastSeenAtUtc = clock.UtcNow;
-        await db.SaveChangesAsync(ct);
+        string? p256dh = null, auth = null;
+        if (platform == "web")
+        {
+            // The server will post to this address, so it must be one of the browsers' push services and nothing else.
+            if (!push.IsAllowedEndpoint(token)) throw RequestValidationException.For("token", "This is not a browser push subscription.");
+            p256dh = Text.Required(r.P256dh, "p256dh", 200);
+            auth = Text.Required(r.Auth, "auth", 100);
+            // The browser's public key is a 65-byte point, its secret 16 bytes; anything else could never be sent to.
+            if (KeyBytes(p256dh) is not { Length: 65 } point || point[0] != 4) throw RequestValidationException.For("p256dh", "This is not a browser push subscription.");
+            if (KeyBytes(auth) is not { Length: 16 }) throw RequestValidationException.For("auth", "This is not a browser push subscription.");
+        }
+        var now = clock.UtcNow;
+        var me = user.UserId;
+        // Update first, add only when it is new: two tabs registering the same device at once both succeed.
+        for (var attempt = 0; ; attempt++)
+        {
+            var updated = await db.Devices.Where(x => x.Token == token).ExecuteUpdateAsync(u => u.SetProperty(x => x.UserId, me).SetProperty(x => x.Platform, platform)
+                .SetProperty(x => x.P256dh, p256dh).SetProperty(x => x.Auth, auth).SetProperty(x => x.LastSeenAtUtc, now), ct);
+            if (updated > 0) return;
+            var d = new DeviceRegistration { UserId = me, Platform = platform, Token = token, P256dh = p256dh, Auth = auth, RegisteredAtUtc = now, LastSeenAtUtc = now };
+            db.Devices.Add(d);
+            try { await db.SaveChangesAsync(ct); return; }
+            catch (DbUpdateException) when (attempt == 0) { db.Devices.Remove(d); } // the other tab added it: update it
+        }
     }
 
     public async Task UnregisterDeviceAsync(string token, CancellationToken ct)
         => await db.Devices.Where(d => d.Token == token && d.UserId == user.UserId).ExecuteDeleteAsync(ct);
+
+    /// <summary>Sends "notifications are on" to the signed-in person's own devices, so they can see it arrive.</summary>
+    public async Task<PushTestResult> SendTestAsync(CancellationToken ct)
+    {
+        if (!push.IsConfigured) throw new ConflictException("Notifications on devices are not set up on this server yet.", "push_not_configured");
+        var devices = await db.Devices.Where(d => d.UserId == user.UserId && d.Platform == "web" && d.P256dh != null && d.Auth != null).ToListAsync(ct);
+        var message = new PushMessage("Notifications are on", "This is how messages about classes, work and results will arrive on this device.", "/notifications", "test");
+        var results = await Task.WhenAll(devices.Select(d => push.SendAsync(new PushTarget(d.Token, d.P256dh!, d.Auth!), message, ct)));
+        var accepted = results.Count(r => r.Accepted);
+        foreach (var (d, result) in devices.Zip(results)) if (result.Gone) db.Devices.Remove(d);
+        await db.SaveChangesAsync(ct);
+        return new PushTestResult(accepted);
+    }
+
+    private static byte[]? KeyBytes(string base64Url)
+    {
+        var s = base64Url.Replace('-', '+').Replace('_', '/');
+        try { return Convert.FromBase64String(s.PadRight(s.Length + (4 - s.Length % 4) % 4, '=')); }
+        catch (FormatException) { return null; }
+    }
 
     public static List<NotificationType> ParseMuted(string? muted) =>
         (muted ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => Enum.TryParse<NotificationType>(x, out var t) ? (NotificationType?)t : null)

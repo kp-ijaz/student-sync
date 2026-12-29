@@ -115,6 +115,13 @@ builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => 
 var app = builder.Build();
 
 // ---------- Command-line maintenance commands ----------
+// push-keys: prints a new key pair for push notifications (Push__Vapid__PublicKey / PrivateKey). Needs no database.
+if (args.Length > 0 && args[0] == "push-keys")
+{
+    var (publicKey, privateKey) = StudentSync.Infrastructure.Services.WebPushCrypto.GenerateKeys();
+    Console.WriteLine($"Push__Vapid__PublicKey={publicKey}\nPush__Vapid__PrivateKey={privateKey}");
+    return;
+}
 if (args.Length > 0 && args[0] is "migrate" or "seed-demo" or "reset-demo" or "load-catalogue" or CreateInstitutionCommand.Name)
 {
     await RunCommandAsync(app, args);

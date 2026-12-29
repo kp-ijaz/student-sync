@@ -230,10 +230,24 @@ public interface IIntegrationClients
     Task<DeliveryResult> VerifyPaymentKeysAsync(PaymentSettings settings, CancellationToken ct);
 }
 
+/// <summary>A browser's push subscription (Web Push): where to send, and the two keys the message is encrypted with.</summary>
+public sealed record PushTarget(string Endpoint, string P256dh, string Auth);
+
+/// <summary>What the device shows. Tag: a later message with the same tag replaces the earlier one. Unread: the app-icon count.</summary>
+public sealed record PushMessage(string Title, string Body, string? Link, string? Tag = null, int? Unread = null);
+
+/// <summary>Gone = the push service says this subscription no longer exists, so it should be forgotten.</summary>
+public sealed record PushResult(bool Accepted, bool Gone, string? Error);
+
+/// <summary>Sends notifications to browsers and installed web apps (Android, iOS, desktop) through their push services.</summary>
 public interface IPushSender
 {
     bool IsConfigured { get; }
-    Task<DeliveryResult> SendAsync(string deviceToken, string title, string body, string? link, CancellationToken ct);
+    /// <summary>The public key a browser subscribes with (VAPID application server key, base64url); null when not configured.</summary>
+    string? PublicKey { get; }
+    /// <summary>True when the address belongs to a known browser push service; nothing is ever sent anywhere else.</summary>
+    bool IsAllowedEndpoint(string endpoint);
+    Task<PushResult> SendAsync(PushTarget target, PushMessage message, CancellationToken ct);
 }
 
 public sealed record LlmResult(bool Success, string? Text, int InputTokens, int OutputTokens, string? Error, decimal EstimatedCostUsd = 0);

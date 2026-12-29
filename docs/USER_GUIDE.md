@@ -72,6 +72,10 @@ Student Sync can be installed from the browser and then opens from the home scre
 * **Calendar** — your children's classes in your time zone; export to your calendar app (.ics).
 * **Messages** — contact your children's teachers if your institution allows it.
 * **Notifications** — absences, new assignments, results, schedule changes and a weekly summary. Choose email and quiet hours under *Profile*.
+  To get them on your phone or computer like any other app, tap **Turn on** in the strip at the top (or *Profile ▸ This
+  device ▸ Turn on notifications*) and allow them when the device asks. On iPhone and iPad, first add the app to the Home
+  Screen (Share ▸ *Add to Home Screen*) and open it from there. *Send a test* shows one straight away; *Turn off* stops
+  them on that device only. Signing out also stops them on that device.
 
 ## Platform administrators
 

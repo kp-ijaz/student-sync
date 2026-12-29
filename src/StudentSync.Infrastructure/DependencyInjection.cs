@@ -70,7 +70,19 @@ public static class DependencyInjection
         services.AddSingleton<IIntegrationSecrets, IntegrationSecrets>();
         services.AddHttpClient(IntegrationClients.HttpClientName, c => { c.Timeout = TimeSpan.FromSeconds(20); c.DefaultRequestHeaders.UserAgent.ParseAdd("StudentSync/1.0"); });
         services.AddScoped<IIntegrationClients, IntegrationClients>();
-        services.AddSingleton<IPushSender, NotConfiguredPushSender>();
+        // Push notifications (Web Push): this server's key pair is all that is needed. Development makes its own.
+        services.AddOptions<WebPushOptions>().Bind(config.GetSection("Push:Vapid")).PostConfigure(o =>
+        {
+            if (env.IsDevelopment() && string.IsNullOrWhiteSpace(o.PublicKey) && string.IsNullOrWhiteSpace(o.PrivateKey))
+                (o.PublicKey, o.PrivateKey) = DevelopmentPushKeys(env);
+            // Who the push services may contact about this sender: by default the web app's own address.
+            if (string.IsNullOrWhiteSpace(o.Subject))
+                o.Subject = (config["App:WebBaseUrl"] ?? config.GetSection("Cors:Origins").Get<string[]>()?.FirstOrDefault()) is { } web && web.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? web
+                    : env.IsDevelopment() ? "mailto:dev@studentsync.example.test" : null;
+        });
+        // A subscription's address is private to its device, so the client's own request logging (which prints it) is off.
+        services.AddHttpClient(WebPushSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15)).RemoveAllLoggers();
+        services.AddSingleton<IPushSender, WebPushSender>();
         services.AddSingleton<ITranscriptionProvider, NotConfiguredTranscriptionProvider>();
         services.Configure<AnthropicOptions>(config.GetSection("Ai:Anthropic"));
         services.AddSingleton<ILanguageModel, ClaudeLanguageModel>();
@@ -97,6 +109,17 @@ public static class DependencyInjection
 
         services.AddApplication();
         return services;
+    }
+
+    /// <summary>Development only: a push key pair persisted outside source control, so subscriptions survive restarts.</summary>
+    private static (string PublicKey, string PrivateKey) DevelopmentPushKeys(IHostEnvironment env)
+    {
+        var path = Path.Combine(env.ContentRootPath, "App_Data", "dev-push.key");
+        if (File.Exists(path) && File.ReadAllText(path).Trim().Split('|') is [var pub, var priv]) return (pub, priv);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var keys = WebPushCrypto.GenerateKeys();
+        File.WriteAllText(path, $"{keys.PublicKey}|{keys.PrivateKey}");
+        return keys;
     }
 
     /// <summary>Development only: a random signing key persisted outside source control (App_Data is git-ignored).</summary>

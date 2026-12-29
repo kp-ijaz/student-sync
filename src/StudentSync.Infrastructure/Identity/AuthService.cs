@@ -126,6 +126,9 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
     public async Task LogoutAsync(LogoutRequest r, CancellationToken ct)
     {
         var hash = Hash(r.RefreshToken ?? "");
+        // Only the holder of this sign-in can remove a device, and only one of their own.
+        if (!string.IsNullOrEmpty(r.DeviceToken))
+            await db.Devices.Where(d => d.Token == r.DeviceToken && db.RefreshTokens.Any(t => t.TokenHash == hash && t.UserId == d.UserId)).ExecuteDeleteAsync(ct);
         await db.RefreshTokens.Where(t => t.TokenHash == hash && t.RevokedAtUtc == null)
             .ExecuteUpdateAsync(u => u.SetProperty(t => t.RevokedAtUtc, clock.UtcNow).SetProperty(t => t.RevokedReason, "logout"), ct);
     }
