@@ -33,12 +33,13 @@
                         <label for="reply" class="label">@(_d.CanAnswer ? "Your explanation" : "Follow-up question")</label>
                         <textarea id="reply" class="textarea" @bind="_reply"></textarea>
                         <div class="row-between">
-                            <FilePicker multiple OnChange="Upload" aria-label="Attach files" />
+                            <input type="file" id="dra" multiple aria-label="Attach files" />
                             <div class="btn-group">
-                                @if (_d.CanAnswer) { <button class="btn btn-secondary" @onclick="() => Reply(false)" disabled="@(Busy || string.IsNullOrWhiteSpace(_reply))">Reply</button><button class="btn btn-primary" @onclick="() => Reply(true)" disabled="@(Busy || string.IsNullOrWhiteSpace(_reply))">Reply &amp; mark answered</button> }
-                                else { <button class="btn btn-primary" @onclick="() => Reply(false)" disabled="@(Busy || string.IsNullOrWhiteSpace(_reply))"><Icon Name="send" /> Send</button> }
+                                @if (_d.CanAnswer) { <button class="btn btn-secondary" @onclick="() => Reply(false)" disabled="@(Busy || _bar?.Active == true || string.IsNullOrWhiteSpace(_reply))">Reply</button><button class="btn btn-primary" @onclick="() => Reply(true)" disabled="@(Busy || _bar?.Active == true || string.IsNullOrWhiteSpace(_reply))">Reply &amp; mark answered</button> }
+                                else { <button class="btn btn-primary" @onclick="() => Reply(false)" disabled="@(Busy || _bar?.Active == true || string.IsNullOrWhiteSpace(_reply))"><Icon Name="send" /> Send</button> }
                             </div>
                         </div>
+                        <UploadBar @ref="_bar" Id="drup" For="dra" Url="/upload/files" Fields="AttachmentFields" MaxBytes="15_000_000" Files="5" OnChanged="StateHasChanged" OnEnded="Uploaded" />
                         @if (_files.Count > 0) { <div class="pill-list">@foreach (var f in _files) { <span class="badge slate">@f.FileName</span> }</div> }
                     </div>
                 }
@@ -101,20 +102,14 @@
         }
     }
 
-    private async Task Upload(InputFileChangeEventArgs e)
+    // Attachments go as soon as they are chosen, sent by the browser itself (UploadBar).
+    private static readonly Dictionary<string, string> AttachmentFields = new() { ["purpose"] = "DoubtAttachment" };
+    private UploadBar? _bar;
+
+    private void Uploaded(UploadBar.Result r)
     {
-        await Run(async () =>
-        {
-            foreach (var file in e.GetMultipleFiles(5))
-            {
-                using var form = new MultipartFormDataContent();
-                var c = new StreamContent(file.OpenReadStream(15_000_000));
-                c.Headers.ContentType = new(string.IsNullOrEmpty(file.ContentType) ? "application/octet-stream" : file.ContentType);
-                form.Add(c, "file", file.Name);
-                form.Add(new StringContent("DoubtAttachment"), "purpose");
-                _files.Add(await Api.PostFormAsync<FileDto>("files", form));
-            }
-        });
+        _files.AddRange(r.Read<FileDto>());
+        if (!r.Ok) Toasts.Show(r.Message ?? "The upload failed. Please try again.", ToastKind.Error);
     }
 
     private async Task Reply(bool answered)

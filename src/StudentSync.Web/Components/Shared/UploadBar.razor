@@ -1,40 +1,78 @@
 @implements IDisposable
 @inject IJSRuntime JS
 
-@* An upload sent by the browser itself (videos, class recordings, class materials), with a progress bar.
+@* An upload sent by the browser itself, with a progress bar (videos, class recordings, materials, attachments).
    The file goes to /upload/… as an ordinary upload (ss.upload in wwwroot/js/app.js), not over the live connection, so
    a dropped connection does not stop it; the bar is drawn by the script and keeps moving meanwhile. Put a plain
-   <input type="file"> in the form, call StartAsync with its id, and handle OnEnded. Removing the bar from the page
-   (closing the form) cancels the upload. *@
+   <input type="file"> beside it. Two ways to use it:
+     - a form with a button: call StartAsync with the input's id (one file) and handle OnEnded;
+     - attachments: set For, Url and Fields; the files are sent as soon as they are chosen (up to Files of them), which
+       a phone needs, because its file picker drops the live connection. For, Url and Fields are read once.
+   Removing the bar from the page (closing the form) cancels the upload. *@
 <ss-upload-bar id="@Id" class="upload-bar" hidden></ss-upload-bar>
 
 @code {
     [Parameter, EditorRequired] public string Id { get; set; } = "";
+    /// <summary>Raised when an upload starts and when it ends, so the page can make its buttons wait.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
     [Parameter] public EventCallback<Result> OnEnded { get; set; }
 
-    /// <summary>True from a successful start until the upload ends, fails or is cancelled.</summary>
+    /// <summary>Attachments: the id of the file input whose files are sent as soon as they are chosen.</summary>
+    [Parameter] public string? For { get; set; }
+    [Parameter] public string? Url { get; set; }
+    [Parameter] public IReadOnlyDictionary<string, string>? Fields { get; set; }
+    [Parameter] public long? MaxBytes { get; set; }
+    /// <summary>Attachments: how many files one choice may send.</summary>
+    [Parameter] public int Files { get; set; } = 1;
+
+    /// <summary>True from the start of an upload until it ends, fails or is cancelled.</summary>
     public bool Active { get; private set; }
 
-    public sealed record Result(bool Ok, string? Message);
+    /// <summary>How an upload ended. Bodies holds what the server answered for each file that arrived, also when a later one failed.</summary>
+    public sealed record Result(bool Ok, string? Message, IReadOnlyList<string> Bodies)
+    {
+        /// <summary>The server's answers read as <typeparamref name="T"/> (files that arrived, in order).</summary>
+        public IEnumerable<T> Read<T>() => Bodies.Where(b => b.Length > 0).Select(b => System.Text.Json.JsonSerializer.Deserialize<T>(b, ApiClient.Json)!);
+    }
 
     private DotNetObjectReference<UploadBar>? _self;
+    private string? _ended;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || For is null || Url is null) return;
+        _self ??= DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("ss.upload.attach", new { bar = Id, input = For, url = Url, fields = Fields, max = MaxBytes, files = Files }, _self);
+    }
 
     /// <summary>Starts sending the file chosen in the input. Returns what is wrong when it cannot start (no file, too large), else null.</summary>
     public async Task<string?> StartAsync(string inputId, string url, IReadOnlyDictionary<string, string> fields, string missing = "Choose a file.", long? maxBytes = null)
     {
         _self ??= DotNetObjectReference.Create(this);
         var problem = await JS.InvokeAsync<string?>("ss.upload.start", new { bar = Id, input = inputId, url, fields, missing, max = maxBytes }, _self);
-        Active = problem is null;
+        // The script also calls Started, but only after this returns: the button must wait from now.
+        if (problem is null) Active = true;
         return problem;
     }
 
-    /// <summary>Called by the script when the upload is over; it calls again if the connection was down, so only the first call counts.</summary>
+    /// <summary>Called by the script when an upload begins (it repeats the call if the connection was down).</summary>
     [JSInvokable]
-    public async Task Ended(bool ok, string? message)
+    public async Task Started()
     {
-        if (!Active) return;
+        if (Active) return;
+        Active = true;
+        await OnChanged.InvokeAsync();
+    }
+
+    /// <summary>Called by the script when the upload is over; it repeats the call if the connection was down, so only the first one counts.</summary>
+    [JSInvokable]
+    public async Task Ended(string run, bool ok, string? message, string[] bodies)
+    {
+        if (run == _ended) return;
+        _ended = run;
         Active = false;
-        await OnEnded.InvokeAsync(new Result(ok, message));
+        await OnEnded.InvokeAsync(new Result(ok, message, bodies));
+        await OnChanged.InvokeAsync();
     }
 
     public void Dispose() => _self?.Dispose();

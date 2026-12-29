@@ -295,7 +295,7 @@ app.MapPost("/account/time-zone", (DeviceTimeZoneRequest r, HttpContext http, Ap
     return Results.Json(new { reload = shown != account.TimeZoneId });
 })).RequireAuthorization();
 
-// ---------- Uploads straight from the browser (videos, class recordings, class materials) ----------
+// ---------- Uploads straight from the browser (videos, class recordings, class materials, attachments) ----------
 // The browser sends the file here as an ordinary upload (wwwroot/js/app.js, ss.upload) and this passes the bytes on to
 // the API as they arrive, with the session's token: nothing is kept on this server and the file no longer travels over
 // the live connection, so a dropped connection does not stop it and the browser can show real progress. The API checks
@@ -313,8 +313,10 @@ static Task<IResult> ForwardUpload(string apiPath, HttpContext http, ApiClient a
     try
     {
         using var response = await factory.CreateClient("api-upload").SendAsync(request, HttpCompletionOption.ResponseHeadersRead, http.RequestAborted);
-        if (response.IsSuccessStatusCode) return Results.NoContent();
-        throw await ApiClient.ToExceptionAsync(response);
+        if (!response.IsSuccessStatusCode) throw await ApiClient.ToExceptionAsync(response);
+        // What the API answered (the new file's id and name, for attachments) goes back to the page.
+        var answer = await response.Content.ReadAsStringAsync(http.RequestAborted);
+        return answer.Length == 0 ? Results.NoContent() : Results.Content(answer, "application/json");
     }
     catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested) { return Results.Empty; } // cancelled in the browser
     catch (HttpRequestException) { return Results.Json(new { message = "The upload did not finish. Check your connection and try again." }, statusCode: 502); }
@@ -324,6 +326,12 @@ app.MapPost("/upload/sessions/{id:guid}/{kind:regex(^(videos|recordings)$)}", (G
 // A material is at most 50 MB (the API's rule); a little more is let through so the API can say so itself.
 app.MapPost("/upload/materials", (HttpContext http, ApiClient api, IHttpClientFactory factory) =>
     ForwardUpload("materials/file", http, api, factory)).RequireAuthorization().DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(60_000_000));
+// Attachments to doubts and handed-in work (the API's "files": it refuses the kinds that have their own address and
+// applies each kind's size and type rules), and a teacher's files on an assignment. At most 25 MB each.
+app.MapPost("/upload/files", (HttpContext http, ApiClient api, IHttpClientFactory factory) =>
+    ForwardUpload("files", http, api, factory)).RequireAuthorization().DisableAntiforgery();
+app.MapPost("/upload/assignments/{id:guid}/attachments", (Guid id, HttpContext http, ApiClient api, IHttpClientFactory factory) =>
+    ForwardUpload($"assignments/{id}/attachments", http, api, factory)).RequireAuthorization().DisableAntiforgery();
 
 app.MapPost("/account/logout", async (HttpContext http, SessionStore store, IHttpClientFactory factory) =>
 {

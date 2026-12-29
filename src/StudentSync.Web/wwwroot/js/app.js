@@ -326,38 +326,79 @@ window.ss = {
   }, 1500);
 })();
 
-// Large uploads (UploadBar.razor): videos and class recordings. The browser sends the file itself to /upload/… and
-// draws the progress; nothing depends on the live connection while the file travels, and the screen is kept awake where
-// the device allows it. The server answers 204, or a message to show. The page is told when it is over, again and again
-// until it hears (the connection may be down at that moment).
+// Uploads (UploadBar.razor): videos, class recordings, materials, attachments. The browser sends the file itself to
+// /upload/… and draws the progress; nothing depends on the live connection while the file travels, and the screen is
+// kept awake where the device allows it. The server answers 204 or JSON, or a message to show. The page is told when
+// it starts and when it is over, again and again until it hears (the connection may be down at that moment).
+//   ss.upload.start(o, page)  — a form's button sends the file chosen in o.input (one file).
+//   ss.upload.attach(o, page) — the files are sent as soon as they are chosen in o.input (up to o.files of them, one
+//                               after the other), which is what a phone's file picker needs: no tap has to reach the
+//                               server first.
 (function () {
   const MAX = 2000000000 - 1048576;
   const size = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(2) + " GB" : n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const refuse = (o, file) =>
+    file.size === 0 ? `${file.name} is empty. Choose another file.`
+    : o.max && file.size > o.max ? `${file.name} is larger than ${Math.round(o.max / 1000000)} MB. Choose a smaller file.`
+    : file.size > MAX ? `${file.name} is larger than 2 GB. Choose a smaller file.` : null;
 
-  window.ss.upload = {
-    start(o, page) {
-      const input = document.getElementById(o.input), bar = document.getElementById(o.bar);
-      const file = input && input.files && input.files[0];
-      if (!file || !bar) return o.missing || "Choose a file.";
-      if (file.size === 0) return "This file is empty. Choose another one.";
-      if (o.max && file.size > o.max) return `This file is larger than ${Math.round(o.max / 1000000)} MB. Choose a smaller one.`;
-      if (file.size > MAX) return "This file is larger than 2 GB. Choose a smaller one.";
-      if (bar._xhr) return "An upload is already running.";
+  // Sends the files one after the other. Returns nothing: the page hears through page.Started / page.Ended.
+  function run(o, page, bar, files) {
+    const name = el("p", "upload-name");
+    const track = el("div", "progress-bar"), fill = el("span");
+    track.setAttribute("role", "progressbar"); track.setAttribute("aria-label", "Upload progress");
+    track.setAttribute("aria-valuemin", "0"); track.setAttribute("aria-valuemax", "100");
+    track.append(fill);
+    const status = el("span", "upload-status");
+    const stop = el("button", "btn btn-secondary btn-sm", "Cancel upload"); stop.type = "button";
+    const row = el("div", "upload-row"); row.append(status, stop);
+    bar.replaceChildren(name, track, row);
+    bar.hidden = false;
+    // On a phone the bar may be below the fold of the form: bring it into view.
+    bar.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 
-      const name = el("p", "upload-name", file.name);
-      const track = el("div", "progress-bar"), fill = el("span");
-      track.setAttribute("role", "progressbar"); track.setAttribute("aria-label", "Upload progress");
-      track.setAttribute("aria-valuemin", "0"); track.setAttribute("aria-valuemax", "100"); track.setAttribute("aria-valuenow", "0");
-      fill.style.width = "0%"; track.append(fill);
-      const status = el("span", "upload-status", "Starting…");
-      const stop = el("button", "btn btn-secondary btn-sm", "Cancel upload"); stop.type = "button";
-      const row = el("div", "upload-row"); row.append(status, stop);
-      bar.replaceChildren(name, track, row);
-      bar.hidden = false;
-      // On a phone the bar is below the fold of the form: bring it into view.
-      bar.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    const run = Date.now().toString(36) + Math.random().toString(36).slice(2); // lets the page ignore a repeated "Ended"
+    const done = []; // what the server answered for each file sent
+    let xhr = null, lock = null, over = false, cancelled = false;
+    bar._busy = true;
+    const awake = async () => { try { if (!over && navigator.wakeLock && document.visibilityState === "visible") lock = await navigator.wakeLock.request("screen"); } catch { /* not allowed: carry on */ } };
+    const leaving = (e) => { e.preventDefault(); e.returnValue = ""; };
+    const abort = () => { cancelled = true; if (xhr) xhr.abort(); };
+    const watch = setInterval(() => { if (!bar.isConnected) abort(); }, 1000); // the form was closed
+    // One call at a time and in order, each repeated until the page has heard it.
+    let said = Promise.resolve();
+    const tell = (method, ...args) => said = said.then(async () => {
+      for (let i = 0; i < 150 && bar.isConnected; i++) {
+        try {
+          const call = page.invokeMethodAsync(method, ...args);
+          call.catch(() => {});
+          await Promise.race([call, new Promise((_, no) => setTimeout(no, 8000))]);
+          return;
+        } catch { await wait(2000); }
+      }
+    });
+    const finish = (ok, message) => {
+      if (over) return;
+      over = true;
+      clearInterval(watch);
+      document.removeEventListener("visibilitychange", awake);
+      window.removeEventListener("beforeunload", leaving);
+      if (lock) lock.release().catch(() => {});
+      bar._busy = false;
+      if (ok) { fill.style.width = "100%"; track.setAttribute("aria-valuenow", "100"); status.textContent = "Uploaded."; stop.hidden = true; }
+      else bar.hidden = true;
+      tell("Ended", run, ok, message, done).then(() => { if (!bar._busy) bar.hidden = true; });
+    };
+    const send = (index) => {
+      if (cancelled) return finish(false, "Upload cancelled.");
+      if (index >= files.length) return finish(true, null);
+      const file = files[index];
+      const problem = refuse(o, file);
+      if (problem) return finish(false, problem);
+      name.textContent = files.length > 1 ? `${file.name} (${index + 1} of ${files.length})` : file.name;
+      fill.style.width = "0%"; track.setAttribute("aria-valuenow", "0"); status.textContent = "Starting…";
 
       const form = new FormData();
       for (const [k, v] of Object.entries(o.fields || {})) form.append(k, v);
@@ -365,35 +406,7 @@ window.ss = {
       const typed = !file.type && /\.mov$/i.test(file.name) ? file.slice(0, file.size, "video/quicktime") : file;
       form.append("file", typed, file.name);
 
-      const xhr = new XMLHttpRequest();
-      bar._xhr = xhr;
-      let lock = null, over = false;
-      const awake = async () => { try { if (!over && navigator.wakeLock && document.visibilityState === "visible") lock = await navigator.wakeLock.request("screen"); } catch { /* not allowed: carry on */ } };
-      const leaving = (e) => { e.preventDefault(); e.returnValue = ""; };
-      const watch = setInterval(() => { if (!bar.isConnected) xhr.abort(); }, 1000); // the form was closed
-      const tell = async (ok, message) => {
-        for (let i = 0; i < 150 && bar.isConnected; i++) {
-          try {
-            const call = page.invokeMethodAsync("Ended", ok, message);
-            call.catch(() => {});
-            await Promise.race([call, new Promise((_, no) => setTimeout(no, 8000))]);
-            return;
-          } catch { await wait(2000); }
-        }
-      };
-      const finish = (ok, message) => {
-        if (over) return;
-        over = true;
-        clearInterval(watch);
-        document.removeEventListener("visibilitychange", awake);
-        window.removeEventListener("beforeunload", leaving);
-        if (lock) lock.release().catch(() => {});
-        bar._xhr = null;
-        if (ok) { fill.style.width = "100%"; track.setAttribute("aria-valuenow", "100"); status.textContent = "Uploaded."; stop.hidden = true; }
-        else bar.hidden = true;
-        tell(ok, message).then(() => { bar.hidden = true; });
-      };
-
+      xhr = new XMLHttpRequest();
       xhr.upload.addEventListener("progress", (e) => {
         if (!e.lengthComputable || e.total === 0) return;
         const percent = Math.min(100, Math.floor((e.loaded / e.total) * 100));
@@ -402,25 +415,54 @@ window.ss = {
         status.textContent = e.loaded >= e.total ? "Saving… this can take a moment." : `${percent}% · ${size(e.loaded)} of ${size(e.total)}`;
       });
       xhr.addEventListener("load", () => {
-        if (xhr.status === 204) return finish(true, null);
+        // A signed-out session is sent to the sign-in page, which also answers 200: only JSON counts as an answer.
+        const json = /json/i.test(xhr.getResponseHeader("Content-Type") || "");
+        if (xhr.status === 204 || (xhr.status === 200 && json)) { done.push(xhr.status === 200 ? xhr.responseText : ""); return send(index + 1); }
         let message = null;
-        try { message = JSON.parse(xhr.responseText).message; } catch { /* not JSON */ }
-        if (!message && (xhr.status === 401 || /\/login/.test(xhr.responseURL || ""))) message = "Your session has ended. Please sign in again.";
+        if (json) try { message = JSON.parse(xhr.responseText).message; } catch { /* not JSON after all */ }
+        if (!message && (xhr.status === 401 || xhr.status === 200 || /\/login/.test(xhr.responseURL || ""))) message = "Your session has ended. Please sign in again.";
         if (!message && xhr.status === 413) message = "This file is too large.";
         finish(false, message || "The upload failed. Please try again.");
       });
       xhr.addEventListener("error", () => finish(false, "The upload stopped. Check your connection and try again."));
       xhr.addEventListener("abort", () => finish(false, "Upload cancelled."));
-      stop.addEventListener("click", () => xhr.abort());
-      document.addEventListener("visibilitychange", awake);
-      window.addEventListener("beforeunload", leaving);
-      awake();
-
       xhr.open("POST", o.url);
       xhr.setRequestHeader("X-Upload", "1");
       xhr.send(form);
+    };
+
+    stop.addEventListener("click", abort);
+    document.addEventListener("visibilitychange", awake);
+    window.addEventListener("beforeunload", leaving);
+    awake();
+    tell("Started");
+    send(0);
+  }
+
+  const attached = {};
+  document.addEventListener("change", (e) => {
+    const input = e.target, known = input && input.type === "file" && input.id ? attached[input.id] : null;
+    if (!known) return;
+    const bar = document.getElementById(known.o.bar);
+    const files = Array.from(input.files || []).slice(0, known.o.files || 1);
+    if (!bar || files.length === 0 || bar._busy) return;
+    run(known.o, known.page, bar, files);
+    input.value = ""; // the same file can be chosen again
+  });
+
+  window.ss.upload = {
+    start(o, page) {
+      const input = document.getElementById(o.input), bar = document.getElementById(o.bar);
+      const file = input && input.files && input.files[0];
+      if (!file || !bar) return o.missing || "Choose a file.";
+      if (bar._busy) return "An upload is already running.";
+      const problem = refuse(o, file);
+      if (problem) return problem;
+      run(o, page, bar, [file]);
       return null;
     },
+    // Remembered by the input's id, so it still works after the page has drawn the input again.
+    attach(o, page) { attached[o.input] = { o, page }; },
   };
 })();
 

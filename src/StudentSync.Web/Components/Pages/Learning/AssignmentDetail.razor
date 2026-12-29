@@ -27,7 +27,8 @@
                     @if (_a.Attachments.Count > 0) { <div class="row" style="margin-top:12px">@foreach (var f in _a.Attachments) { <FileButton FileId="f.Id" Label="@f.FileName" /> }</div> }
                     @if (_a.CanManage)
                     {
-                        <div class="row" style="margin-top:16px"><FilePicker OnChange="Attach" aria-label="Attach a file" /><span class="caption">PDF, image, Word or text up to 25 MB.</span></div>
+                        <div class="row" style="margin-top:16px"><input type="file" id="asf" aria-label="Attach a file" /><span class="caption">PDF, image, Word or text up to 25 MB.</span></div>
+                        <UploadBar Id="asup" For="asf" Url="@($"/upload/assignments/{Id}/attachments")" MaxBytes="25_000_000" OnEnded="Attached" />
                     }
                 </div>
                 @if (IsStudent) { <SubmissionEditor Me="Me!" Assignment="_a" /> }
@@ -102,17 +103,12 @@
     private async Task Publish() { if (await Run(() => Api.PostAsync($"assignments/{Id}/publish"), "Assignment published. Students and parents have been notified.")) await LoadAsync(); }
     private async Task Close() { if (await Run(() => Api.PostAsync($"assignments/{Id}/close"), "Submissions closed.")) await LoadAsync(); }
 
-    private async Task Attach(InputFileChangeEventArgs e)
+    // The file goes as soon as it is chosen, sent by the browser itself (UploadBar).
+    private async Task Attached(UploadBar.Result r)
     {
-        var ok = await Run(async () =>
-        {
-            using var form = new MultipartFormDataContent();
-            var c = new StreamContent(e.File.OpenReadStream(25_000_000));
-            c.Headers.ContentType = new(string.IsNullOrEmpty(e.File.ContentType) ? "application/octet-stream" : e.File.ContentType);
-            form.Add(c, "file", e.File.Name);
-            await Api.PostFormAsync($"assignments/{Id}/attachments", form);
-        }, "File attached.");
-        if (ok) await LoadAsync();
+        if (!r.Ok) { Toasts.Show(r.Message ?? "The upload failed. Please try again.", ToastKind.Error); return; }
+        Toasts.Show("File attached.");
+        await LoadAsync();
     }
 
     private void OpenGrade(SubmissionDto s) { _grading = s; _marks = s.Marks ?? 0; _feedback = s.Feedback; _return = false; }

@@ -12,11 +12,12 @@
         <div class="field"><label for="dc">Chapter</label><select id="dc" class="select" @bind="_chapterId"><option value="">Any</option>@foreach (var c in _subjects.FirstOrDefault(s => s.Id == _subjectId)?.Chapters ?? []) { <option value="@c.Id">@c.Title</option> }</select></div>
         <div class="field"><label for="dsess">From which class? (optional)</label><select id="dsess" class="select" @bind="_sessionId"><option value="">Not linked to a class</option>@foreach (var s in _sessions) { <option value="@s.Id">@s.Title — @Time.Short(s.StartUtc, Tz)</option> }</select></div>
         <div class="field"><label for="dts">Recording timestamp (mm:ss, optional)</label><input id="dts" class="input" placeholder="12:30" @bind="_timestamp" /></div>
-        <div class="field full"><label for="df">Attach a photo, PDF or voice note (optional)</label><FilePicker id="df" multiple accept="image/*,application/pdf,audio/*" OnChange="Upload" />
+        <div class="field full"><label for="df">Attach a photo, PDF or voice note (optional)</label><input type="file" id="df" multiple accept="image/*,application/pdf,audio/*" />
+            <UploadBar @ref="_bar" Id="dup" For="df" Url="/upload/files" Fields="AttachmentFields" MaxBytes="15_000_000" Files="5" OnChanged="StateHasChanged" OnEnded="Uploaded" />
             @if (_files.Count > 0) { <div class="pill-list" style="margin-top:8px">@foreach (var f in _files) { <span class="badge slate">@f.FileName</span> }</div> }</div>
         <div class="field full"><label class="check"><input type="checkbox" @bind="_private" /> Keep private (only you, your teacher and administrators can see it)</label></div>
     </div>
-    <div class="form-actions"><a class="btn btn-secondary" href="/doubts">Cancel</a><button class="btn btn-primary" @onclick="Submit" disabled="@Busy">Send to teacher</button></div>
+    <div class="form-actions"><a class="btn btn-secondary" href="/doubts">Cancel</a><button class="btn btn-primary" @onclick="Submit" disabled="@(Busy || _bar?.Active == true)">Send to teacher</button></div>
 </div>
 </DataView>
 
@@ -44,20 +45,14 @@
         _loading = false;
     }
 
-    private async Task Upload(InputFileChangeEventArgs e)
+    // Attachments go as soon as they are chosen, sent by the browser itself (UploadBar).
+    private static readonly Dictionary<string, string> AttachmentFields = new() { ["purpose"] = "DoubtAttachment" };
+    private UploadBar? _bar;
+
+    private void Uploaded(UploadBar.Result r)
     {
-        await Run(async () =>
-        {
-            foreach (var file in e.GetMultipleFiles(5))
-            {
-                using var form = new MultipartFormDataContent();
-                var c = new StreamContent(file.OpenReadStream(15_000_000));
-                c.Headers.ContentType = new(string.IsNullOrEmpty(file.ContentType) ? "application/octet-stream" : file.ContentType);
-                form.Add(c, "file", file.Name);
-                form.Add(new StringContent("DoubtAttachment"), "purpose");
-                _files.Add(await Api.PostFormAsync<FileDto>("files", form));
-            }
-        });
+        _files.AddRange(r.Read<FileDto>());
+        if (!r.Ok) Toasts.Show(r.Message ?? "The upload failed. Please try again.", ToastKind.Error);
     }
 
     private async Task Submit()
