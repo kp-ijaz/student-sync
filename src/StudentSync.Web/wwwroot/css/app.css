@@ -1486,6 +1486,15 @@ a.metric-cell:hover { text-decoration:none; background:#F7F9FD; }
 @media (max-width: 480px) { .doubt-counts { gap:var(--sp-2); } .doubt-counts a { padding:var(--sp-3); } .doubt-counts strong { font-size:20px; } .doubt-counts span { font-size:12px; line-height:16px; } }
 /* Next class on the student's home: flag + countdown, title, when, then Join (or when it opens). */
 /* "Go to" on a home: three equal tiles across, an icon square over a short label (ShortcutTiles). */
+/* UploadBar: a large upload in progress (name, bar, "42% · 12 MB of 30 MB", Cancel upload). Drawn by ss.upload. */
+.upload-bar { display:grid; gap:var(--sp-2); padding:var(--sp-3) var(--sp-4); border-radius:var(--r-control); background:var(--ss-main-50); border:1px solid var(--ss-main-100); }
+.upload-bar[hidden] { display:none; }
+.upload-name { margin:0; font-weight:600; color:var(--ss-ink); overflow-wrap:anywhere; }
+.upload-bar .progress-bar { height:10px; background:var(--ss-white); }
+.upload-bar .progress-bar > span { transition:width .2s linear; }
+.upload-row { display:flex; align-items:center; justify-content:space-between; gap:var(--sp-3); flex-wrap:wrap; }
+.upload-status { font-size:14px; color:var(--ss-text-2); font-variant-numeric:tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .upload-bar .progress-bar > span { transition:none; } }
 .go-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-auto-rows:1fr; gap:var(--sp-3); }
 .go-tile { display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:var(--sp-2); min-height:104px; padding:var(--sp-4) var(--sp-2) var(--sp-3); border-radius:var(--r-control); background:var(--ss-fill); border:1px solid transparent; color:var(--ss-ink); font:600 13px/18px var(--font-body); text-align:center; text-decoration:none; transition:background .18s ease-out, border-color .18s ease-out, box-shadow .18s ease-out, transform .18s var(--ease); }
 .go-tile span:last-child { overflow-wrap:anywhere; }

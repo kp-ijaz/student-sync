@@ -54,8 +54,16 @@ Fourth pass (the review findings left open above, now closed):
 Uploads from a phone (owner report 2026-12-29): the form said "Choose a video file" with a file chosen, and attaching
 notes or files did nothing. Cause: the phone's file picker puts the browser in the background, the live connection
 drops, and the choice never reached the server. Every file input is now `FilePicker`, which sends the choice again once
-the connection is back (`upload-after-reconnect.mjs`, 7 checks). Still as before: the file itself travels over the live
-connection, so a long video upload stops if the phone is locked or the app is left meanwhile.
+the connection is back (`upload-after-reconnect.mjs`, 7 checks). 
+
+Direct upload with a progress bar (owner request 2026-12-29): videos (Videos ▸ Add video, a class's Videos) and class
+recordings are sent by the browser itself to the web app (`POST /upload/sessions/{id}/videos|recordings`, signed-in
+session, the app's own header required), which passes the bytes on to the API as they arrive (no time limit, nothing
+kept on the web server). The API still decides who may add to the class and checks the file. `UploadBar` shows the
+name, the bar, "42% · 12 MB of 40 MB" and *Cancel upload*; the upload no longer needs the live connection (it was
+also cut off after 100 seconds before), the form cannot be closed by accident meanwhile, and the screen is kept awake
+where the device allows it. Not built: resuming a half-sent file after the browser is closed or the phone suspends
+it. Checked by `video-upload.mjs` (23 checks).
 
 Student home "Go to" and Messages tab (owner request 2026-12-29):
 * "Go to" is a grid of six equal tiles (`ShortcutTiles`: Timetable, Assignments, Exams, Videos, Learning plan,

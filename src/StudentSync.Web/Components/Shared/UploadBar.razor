@@ -1,0 +1,41 @@
+@implements IDisposable
+@inject IJSRuntime JS
+
+@* A large upload sent by the browser itself (videos, class recordings), with a progress bar.
+   The file goes to /upload/… as an ordinary upload (ss.upload in wwwroot/js/app.js), not over the live connection, so
+   a dropped connection does not stop it; the bar is drawn by the script and keeps moving meanwhile. Put a plain
+   <input type="file"> in the form, call StartAsync with its id, and handle OnEnded. Removing the bar from the page
+   (closing the form) cancels the upload. *@
+<ss-upload-bar id="@Id" class="upload-bar" hidden></ss-upload-bar>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter] public EventCallback<Result> OnEnded { get; set; }
+
+    /// <summary>True from a successful start until the upload ends, fails or is cancelled.</summary>
+    public bool Active { get; private set; }
+
+    public sealed record Result(bool Ok, string? Message);
+
+    private DotNetObjectReference<UploadBar>? _self;
+
+    /// <summary>Starts sending the file chosen in the input. Returns what is wrong when it cannot start (no file, too large), else null.</summary>
+    public async Task<string?> StartAsync(string inputId, string url, IReadOnlyDictionary<string, string> fields, string missing = "Choose a file.")
+    {
+        _self ??= DotNetObjectReference.Create(this);
+        var problem = await JS.InvokeAsync<string?>("ss.upload.start", new { bar = Id, input = inputId, url, fields, missing }, _self);
+        Active = problem is null;
+        return problem;
+    }
+
+    /// <summary>Called by the script when the upload is over; it calls again if the connection was down, so only the first call counts.</summary>
+    [JSInvokable]
+    public async Task Ended(bool ok, string? message)
+    {
+        if (!Active) return;
+        Active = false;
+        await OnEnded.InvokeAsync(new Result(ok, message));
+    }
+
+    public void Dispose() => _self?.Dispose();
+}

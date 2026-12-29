@@ -64,6 +64,9 @@ builder.Services.AddSingleton<SessionStore>();
 builder.Services.AddSingleton<MarkdownRenderer>();
 builder.Services.AddHttpClient<ApiClient>(c => c.BaseAddress = new Uri(builder.Configuration["Api:BaseUrl"] ?? "http://localhost:5080/"));
 builder.Services.AddHttpClient("api-anon", c => c.BaseAddress = new Uri(builder.Configuration["Api:BaseUrl"] ?? "http://localhost:5080/"));
+// Large uploads passed on from the browser: no overall time limit (a video on a slow phone line takes many minutes);
+// the upload ends when the browser's request ends.
+builder.Services.AddHttpClient("api-upload", c => { c.BaseAddress = new Uri(builder.Configuration["Api:BaseUrl"] ?? "http://localhost:5080/"); c.Timeout = Timeout.InfiniteTimeSpan; });
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<PublicSiteReader>();
 builder.Services.AddSingleton<BrandReader>();
@@ -291,6 +294,32 @@ app.MapPost("/account/time-zone", (DeviceTimeZoneRequest r, HttpContext http, Ap
     await session.UseDeviceZoneAsync(account, account.TimeZoneId);
     return Results.Json(new { reload = shown != account.TimeZoneId });
 })).RequireAuthorization();
+
+// ---------- Large uploads straight from the browser (videos and class recordings) ----------
+// The browser sends the file here as an ordinary upload (wwwroot/js/app.js, ss.upload) and this passes the bytes on to
+// the API as they arrive, with the session's token: nothing is kept on this server and the file no longer travels over
+// the live connection, so a dropped connection does not stop it and the browser can show real progress. The API checks
+// who may add to the class, the file and every field. Only the app's own script can call this: the X-Upload header
+// cannot be sent by a form or a page of another site.
+app.MapPost("/upload/sessions/{id:guid}/{kind}", (Guid id, string kind, HttpContext http, ApiClient api, IHttpClientFactory factory) => PushCall(async () =>
+{
+    if (kind is not ("videos" or "recordings")) return Results.NotFound();
+    if (http.Request.Headers["X-Upload"] != "1" || http.Request.ContentType?.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase) != true)
+        return Results.Json(new { message = "The upload could not be read. Please try again." }, statusCode: 400);
+    var tokens = await api.ForSession(http.User).TokensAsync();
+    using var request = new HttpRequestMessage(HttpMethod.Post, $"api/v1/sessions/{id}/{kind}") { Content = new StreamContent(http.Request.Body) };
+    request.Content.Headers.TryAddWithoutValidation("Content-Type", http.Request.ContentType);
+    request.Content.Headers.ContentLength = http.Request.ContentLength;
+    request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+    try
+    {
+        using var response = await factory.CreateClient("api-upload").SendAsync(request, HttpCompletionOption.ResponseHeadersRead, http.RequestAborted);
+        if (response.IsSuccessStatusCode) return Results.NoContent();
+        throw await ApiClient.ToExceptionAsync(response);
+    }
+    catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested) { return Results.Empty; } // cancelled in the browser
+    catch (HttpRequestException) { return Results.Json(new { message = "The upload did not finish. Check your connection and try again." }, statusCode: 502); }
+})).RequireAuthorization().DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(2_000_000_000));
 
 app.MapPost("/account/logout", async (HttpContext http, SessionStore store, IHttpClientFactory factory) =>
 {

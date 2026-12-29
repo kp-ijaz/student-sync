@@ -63,7 +63,7 @@
     </div>
 </div>
 
-<Modal @bind-Open="_formOpen" Title="@(_editing is null ? "Add pre-recorded video" : "Edit video")">
+<Modal Open="_formOpen" OpenChanged="FormOpenChanged" Title="@(_editing is null ? "Add pre-recorded video" : "Edit video")">
     <div class="stack">
         @if (_editing is null && SessionId is null)
         {
@@ -99,11 +99,12 @@
         @if (_editing is null)
         {
             <div class="field"><label for="vm">Duration in minutes (optional)</label><input id="vm" type="number" min="0" class="input" @bind="_minutes" /></div>
-            <div class="field"><label for="vf">Video file (MP4, MOV or WebM) *</label><FilePicker id="vf" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" OnChange="e => _file = e.File" /></div>
+            <div class="field"><label for="vf">Video file (MP4, MOV or WebM) *</label><input type="file" id="vf" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" /><span class="help">Up to 2 GB. Keep this page open until the upload finishes.</span></div>
+            <UploadBar @ref="_bar" Id="vup" OnEnded="UploadEnded" />
         }
         <div class="form-actions">
-            <button class="btn btn-secondary" @onclick="() => _formOpen = false">Cancel</button>
-            <button class="btn btn-primary" @onclick="Save" disabled="@Busy">@(Busy ? "Saving…" : _editing is null ? "Upload video" : "Save changes")</button>
+            <button class="btn btn-secondary" @onclick="() => FormOpenChanged(false)">Cancel</button>
+            <button class="btn btn-primary" @onclick="Save" disabled="@(Busy || Uploading)">@(Uploading ? "Uploading…" : Busy ? "Saving…" : _editing is null ? "Upload video" : "Save changes")</button>
         </div>
     </div>
 </Modal>
@@ -135,7 +136,8 @@
     private VideoUnlockRule _rule = VideoUnlockRule.AfterClass;
     private int _offset;
     private int? _minutes;
-    private IBrowserFile? _file;
+    private UploadBar? _bar;
+    private bool Uploading => _bar?.Active == true;
     private List<SessionListItemDto> _sessions = [];
 
     protected override Task OnParametersSetAsync() => Load(1);
@@ -188,7 +190,7 @@
 
     private async Task OpenUpload()
     {
-        _editing = null; _title = ""; _description = null; _rule = VideoUnlockRule.AfterClass; _offset = 0; _minutes = null; _file = null; _sessionId = "";
+        _editing = null; _title = ""; _description = null; _rule = VideoUnlockRule.AfterClass; _offset = 0; _minutes = null; _sessionId = "";
         if (SessionId is null && _sessions.Count == 0)
         {
             var from = DateTime.UtcNow.AddDays(-30).ToString("O");
@@ -216,23 +218,29 @@
         {
             var target = SessionId?.ToString() ?? _sessionId;
             if (target == "") { Toasts.Show("Choose a class.", ToastKind.Error); return; }
-            if (_file is null) { Toasts.Show("Choose a video file.", ToastKind.Error); return; }
-            ok = await Run(async () =>
-            {
-                using var form = new MultipartFormDataContent();
-                var content = new StreamContent(_file.OpenReadStream(2_000_000_000));
-                var type = string.IsNullOrEmpty(_file.ContentType) && _file.Name.EndsWith(".mov", StringComparison.OrdinalIgnoreCase) ? "video/quicktime" : _file.ContentType;
-                content.Headers.ContentType = new(string.IsNullOrEmpty(type) ? "application/octet-stream" : type);
-                form.Add(content, "file", _file.Name);
-                form.Add(new StringContent(_title), "title");
-                if (!string.IsNullOrWhiteSpace(_description)) form.Add(new StringContent(_description), "description");
-                form.Add(new StringContent(_rule.ToString()), "unlockRule");
-                form.Add(new StringContent(_offset.ToString()), "unlockOffsetMinutes");
-                if (_minutes is { } m) form.Add(new StringContent((m * 60).ToString()), "durationSeconds");
-                await Api.PostFormAsync($"sessions/{target}/videos", form);
-            }, "Video uploaded.");
+            // The browser sends the file itself (UploadBar): it shows the progress and does not need the live connection.
+            var fields = new Dictionary<string, string> { ["title"] = _title.Trim(), ["unlockRule"] = _rule.ToString(), ["unlockOffsetMinutes"] = _offset.ToString() };
+            if (!string.IsNullOrWhiteSpace(_description)) fields["description"] = _description;
+            if (_minutes is { } m) fields["durationSeconds"] = (m * 60).ToString();
+            if (await _bar!.StartAsync("vf", $"/upload/sessions/{target}/videos", fields, "Choose a video file.") is { } problem) Toasts.Show(problem, ToastKind.Error);
+            return;
         }
         if (ok) { _formOpen = false; await Load(_page); }
+    }
+
+    private async Task UploadEnded(UploadBar.Result r)
+    {
+        if (!r.Ok) { Toasts.Show(r.Message ?? "The upload failed. Please try again.", ToastKind.Error); return; }
+        Toasts.Show("Video uploaded.");
+        _formOpen = false;
+        await Load(_page);
+    }
+
+    // Closing the form would stop the upload (a tap beside the form is enough), so it stays open until it is cancelled.
+    private void FormOpenChanged(bool open)
+    {
+        if (!open && Uploading) { Toasts.Show("The video is still uploading. Use Cancel upload to stop it.", ToastKind.Error); return; }
+        _formOpen = open;
     }
 
     private async Task Delete()

@@ -34,13 +34,14 @@
     </div>
 </div>
 
-<Modal @bind-Open="_upload" Title="Upload recording">
+<Modal Open="_upload" OpenChanged="UploadOpenChanged" Title="Upload recording">
     <div class="stack">
         <div class="info-panel">Recording uploads require your institution to allow recording and every participant (or their guardian) to have consented. Check the Consent tab first.</div>
         <div class="field"><label for="rt">Title *</label><input id="rt" class="input" @bind="_title" /></div>
         <div class="field"><label for="rd">Duration in minutes (optional)</label><input id="rd" type="number" class="input" @bind="_minutes" /></div>
-        <div class="field"><label for="rf">Video or audio file (MP4, WebM, MP3, M4A, WAV)</label><FilePicker id="rf" accept="video/*,audio/*" OnChange="e => _file = e.File" /></div>
-        <div class="form-actions"><button class="btn btn-secondary" @onclick="() => _upload = false">Cancel</button><button class="btn btn-primary" @onclick="Upload" disabled="@Busy">@(Busy ? "Uploading…" : "Upload")</button></div>
+        <div class="field"><label for="rf">Video or audio file (MP4, WebM, MP3, M4A, WAV)</label><input type="file" id="rf" accept="video/*,audio/*" /><span class="help">Up to 2 GB. Keep this page open until the upload finishes.</span></div>
+        <UploadBar @ref="_bar" Id="rup" OnEnded="UploadEnded" />
+        <div class="form-actions"><button class="btn btn-secondary" @onclick="() => UploadOpenChanged(false)">Cancel</button><button class="btn btn-primary" @onclick="Upload" disabled="@Uploading">@(Uploading ? "Uploading…" : "Upload")</button></div>
     </div>
 </Modal>
 
@@ -54,7 +55,8 @@
     private bool _upload;
     private string _title = "";
     private int? _minutes;
-    private IBrowserFile? _file;
+    private UploadBar? _bar;
+    private bool Uploading => _bar?.Active == true;
 
     protected override Task OnInitializedAsync() => Load();
     private async Task Load() { var (v, e) = await Fetch(() => Api.GetAsync<List<RecordingDto>>($"sessions/{Session.Id}/recordings")); _items = v; _error = e; }
@@ -76,20 +78,28 @@
         try { await Api.PostAsync($"recordings/{_playing.Id}/progress", new RecordingProgressRequest((int)position, completed)); } catch (ApiException) { }
     }
 
+    // The browser sends the file itself (UploadBar): it shows the progress and does not need the live connection.
     private async Task Upload()
     {
-        if (_file is null) { Toasts.Show("Choose a file.", ToastKind.Error); return; }
-        var ok = await Run(async () =>
-        {
-            using var form = new MultipartFormDataContent();
-            var content = new StreamContent(_file.OpenReadStream(2_000_000_000));
-            content.Headers.ContentType = new(string.IsNullOrEmpty(_file.ContentType) ? "application/octet-stream" : _file.ContentType);
-            form.Add(content, "file", _file.Name);
-            form.Add(new StringContent(_title), "title");
-            if (_minutes is { } m) form.Add(new StringContent((m * 60).ToString()), "durationSeconds");
-            await Api.PostFormAsync($"sessions/{Session.Id}/recordings", form);
-        }, "Recording uploaded. Participants have been notified.");
-        if (ok) { _upload = false; await Load(); }
+        if (string.IsNullOrWhiteSpace(_title)) { Toasts.Show("Enter a title.", ToastKind.Error); return; }
+        var fields = new Dictionary<string, string> { ["title"] = _title.Trim() };
+        if (_minutes is { } m) fields["durationSeconds"] = (m * 60).ToString();
+        if (await _bar!.StartAsync("rf", $"/upload/sessions/{Session.Id}/recordings", fields) is { } problem) Toasts.Show(problem, ToastKind.Error);
+    }
+
+    private async Task UploadEnded(UploadBar.Result r)
+    {
+        if (!r.Ok) { Toasts.Show(r.Message ?? "The upload failed. Please try again.", ToastKind.Error); return; }
+        Toasts.Show("Recording uploaded. Participants have been notified.");
+        _upload = false;
+        await Load();
+    }
+
+    // Closing the form would stop the upload, so it stays open until the upload is cancelled.
+    private void UploadOpenChanged(bool open)
+    {
+        if (!open && Uploading) { Toasts.Show("The recording is still uploading. Use Cancel upload to stop it.", ToastKind.Error); return; }
+        _upload = open;
     }
 
     private async Task Delete(RecordingDto r)

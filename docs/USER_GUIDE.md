@@ -56,6 +56,7 @@ Student Sync can be installed from the browser and then opens from the home scre
 * **Assignments** — create (link to a session, a batch, or pick students), attach files, publish, grade with feedback or return for corrections.
 * **Exams** — build questions in the *Question bank* (single/multiple choice, true/false, short/long answer, fill-in, matching, numerical; set the chapter and attach a diagram where useful), create an exam with an open window and duration, publish, grade written answers, then release results. A *Diagnostic* exam can mix subjects and be answered on paper: use *Enter paper answers* on the exam page, then record weak areas from the breakdown.
 * **Availability** — your usual weekly teaching hours.
+* **Uploading a video or recording** — choose the file and tap *Upload*: a bar shows how much has gone (for example "42% · 12 MB of 40 MB"). Keep the page open until it says the video is uploaded; *Cancel upload* stops it. Files up to 2 GB.
 * **Your class link** (*Profile*) — paste your Google Meet, Zoom or Teams room once. Every class of yours opens there when a student taps *Join*; a class can still have its own link. Until you add it, classes that have no link of their own have no Join button, and your home reminds you. All your students share this link, so turn on the waiting room in Meet, Zoom or Teams.
 * **Doubt Centre** — three numbers: doubts to answer, doubts waiting for the student, and solved. You are notified when a doubt is asked, followed up, solved or asked again.
 

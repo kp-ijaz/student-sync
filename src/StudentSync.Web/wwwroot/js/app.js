@@ -326,6 +326,103 @@ window.ss = {
   }, 1500);
 })();
 
+// Large uploads (UploadBar.razor): videos and class recordings. The browser sends the file itself to /upload/… and
+// draws the progress; nothing depends on the live connection while the file travels, and the screen is kept awake where
+// the device allows it. The server answers 204, or a message to show. The page is told when it is over, again and again
+// until it hears (the connection may be down at that moment).
+(function () {
+  const MAX = 2000000000 - 1048576;
+  const size = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(2) + " GB" : n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  window.ss.upload = {
+    start(o, page) {
+      const input = document.getElementById(o.input), bar = document.getElementById(o.bar);
+      const file = input && input.files && input.files[0];
+      if (!file || !bar) return o.missing || "Choose a file.";
+      if (file.size === 0) return "This file is empty. Choose another one.";
+      if (file.size > MAX) return "This file is larger than 2 GB. Choose a smaller one.";
+      if (bar._xhr) return "An upload is already running.";
+
+      const name = el("p", "upload-name", file.name);
+      const track = el("div", "progress-bar"), fill = el("span");
+      track.setAttribute("role", "progressbar"); track.setAttribute("aria-label", "Upload progress");
+      track.setAttribute("aria-valuemin", "0"); track.setAttribute("aria-valuemax", "100"); track.setAttribute("aria-valuenow", "0");
+      fill.style.width = "0%"; track.append(fill);
+      const status = el("span", "upload-status", "Starting…");
+      const stop = el("button", "btn btn-secondary btn-sm", "Cancel upload"); stop.type = "button";
+      const row = el("div", "upload-row"); row.append(status, stop);
+      bar.replaceChildren(name, track, row);
+      bar.hidden = false;
+      // On a phone the bar is below the fold of the form: bring it into view.
+      bar.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+
+      const form = new FormData();
+      for (const [k, v] of Object.entries(o.fields || {})) form.append(k, v);
+      // Some phones give a .mov no type.
+      const typed = !file.type && /\.mov$/i.test(file.name) ? file.slice(0, file.size, "video/quicktime") : file;
+      form.append("file", typed, file.name);
+
+      const xhr = new XMLHttpRequest();
+      bar._xhr = xhr;
+      let lock = null, over = false;
+      const awake = async () => { try { if (!over && navigator.wakeLock && document.visibilityState === "visible") lock = await navigator.wakeLock.request("screen"); } catch { /* not allowed: carry on */ } };
+      const leaving = (e) => { e.preventDefault(); e.returnValue = ""; };
+      const watch = setInterval(() => { if (!bar.isConnected) xhr.abort(); }, 1000); // the form was closed
+      const tell = async (ok, message) => {
+        for (let i = 0; i < 150 && bar.isConnected; i++) {
+          try {
+            const call = page.invokeMethodAsync("Ended", ok, message);
+            call.catch(() => {});
+            await Promise.race([call, new Promise((_, no) => setTimeout(no, 8000))]);
+            return;
+          } catch { await wait(2000); }
+        }
+      };
+      const finish = (ok, message) => {
+        if (over) return;
+        over = true;
+        clearInterval(watch);
+        document.removeEventListener("visibilitychange", awake);
+        window.removeEventListener("beforeunload", leaving);
+        if (lock) lock.release().catch(() => {});
+        bar._xhr = null;
+        if (ok) { fill.style.width = "100%"; track.setAttribute("aria-valuenow", "100"); status.textContent = "Uploaded."; stop.hidden = true; }
+        else bar.hidden = true;
+        tell(ok, message).then(() => { bar.hidden = true; });
+      };
+
+      xhr.upload.addEventListener("progress", (e) => {
+        if (!e.lengthComputable || e.total === 0) return;
+        const percent = Math.min(100, Math.floor((e.loaded / e.total) * 100));
+        fill.style.width = percent + "%";
+        track.setAttribute("aria-valuenow", String(percent));
+        status.textContent = e.loaded >= e.total ? "Saving… this can take a moment." : `${percent}% · ${size(e.loaded)} of ${size(e.total)}`;
+      });
+      xhr.addEventListener("load", () => {
+        if (xhr.status === 204) return finish(true, null);
+        let message = null;
+        try { message = JSON.parse(xhr.responseText).message; } catch { /* not JSON */ }
+        if (!message && (xhr.status === 401 || /\/login/.test(xhr.responseURL || ""))) message = "Your session has ended. Please sign in again.";
+        if (!message && xhr.status === 413) message = "This file is too large.";
+        finish(false, message || "The upload failed. Please try again.");
+      });
+      xhr.addEventListener("error", () => finish(false, "The upload stopped. Check your connection and try again."));
+      xhr.addEventListener("abort", () => finish(false, "Upload cancelled."));
+      stop.addEventListener("click", () => xhr.abort());
+      document.addEventListener("visibilitychange", awake);
+      window.addEventListener("beforeunload", leaving);
+      awake();
+
+      xhr.open("POST", o.url);
+      xhr.setRequestHeader("X-Upload", "1");
+      xhr.send(form);
+      return null;
+    },
+  };
+})();
+
 // Tab bars (role="tablist", e.g. PillTabs and .tabs): Left/Right/Home/End move to and select the neighbouring tab,
 // following the WAI-ARIA tabs pattern (automatic activation).
 document.addEventListener("keydown", (e) => {
