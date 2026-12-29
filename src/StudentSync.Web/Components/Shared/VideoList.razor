@@ -99,7 +99,7 @@
         @if (_editing is null)
         {
             <div class="field"><label for="vm">Duration in minutes (optional)</label><input id="vm" type="number" min="0" class="input" @bind="_minutes" /></div>
-            <div class="field"><label for="vf">Video file (MP4, MOV or WebM) *</label><InputFile id="vf" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" OnChange="e => _file = e.File" /></div>
+            <div class="field"><label for="vf">Video file (MP4, MOV or WebM) *</label><FilePicker id="vf" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" OnChange="e => _file = e.File" /></div>
         }
         <div class="form-actions">
             <button class="btn btn-secondary" @onclick="() => _formOpen = false">Cancel</button>

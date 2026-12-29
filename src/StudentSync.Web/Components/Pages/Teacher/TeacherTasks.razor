@@ -66,7 +66,7 @@
                 }
                 @if (_done.Count > 0)
                 {
-                    <SectionHeader Title="Answered &amp; closed" Icon="check" Tone="green" Count="_done.Count" />
+                    <SectionHeader Title="Waiting for the student, or solved" Icon="check" Tone="green" Count="_done.Count" />
                     <ListGroup AriaLabel="Answered and closed doubts">
                         @foreach (var d in _done) { <DoubtRow Doubt="d" Tz="@Tz" /> }
                     </ListGroup>
@@ -100,7 +100,7 @@
         await LoadDoubts();
     }
 
-    private async Task LoadToDo() => (_d, _error) = await Fetch(() => Api.GetAsync<TeacherDashboardDto>("dashboard/teacher"));
+    private async Task LoadToDo() => (_d, _error) = await Fetch(() => Api.GetAsync<TeacherDashboardDto>($"dashboard/teacher?timeZoneId={Uri.EscapeDataString(Tz)}"));
 
     private async Task LoadDoubts()
     {

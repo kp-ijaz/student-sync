@@ -31,7 +31,7 @@
         <div class="field"><label for="qm">Marks</label><input id="qm" type="number" min="0.5" step="0.5" class="input" @bind="_marks" /></div>
         <div class="field full"><label for="qstem">Question *</label><textarea id="qstem" class="textarea" @bind="_stem"></textarea></div>
         <div class="field full"><label for="qimg">Diagram or image (optional, PNG/JPEG/WebP up to 10 MB)</label>
-            <InputFile id="qimg" class="input" accept="image/png,image/jpeg,image/webp" OnChange="UploadImage" disabled="@_uploading" />
+            <FilePicker id="qimg" class="input" accept="image/png,image/jpeg,image/webp" OnChange="UploadImage" disabled="@_uploading" />
             @if (_imageFileId is not null) { <div class="row" style="margin-top:8px;align-items:flex-start"><div class="grow"><QuestionImage FileId="_imageFileId" /></div><button class="btn btn-ghost btn-sm" @onclick="() => _imageFileId = null">Remove image</button></div> }
             else if (_uploading) { <span class="help">Uploading…</span> }</div>
         @if (_type is QuestionType.SingleChoice or QuestionType.MultipleChoice or QuestionType.TrueFalse or QuestionType.Matching)

@@ -103,6 +103,21 @@ public sealed class DoubtService(
         return await db.Users.Where(u => u.Role == Domain.Identity.UserRole.InstitutionAdmin && u.IsActive).Select(u => u.Id).ToListAsync(ct);
     }
 
+    /// <summary>
+    /// A doubt with no teacher is announced to every teacher of the student; once one of them has it, the others can no
+    /// longer open it. Their notifications about it are taken back, so nobody is left with a notification that leads
+    /// nowhere. The teacher of the class it was asked in keeps theirs (they can still open it), as do administrators.
+    /// </summary>
+    private async Task WithdrawFromOtherTeachersAsync(Doubt d, CancellationToken ct)
+    {
+        if (d.AssignedTeacherId is not { } keeper) return;
+        var link = $"/doubts/{d.Id}";
+        var classTeacher = d.SessionId is { } sid ? await db.Sessions.Where(s => s.Id == sid).Select(s => (Guid?)s.TeacherId).FirstOrDefaultAsync(ct) : null;
+        var stale = await db.Notifications.Where(n => n.Link == link && n.UserId != keeper && n.UserId != classTeacher
+                && db.Users.Any(u => u.Id == n.UserId && u.Role == Domain.Identity.UserRole.Teacher)).ToListAsync(ct);
+        db.Notifications.RemoveRange(stale);
+    }
+
     public async Task<DoubtDetailDto> GetAsync(Guid id, CancellationToken ct)
     {
         var d = await (await VisibleAsync(ct)).Include(x => x.Student!.User).Include(x => x.AssignedTeacher!.User)
@@ -214,7 +229,11 @@ public sealed class DoubtService(
 
         if (message.IsTeacherReply)
         {
-            if (d.AssignedTeacherId is null && access.IsTeacher) d.AssignedTeacherId = user.UserId;
+            if (d.AssignedTeacherId is null && access.IsTeacher)
+            {
+                d.AssignedTeacherId = user.UserId;
+                await WithdrawFromOtherTeachersAsync(d, ct);
+            }
             if (r.MarkAnswered && d.Status != DoubtStatus.Answered)
                 db.DoubtStatusChanges.Add(d.TransitionTo(DoubtStatus.Answered, user.UserId, now));
             else if (d.Status is DoubtStatus.New or DoubtStatus.Assigned or DoubtStatus.Reopened)
@@ -249,6 +268,7 @@ public sealed class DoubtService(
                 await notify.NotifyAsync([tid], NotificationType.DoubtAssigned, "Doubt assigned to you", d.Title, $"/doubts/{d.Id}", $"doubt-assigned:{d.Id}:{tid}", ct);
             }
             d.AssignedTeacherId = r.AssignedTeacherId;
+            await WithdrawFromOtherTeachersAsync(d, ct);
         }
         d.Priority = r.Priority;
 

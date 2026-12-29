@@ -45,11 +45,9 @@ public sealed class DashboardService(IAppDbContext db, ICurrentUser user, Access
         if (stale > 0) alerts.Add(new AlertDto("warning", $"{stale} doubt(s) have had no activity for 3+ days.", "/doubts"));
         // Teachers whose coming classes nobody can join online: no link on the class and none of their own (Teachers ▸ Edit ▸
         // Class link). Any kind of class counts: classes are booked as "in person" unless the online box is ticked.
-        var noLink = await db.Sessions.Where(s => s.Status == SessionStatus.Scheduled && s.StartUtc > now && s.StartUtc <= now.AddDays(14)
-                && s.MeetingUrl == null && s.Teacher!.Status != PersonStatus.Archived && s.Teacher.MeetingUrl == null)
-            .Select(s => s.TeacherId).Distinct().CountAsync(ct);
+        var noLink = await SchedulingService.TeachersWithNoWayToJoin(db, now).CountAsync(ct);
         if (noLink > 0) alerts.Add(new AlertDto("info", noLink == 1 ? "1 teacher with classes in the next 2 weeks has no class link: their students have no Join button."
-            : $"{noLink} teachers with classes in the next 2 weeks have no class link: their students have no Join button.", "/admin/teachers"));
+            : $"{noLink} teachers with classes in the next 2 weeks have no class link: their students have no Join button.", "/admin/teachers?show=no-link"));
         var sub = await db.Subscriptions.Include(s => s.Plan).FirstOrDefaultAsync(ct);
         if (sub?.Plan is { } plan && students >= plan.MaxStudents * 0.9)
             alerts.Add(new AlertDto("info", $"You are using {students} of {plan.MaxStudents} student places on the {plan.Name} plan.", "/settings"));
@@ -87,14 +85,16 @@ public sealed class DashboardService(IAppDbContext db, ICurrentUser user, Access
     private IQueryable<Doubt> OpenDoubts() =>
         db.Doubts.Where(d => d.Status != DoubtStatus.Resolved && !db.Students.Any(s => s.Id == d.StudentId && s.Status == PersonStatus.Archived));
 
-    public async Task<TeacherDashboardDto> TeacherAsync(CancellationToken ct)
+    /// <param name="timeZoneId">The zone of the device asking, which decides where "today" starts and ends; the account's zone when absent or unknown.</param>
+    public async Task<TeacherDashboardDto> TeacherAsync(string? timeZoneId, CancellationToken ct)
     {
         if (!access.IsTeacher) throw new ForbiddenException();
         var me = user.UserId;
         var now = clock.UtcNow;
-        var local = ZonedTime.ToLocal(now, user.TimeZoneId);
-        var dayStart = ZonedTime.ToUtc(DateOnly.FromDateTime(local), TimeOnly.MinValue, user.TimeZoneId).Utc;
-        var dayEnd = ZonedTime.ToUtc(DateOnly.FromDateTime(local).AddDays(1), TimeOnly.MinValue, user.TimeZoneId).Utc;
+        var zone = ZonedTime.TryFind(timeZoneId, out _) ? timeZoneId! : user.TimeZoneId;
+        var local = ZonedTime.ToLocal(now, zone);
+        var dayStart = ZonedTime.ToUtc(DateOnly.FromDateTime(local), TimeOnly.MinValue, zone).Utc;
+        var dayEnd = ZonedTime.ToUtc(DateOnly.FromDateTime(local).AddDays(1), TimeOnly.MinValue, zone).Utc;
         var mine = db.Sessions.Where(s => s.TeacherId == me && s.Status != SessionStatus.Cancelled);
 
         var next = await photos.WithTeacherPhotoAsync(await SchedulingService.Project(mine.Where(s => s.EndUtc > now && s.Status != SessionStatus.Completed).OrderBy(s => s.StartUtc).Take(1)).FirstOrDefaultAsync(ct), ct);
@@ -105,8 +105,14 @@ public sealed class DashboardService(IAppDbContext db, ICurrentUser user, Access
                                        && !db.Attendance.Any(a => a.SessionId == s.Id && a.StudentId == p.StudentId)))
             .OrderByDescending(s => s.StartUtc).Take(10)).ToListAsync(ct), ct);
 
-        var doubts = await OpenDoubts().Where(d => d.AssignedTeacherId == me && d.Status != DoubtStatus.PendingConfirmation)
-            .OrderByDescending(d => d.Priority).ThenBy(d => d.CreatedAtUtc).Take(8).Select(DoubtService.ListProjection(db)).ToListAsync(ct);
+        // The teacher's turn, by the one rule (DoubtTurns): their own doubts and those of their students that have no
+        // teacher yet, where the last word was the student's. The count is the true total; the list shows the first eight.
+        var taught = access.StudentsTaughtBy(me);
+        var myTurn = OpenDoubts().Where(d => (d.AssignedTeacherId == me || (d.AssignedTeacherId == null && taught.Contains(d.StudentId)))
+            && d.Status != DoubtStatus.Answered && d.Status != DoubtStatus.PendingConfirmation
+            && !(d.Status == DoubtStatus.InProgress && d.Messages.OrderByDescending(m => m.CreatedAtUtc).Select(m => (bool?)m.IsTeacherReply).FirstOrDefault() == true));
+        var doubtsToAnswer = await myTurn.CountAsync(ct);
+        var doubts = await myTurn.OrderByDescending(d => d.Priority).ThenBy(d => d.CreatedAtUtc).Take(8).Select(DoubtService.ListProjection(db)).ToListAsync(ct);
         var toGrade = await db.Submissions.Where(s => s.Status == SubmissionStatus.Submitted && s.Assignment!.TeacherId == me && s.Student!.Status != PersonStatus.Archived).OrderBy(s => s.SubmittedAtUtc).Take(10)
             .Select(s => new SubmissionToGradeDto(s.Id, s.AssignmentId, s.Assignment!.Title, s.Student!.User!.FullName, s.SubmittedAtUtc, s.IsLate)).ToListAsync(ct);
         var drafts = await db.AiDrafts.Where(d => d.Status == AiDraftStatus.AwaitingTeacherReview && db.Sessions.Any(s => s.Id == d.SessionId && s.TeacherId == me))
@@ -120,7 +126,7 @@ public sealed class DashboardService(IAppDbContext db, ICurrentUser user, Access
         {
             new("students", "My students", studentCount.ToString(CultureInfo.InvariantCulture)),
             new("week", "Classes next 7 days", (oneToOne + group).ToString(CultureInfo.InvariantCulture), $"{group} group/batch · {oneToOne} one-to-one"),
-            new("doubts", "Doubts to answer", doubts.Count.ToString(CultureInfo.InvariantCulture)),
+            new("doubts", "Doubts to answer", doubtsToAnswer.ToString(CultureInfo.InvariantCulture)),
             new("grading", "Submissions to grade", toGrade.Count.ToString(CultureInfo.InvariantCulture)),
         };
         return new TeacherDashboardDto(next, today, upcoming, pendingAttendance, doubts, toGrade, drafts, stats);

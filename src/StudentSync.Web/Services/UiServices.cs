@@ -513,6 +513,8 @@ public static class Navigation
             new("Subjects", "/subjects", "book-open", Children: [new("Timetable", "/timetable", "calendar"), new("Classes", "/sessions", "calendar")]),
             new("Learning", "/learning", "graduation", Children: [new("Assignments", "/assignments", "clipboard"), new("Exams", "/exams", "check-square"), new("Videos", "/videos", "video"), new("Results", "/attempts", "check-square"), new("Library", "/library", "book"), new("Learning plan", "/learning-plan", "target")]),
             new("Doubts", "/doubts", "help"),
+            // Students only (owner request 2026-12-29): messages are one tap away, as a fifth tab.
+            new("Messages", "/messages", "message", Children: [new("Announcements", "/announcements", "megaphone")]),
         ],
         UserRole.Teacher =>
         [

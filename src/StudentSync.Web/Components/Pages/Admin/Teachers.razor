@@ -16,6 +16,10 @@
             <option value="@PersonStatus.Archived">Deleted</option>
         </select>
     </div>
+    @if (NoLinkOnly)
+    {
+        <p class="deleted-note" role="note"><Icon Name="link" /> <span>Showing teachers with classes in the next 2 weeks and no class link: their students have no Join button. Open <strong>Edit</strong> and paste the teacher's Meet, Zoom or Teams room under <em>Class link</em>, or ask the teacher to add it on their Profile. <a href="/admin/teachers">Show all teachers</a></span></p>
+    }
     @if (Deleted)
     {
         <p class="deleted-note" role="note"><Icon Name="trash" /> <span>Deleted teachers are kept here only. They cannot sign in and are not on any class, salary, subject or report screen. Open one to see their full record, or restore them.</span></p>
@@ -189,6 +193,18 @@
     private string _statusFilter = "";
     private int _restored;
     [SupplyParameterFromQuery(Name = "status")] public string? StatusParam { get; set; }
+    /// <summary>"no-link": only the teachers the admin's home notice is about.</summary>
+    [SupplyParameterFromQuery(Name = "show")] public string? Show { get; set; }
+    private bool NoLinkOnly => Show == "no-link";
+    private string? _shown;
+
+    // "Show all teachers" changes only the address: list again.
+    protected override async Task OnParametersSetAsync()
+    {
+        var changed = _page is not null && _shown != Show;
+        _shown = Show;
+        if (changed) await Load(1);
+    }
     private bool Deleted => _statusFilter == nameof(PersonStatus.Archived);
 
     private async Task Restore(TeacherDto t)
@@ -223,7 +239,7 @@
             if (t is not null) Edit(t);
         }
     }
-    private async Task Load(int p) => (_page, _error) = await Fetch(() => Api.GetAsync<PagedResult<TeacherDto>>($"teachers?page={p}&pageSize=25&search={Uri.EscapeDataString(_search)}" + (_statusFilter == "" ? "" : $"&status={_statusFilter}")));
+    private async Task Load(int p) => (_page, _error) = await Fetch(() => Api.GetAsync<PagedResult<TeacherDto>>($"teachers?page={p}&pageSize=25&search={Uri.EscapeDataString(_search)}" + (NoLinkOnly ? "&noClassLink=true" : "") + (_statusFilter == "" ? "" : $"&status={_statusFilter}")));
     private void AskDelete() => (_open, _deleteOpen) = (false, true);
 
     private static string SubjectsLine(TeacherDto t) => t.Subjects.Count == 0 ? "No subjects yet — tap to add"

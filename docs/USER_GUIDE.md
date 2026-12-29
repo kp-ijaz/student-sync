@@ -62,6 +62,7 @@ Student Sync can be installed from the browser and then opens from the home scre
 ## Students
 
 * **Home** — your next class is always at the top. *Join class* appears there 15 minutes before the class and stays until it ends; before that the card says when it opens. Below: what needs you (work to hand in, answers to read), your classes by day and your teachers. Times are shown in the time of the place your device is in: travel, and they change by themselves. Times inside notifications say which time they are in (for example "4:30 PM India time").
+* **Go to and Messages** — at the end of Home, six shortcuts: Timetable, Assignments, Exams, Videos, Learning plan and Play & learn. On a phone or tablet the bar at the bottom has five buttons: Home, Subjects, Learning, Doubts and Messages; a red number on Messages is how many you have not read.
 * **My classes** — list or month view; open a class for notes, materials and recordings (resume where you stopped).
 * **Assignments** — write an answer and/or attach files, save drafts, submit. Late work is accepted only if your teacher allows it.
 * **Exams** — start during the open window; answers save automatically; the timer is enforced by the server. Results appear when your teacher releases them.

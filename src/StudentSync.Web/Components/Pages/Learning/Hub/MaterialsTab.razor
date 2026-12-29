@@ -34,7 +34,7 @@
         <div class="field"><label for="md">Description</label><input id="md" class="input" @bind="_description" /></div>
         @if (_isFile)
         {
-            <div class="field"><label for="mf">File (PDF, image, Word, PowerPoint, Excel, text; up to 50 MB)</label><InputFile id="mf" OnChange="e => _file = e.File" /></div>
+            <div class="field"><label for="mf">File (PDF, image, Word, PowerPoint, Excel, text; up to 50 MB)</label><FilePicker id="mf" OnChange="e => _file = e.File" /></div>
             <label class="check"><input type="checkbox" @bind="_offline" /> Students may keep this for offline use</label>
         }
         else { <div class="field"><label for="mu">Link *</label><input id="mu" class="input" type="url" @bind="_url" placeholder="https://" /></div> }

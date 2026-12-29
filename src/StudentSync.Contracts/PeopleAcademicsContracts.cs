@@ -8,6 +8,8 @@ namespace StudentSync.Contracts;
 public sealed record PersonQuery : PageQuery
 {
     public PersonStatus? Status { get; init; }
+    /// <summary>Teachers only: those whose coming classes have no link and who have no class link of their own.</summary>
+    public bool? NoClassLink { get; init; }
 }
 
 public sealed record TeacherQualificationDto(string Title, string? Institution = null, int? Year = null);

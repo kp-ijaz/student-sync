@@ -8,7 +8,7 @@
         @Info
         <div class="btn-group">
             @* The input stays keyboard-focusable (visually hidden); its label is the visible button. *@
-            <InputFile id="@_inputId" class="sr-only" accept=".jpg,.jpeg,.png,image/jpeg,image/png" OnChange="OnSelected" disabled="@_busy" />
+            <FilePicker id="@_inputId" class="sr-only" accept=".jpg,.jpeg,.png,image/jpeg,image/png" OnChange="OnSelected" disabled="@_busy" />
             <label class="btn btn-secondary btn-sm @(_busy ? "disabled" : "")" for="@_inputId">
                 <Icon Name="upload" /> @(PhotoUrl is null ? "Upload photo" : "Change")
             </label>

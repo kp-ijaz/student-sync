@@ -12,7 +12,7 @@
         <div class="field"><label for="dc">Chapter</label><select id="dc" class="select" @bind="_chapterId"><option value="">Any</option>@foreach (var c in _subjects.FirstOrDefault(s => s.Id == _subjectId)?.Chapters ?? []) { <option value="@c.Id">@c.Title</option> }</select></div>
         <div class="field"><label for="dsess">From which class? (optional)</label><select id="dsess" class="select" @bind="_sessionId"><option value="">Not linked to a class</option>@foreach (var s in _sessions) { <option value="@s.Id">@s.Title — @Time.Short(s.StartUtc, Tz)</option> }</select></div>
         <div class="field"><label for="dts">Recording timestamp (mm:ss, optional)</label><input id="dts" class="input" placeholder="12:30" @bind="_timestamp" /></div>
-        <div class="field full"><label for="df">Attach a photo, PDF or voice note (optional)</label><InputFile id="df" multiple accept="image/*,application/pdf,audio/*" OnChange="Upload" />
+        <div class="field full"><label for="df">Attach a photo, PDF or voice note (optional)</label><FilePicker id="df" multiple accept="image/*,application/pdf,audio/*" OnChange="Upload" />
             @if (_files.Count > 0) { <div class="pill-list" style="margin-top:8px">@foreach (var f in _files) { <span class="badge slate">@f.FileName</span> }</div> }</div>
         <div class="field full"><label class="check"><input type="checkbox" @bind="_private" /> Keep private (only you, your teacher and administrators can see it)</label></div>
     </div>

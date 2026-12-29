@@ -140,6 +140,16 @@ html, body { overflow-x: hidden; }
   .tabbar a.selected { flex: 2 1 0; background: var(--ss-ink); color: #fff; box-shadow: 0 4px 12px rgb(var(--ss-ink-rgb) / .2); }
   .tabbar a.selected .tab-label { position: static; width: auto; height: auto; clip: auto; overflow: hidden; text-overflow: ellipsis; max-width: 96px; }
   .tabbar a:focus-visible { outline: 2px solid var(--ss-main); outline-offset: 2px; border-radius: var(--r-card); }
+  /* Five tabs (students: Messages): tighter gaps so every tile keeps a full touch target, and room for the label. */
+  .tabbar.five { gap: var(--sp-1); }
+  .tabbar.five a.selected { flex: 2.4 1 0; gap: 6px; }
+  .tabbar a { position: relative; }
+  /* The narrowest phones: the selected tab keeps its colour but drops its label, so all five stay easy to hit. */
+  @media (max-width: 359px) {
+    .tabbar.five a.selected { flex: 1.3 1 0; }
+    .tabbar.five a.selected .tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+  }
+  .tabbar .tab-count { position: absolute; top: 6px; inset-inline-end: 6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-pill); background: #C62828; color: #fff; font: 700 11px/18px var(--font-body); text-align: center; box-shadow: 0 0 0 2px #fff; }
   /* Content scrolls under the bar; keep the last card and the toasts clear of it (bar + margins + safe area). */
   .shell.has-tabs .content { padding-bottom: calc(72px + var(--sp-3) + var(--sp-5) + env(safe-area-inset-bottom, 0px)); }
   .shell.has-tabs ~ .toasts, .shell.has-tabs .toasts { bottom: calc(72px + var(--sp-3) + var(--sp-4) + env(safe-area-inset-bottom, 0px)); }
@@ -1475,6 +1485,16 @@ a.metric-cell:hover { text-decoration:none; background:#F7F9FD; }
 .doubt-section + .doubt-section { margin-block-start:var(--sp-5); }
 @media (max-width: 480px) { .doubt-counts { gap:var(--sp-2); } .doubt-counts a { padding:var(--sp-3); } .doubt-counts strong { font-size:20px; } .doubt-counts span { font-size:12px; line-height:16px; } }
 /* Next class on the student's home: flag + countdown, title, when, then Join (or when it opens). */
+/* "Go to" on a home: three equal tiles across, an icon square over a short label (ShortcutTiles). */
+.go-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-auto-rows:1fr; gap:var(--sp-3); }
+.go-tile { display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:var(--sp-2); min-height:104px; padding:var(--sp-4) var(--sp-2) var(--sp-3); border-radius:var(--r-control); background:var(--ss-fill); border:1px solid transparent; color:var(--ss-ink); font:600 13px/18px var(--font-body); text-align:center; text-decoration:none; transition:background .18s ease-out, border-color .18s ease-out, box-shadow .18s ease-out, transform .18s var(--ease); }
+.go-tile span:last-child { overflow-wrap:anywhere; }
+.go-tile .icon-tile { background:var(--ss-white); box-shadow:var(--shadow-1); }
+.go-tile:hover { text-decoration:none; background:var(--ss-white); border-color:var(--ss-border); box-shadow:var(--shadow-1); transform:translateY(-2px); }
+.go-tile:focus-visible { outline:2px solid var(--ss-main); outline-offset:2px; }
+.go-tile:active { transform:scale(.98); }
+@media (max-width:359px) { .go-grid { gap:var(--sp-2); } .go-tile { padding-inline:var(--sp-1); font-size:12px; } }
+@media (prefers-reduced-motion:reduce) { .go-tile { transition:none; } .go-tile:hover, .go-tile:active { transform:none; } }
 .next-card { display:grid; gap:var(--sp-3); border-inline-start:4px solid var(--ss-main); }
 .next-card.live { background:var(--ss-soft-50); }
 .next-card-top { display:flex; align-items:center; justify-content:space-between; gap:var(--sp-3); flex-wrap:wrap; }

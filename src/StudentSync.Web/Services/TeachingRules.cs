@@ -35,11 +35,11 @@ public static class TeachingRules
     public static bool IsOpenDoubt(DoubtStatus status) =>
         status is not (DoubtStatus.Resolved or DoubtStatus.Answered or DoubtStatus.PendingConfirmation);
 
-    /// <summary>Splits doubts into "to answer" and "answered &amp; closed", keeping the incoming order.</summary>
+    /// <summary>Splits a teacher's doubts into "to answer" (the teacher's turn, by <see cref="DoubtTurns"/>) and the rest, keeping the incoming order.</summary>
     public static (IReadOnlyList<DoubtListItemDto> Open, IReadOnlyList<DoubtListItemDto> Done) SplitDoubts(IEnumerable<DoubtListItemDto> items)
     {
         var all = items.ToList();
-        return (all.Where(d => IsOpenDoubt(d.Status)).ToList(), all.Where(d => !IsOpenDoubt(d.Status)).ToList());
+        return (all.Where(d => DoubtTurns.Of(d) == DoubtTurn.Teacher).ToList(), all.Where(d => DoubtTurns.Of(d) != DoubtTurn.Teacher).ToList());
     }
 
     /// <summary>Time-of-day greeting for the viewer's local hour (matches the mobile HomeGreeting).</summary>

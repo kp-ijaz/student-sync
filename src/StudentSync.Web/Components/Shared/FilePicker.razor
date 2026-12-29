@@ -1,0 +1,19 @@
+@* The app's file input: use it instead of InputFile.
+   On a phone the file picker puts the browser in the background and the live connection often drops, so the choice
+   made in the picker never reached the server ("Choose a file" with a file plainly chosen). The server counts every
+   choice it receives in data-file-seen; once the connection is back the page sends again a choice that was not
+   counted (ss.resendFiles in wwwroot/js/app.js). Takes the same attributes as InputFile. *@
+<InputFile @attributes="Attributes" data-file-seen="@_seen" OnChange="Changed" />
+
+@code {
+    [Parameter] public EventCallback<InputFileChangeEventArgs> OnChange { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Attributes { get; set; }
+
+    private int _seen;
+
+    private Task Changed(InputFileChangeEventArgs e)
+    {
+        _seen++;
+        return OnChange.InvokeAsync(e);
+    }
+}

@@ -113,4 +113,12 @@ public class ClassDayRulesTests
     [InlineData(SessionStatus.Cancelled, 60, false)]
     public void The_class_link_is_given_out_only_while_a_class_can_be_joined(SessionStatus status, int endsInMinutes, bool expected) =>
         Assert.Equal(expected, SchedulingService.CanStillBeJoined(status, Now.AddMinutes(endsInMinutes), Now));
+
+    [Fact]
+    public void A_class_reminder_is_never_held_by_quiet_hours()
+    {
+        Assert.True(StudentSync.Application.Jobs.NotificationDeliveryJob.IgnoresQuietHours(StudentSync.Domain.Communication.NotificationType.SessionReminder));
+        Assert.False(StudentSync.Application.Jobs.NotificationDeliveryJob.IgnoresQuietHours(StudentSync.Domain.Communication.NotificationType.DoubtReplied));
+        Assert.False(StudentSync.Application.Jobs.NotificationDeliveryJob.IgnoresQuietHours(StudentSync.Domain.Communication.NotificationType.AssignmentPublished));
+    }
 }

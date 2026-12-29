@@ -57,7 +57,7 @@
                             @if (url is not null) { <img src="@ApiClient.PublicUrl(url, Config["Api:PublicBaseUrl"])" alt="Current @title.ToLowerInvariant()" /> }
                             else { <p class="caption">@(key == "hero" ? "A standard picture is used until you add one." : "No picture.")</p> }
                             <div class="btn-group">
-                                <InputFile id="@($"w-img-{key}")" class="sr-only" accept=".jpg,.jpeg,.png,image/jpeg,image/png" OnChange="e => Upload(e, key)" disabled="@Busy" />
+                                <FilePicker id="@($"w-img-{key}")" class="sr-only" accept=".jpg,.jpeg,.png,image/jpeg,image/png" OnChange="e => Upload(e, key)" disabled="@Busy" />
                                 <label class="btn btn-secondary btn-sm" for="@($"w-img-{key}")"><Icon Name="upload" /> @(url is null ? "Add picture" : "Change picture")<span class="sr-only"> (@title)</span></label>
                                 @if (url is not null) { <button class="btn btn-ghost btn-sm" @onclick="() => Clear(key)">Remove<span class="sr-only"> @title</span></button> }
                             </div>

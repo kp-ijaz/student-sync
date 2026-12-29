@@ -39,7 +39,7 @@
         <div class="info-panel">Recording uploads require your institution to allow recording and every participant (or their guardian) to have consented. Check the Consent tab first.</div>
         <div class="field"><label for="rt">Title *</label><input id="rt" class="input" @bind="_title" /></div>
         <div class="field"><label for="rd">Duration in minutes (optional)</label><input id="rd" type="number" class="input" @bind="_minutes" /></div>
-        <div class="field"><label for="rf">Video or audio file (MP4, WebM, MP3, M4A, WAV)</label><InputFile id="rf" accept="video/*,audio/*" OnChange="e => _file = e.File" /></div>
+        <div class="field"><label for="rf">Video or audio file (MP4, WebM, MP3, M4A, WAV)</label><FilePicker id="rf" accept="video/*,audio/*" OnChange="e => _file = e.File" /></div>
         <div class="form-actions"><button class="btn btn-secondary" @onclick="() => _upload = false">Cancel</button><button class="btn btn-primary" @onclick="Upload" disabled="@Busy">@(Busy ? "Uploading…" : "Upload")</button></div>
     </div>
 </Modal>

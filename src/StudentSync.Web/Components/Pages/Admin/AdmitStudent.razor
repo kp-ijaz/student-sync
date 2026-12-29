@@ -94,7 +94,7 @@
             <div class="field"><label for="arp">Overall marks (%)</label><input id="arp" type="number" min="0" max="100" step="0.1" class="input" @bind="_overall" /></div>
             <div class="field">
                 <label for="arf">Progress report (PDF or photo)</label>
-                <InputFile id="arf" accept="application/pdf,image/png,image/jpeg,image/webp" OnChange="UploadReport" disabled="@Busy" />
+                <FilePicker id="arf" accept="application/pdf,image/png,image/jpeg,image/webp" OnChange="UploadReport" disabled="@Busy" />
                 @if (_reportFile is not null) { <span class="help">Attached: @_reportFile.FileName</span> }
             </div>
         </div>

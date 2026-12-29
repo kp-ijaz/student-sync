@@ -262,7 +262,7 @@ public static class LearningEndpoints
     {
         var d = api.MapGroup("/dashboard").WithTags("Dashboards & reports");
         d.MapGet("/admin", (DashboardService s, CancellationToken ct) => s.AdminAsync(ct));
-        d.MapGet("/teacher", (DashboardService s, CancellationToken ct) => s.TeacherAsync(ct));
+        d.MapGet("/teacher", (string? timeZoneId, DashboardService s, CancellationToken ct) => s.TeacherAsync(timeZoneId, ct));
         d.MapGet("/student", (DashboardService s, CancellationToken ct) => s.StudentAsync(ct));
         d.MapGet("/parent", (Guid? childId, DashboardService s, CancellationToken ct) => s.ParentAsync(childId, ct));
 

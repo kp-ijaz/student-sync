@@ -1,0 +1,14 @@
+@* ShortcutTiles: a home's "Go to" as a grid of equal tiles (three across, on every screen size; never a scroller):
+   a tinted icon square over a short label. Up to six places, each with its own tone so they are told apart at a
+   glance. Items: ShortcutItem(Label, Href, Icon, Tone). *@
+<nav class="go-grid" aria-label="@AriaLabel">
+    @foreach (var item in Items)
+    {
+        <a class="go-tile" href="@item.Href"><IconTile Icon="@item.Icon" Tone="@item.Tone" Size="lg" /><span>@item.Label</span></a>
+    }
+</nav>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ShortcutItem> Items { get; set; } = [];
+    [Parameter] public string AriaLabel { get; set; } = "Shortcuts";
+}

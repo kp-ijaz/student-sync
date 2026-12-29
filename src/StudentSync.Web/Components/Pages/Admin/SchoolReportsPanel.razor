@@ -47,7 +47,7 @@
         <div class="field"><label for="srp">Overall marks (%)</label><input id="srp" type="number" min="0" max="100" step="0.1" class="input" @bind="_overall" /></div>
         <div class="field">
             <label for="srf">Progress report (PDF or photo)</label>
-            <InputFile id="srf" accept="application/pdf,image/png,image/jpeg,image/webp" OnChange="Upload" disabled="@Busy" />
+            <FilePicker id="srf" accept="application/pdf,image/png,image/jpeg,image/webp" OnChange="Upload" disabled="@Busy" />
             @if (_file is not null) { <span class="help">Attached: @_file.FileName</span> }
             else if (_currentFile is not null) { <span class="help">Current: @_currentFile.FileName. Choose a file only to replace it.</span> }
         </div>

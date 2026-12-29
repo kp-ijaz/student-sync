@@ -195,7 +195,7 @@ else
             @if (_edit.CoverUrl is not null) { <img src="@ApiClient.PublicUrl(_edit.CoverUrl, Config["Api:PublicBaseUrl"])" alt="Current picture of the post" /> }
             else { <p class="caption">Without a picture, a standard one that suits the subject is used.</p> }
             <div class="btn-group">
-                <InputFile id="bp-img" class="sr-only" accept=".jpg,.jpeg,.png,image/jpeg,image/png" OnChange="Upload" disabled="@Busy" />
+                <FilePicker id="bp-img" class="sr-only" accept=".jpg,.jpeg,.png,image/jpeg,image/png" OnChange="Upload" disabled="@Busy" />
                 <label class="btn btn-secondary btn-sm" for="bp-img"><Icon Name="upload" /> @(_edit.CoverUrl is null ? "Add picture" : "Change picture")</label>
                 @if (_edit.CoverUrl is not null) { <button class="btn btn-ghost btn-sm" @onclick="() => (_edit.CoverImageId, _edit.CoverUrl) = (null, null)">Remove<span class="sr-only"> picture</span></button> }
             </div>

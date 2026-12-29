@@ -78,12 +78,12 @@
     {
         @* Floating bottom tab bar (phones/tablets): the selected tab is a navy pill with its label, the others are
            icon-only tiles with tooltips — the same bar as the mobile app (role_shell.dart). *@
-        <nav class="tabbar" aria-label="Main sections">
+        <nav class="tabbar @(_tabs.Count > 4 ? "five" : "")" aria-label="Main sections">
             @foreach (var tab in _tabs)
             {
                 var selected = tab == _activeTab;
                 var label = I18n.T(Lang, tab.Label);
-                <a href="@tab.Href" class="@(selected ? "selected" : "")" aria-current="@(selected ? "page" : null)" title="@label"><Icon Name="@tab.Icon" /><span class="tab-label">@label</span></a>
+                <a href="@tab.Href" class="@(selected ? "selected" : "")" aria-current="@(selected ? "page" : null)" title="@label"><Icon Name="@tab.Icon" /><span class="tab-label">@label</span>@if (tab.Href == "/messages" && _unread.Messages > 0) { <span class="tab-count"><span aria-hidden="true">@(_unread.Messages > 9 ? "9+" : _unread.Messages.ToString())</span><span class="sr-only">, @_unread.Messages unread</span></span> }</a>
             }
         </nav>
     }

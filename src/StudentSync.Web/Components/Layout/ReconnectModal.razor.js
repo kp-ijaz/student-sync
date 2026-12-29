@@ -28,6 +28,8 @@ function handleReconnectStateChanged(event) {
         open();
     } else if (state === "hide") {
         close();
+        // A file chosen while the connection was down never reached the server: send the choice again (app.js).
+        window.ss?.resendFiles?.();
     } else if (state === "failed") {
         // Out of automatic attempts (offline): show the card now, and try again as soon as the page is visible again.
         open();

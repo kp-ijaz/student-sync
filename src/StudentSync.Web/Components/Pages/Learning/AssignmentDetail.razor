@@ -27,7 +27,7 @@
                     @if (_a.Attachments.Count > 0) { <div class="row" style="margin-top:12px">@foreach (var f in _a.Attachments) { <FileButton FileId="f.Id" Label="@f.FileName" /> }</div> }
                     @if (_a.CanManage)
                     {
-                        <div class="row" style="margin-top:16px"><InputFile OnChange="Attach" aria-label="Attach a file" /><span class="caption">PDF, image, Word or text up to 25 MB.</span></div>
+                        <div class="row" style="margin-top:16px"><FilePicker OnChange="Attach" aria-label="Attach a file" /><span class="caption">PDF, image, Word or text up to 25 MB.</span></div>
                     }
                 </div>
                 @if (IsStudent) { <SubmissionEditor Me="Me!" Assignment="_a" /> }

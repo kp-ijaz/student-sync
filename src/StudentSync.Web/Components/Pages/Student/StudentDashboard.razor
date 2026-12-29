@@ -40,7 +40,7 @@
                 @if (Me is not null) { <MyTeachersCard Me="Me" /> }
                 <section class="card" aria-labelledby="go-h">
                     <div class="card-head"><h2 id="go-h">Go to</h2></div>
-                    <QuickLinks Items="Shortcuts" AriaLabel="Your shortcuts" />
+                    <ShortcutTiles Items="Shortcuts" AriaLabel="Your shortcuts" />
                 </section>
 
                 @if (_d.RecentContent.Count > 0)
@@ -62,14 +62,15 @@
 </DataView>
 
 @code {
+    // Six places that are not already one tap away on the phone's bottom bar (Home, Subjects, Learning, Doubts, Messages).
     private static readonly IReadOnlyList<ShortcutItem> Shortcuts =
     [
-        new("Timetable", "/timetable", "calendar"),
-        new("Subjects", "/subjects", "book-open"),
-        new("Learning", "/learning", "graduation"),
-        new("Learning plan", "/learning-plan", "target"),
-        new("Play & learn", "/play", "puzzle"),
-        new("Doubts", "/doubts", "help"),
+        new("Timetable", "/timetable", "calendar", "blue"),
+        new("Assignments", "/assignments", "clipboard", "orange"),
+        new("Exams", "/exams", "check-square", "violet"),
+        new("Videos", "/videos", "video", "red"),
+        new("Learning plan", "/learning-plan", "target", "green"),
+        new("Play & learn", "/play", "puzzle", "amber"),
     ];
 
     private StudentDashboardDto? _d;

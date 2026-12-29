@@ -208,32 +208,118 @@ public sealed class ClassDayTests(ApiFixture api)
     [Fact]
     public async Task A_doubt_with_no_teacher_is_not_lost()
     {
-        // Hiro is in no class, so nobody can be given the doubt: the centre's admins are told instead.
+        // Hiro names no subject and asks outside a class, so the doubt has no teacher when it is asked.
         var hiro = await api.LoginAsync(Accounts.Hiro);
         var admin = await api.LoginAsync(Accounts.Admin);
-        var tag = Tag();
-        var id = (await hiro.Post<IdResponse>("doubts", new CreateDoubtRequest($"Nobody {tag} (test)", "Who can help me?", null, null, null, null, null, true, null))).Id;
-        var detail = await hiro.Get<DoubtDetailDto>($"doubts/{id}");
-        if (detail.AssignedTeacherId is null)
+        var id = (await hiro.Post<IdResponse>("doubts", new CreateDoubtRequest($"Nobody {Tag()} (test)", "Who can help me?", null, null, null, null, null, true, null))).Id;
+        try
         {
-            var told = await Db(db => db.Notifications.Where(n => n.Link == $"/doubts/{id}" && n.DedupeKey == $"doubt-new:{id}").Select(n => n.UserId).ToListAsync());
+            Assert.Null((await hiro.Get<DoubtDetailDto>($"doubts/{id}")).AssignedTeacherId);
+            // Someone is always told: the teachers who teach him if he has any, otherwise the administrators. Never nobody, never himself.
+            var told = await Db(db => db.Notifications.IgnoreQueryFilters().Where(n => n.DedupeKey == $"doubt-new:{id}").Select(n => n.UserId).ToListAsync());
             Assert.NotEmpty(told);
             Assert.DoesNotContain(hiro.UserId, told);
+            var staff = (await admin.Get<PagedResult<TeacherDto>>("teachers?pageSize=100")).Items.Select(t => t.Id).Append(admin.UserId).ToList();
+            Assert.All(told, userId => Assert.Contains(userId, staff));
         }
-        await admin.Http.DeleteAsync($"/api/v1/doubts/{id}");
+        finally { Assert.True((await admin.DeleteRaw($"doubts/{id}")).IsSuccessStatusCode); }
     }
 
+    [Fact]
+    public async Task A_doubt_with_no_teacher_goes_to_the_students_teachers_and_the_one_who_takes_it_keeps_it()
+    {
+        var admin = await api.LoginAsync(Accounts.Admin);
+        var tag = Tag();
+        // A new student taught by two new teachers (one class each), all with their own sign-in.
+        var subject = (await admin.Get<PagedResult<TeacherDto>>("teachers?pageSize=100")).Items.Single(t => t.Email == Accounts.Amira).Subjects.First().Id;
+        async Task<(Guid Id, Client Client)> NewTeacher(string name)
+        {
+            var made = await admin.Post<CreatedPersonResponse>("teachers", new CreateTeacherRequest($"Room {name} {tag} (Demo Teacher)", $"room-{name}-{tag}@horizon.example.test", null, null, null, "Asia/Dubai", [subject]));
+            return (made.Id, await FirstSignInAsync($"room-{name}-{tag}@horizon.example.test", made.TemporaryPassword));
+        }
+        var (first, firstClient) = await NewTeacher("a");
+        var (second, secondClient) = await NewTeacher("b");
+        var madeStudent = await admin.Post<CreatedPersonResponse>("students", new CreateStudentRequest($"Class Day {tag} (Demo Student)", $"classday-{tag}@horizon.example.test", $"CD-{tag}", null, null, "Asia/Kolkata"));
+        await admin.Post<IdResponse>($"students/{madeStudent.Id}/packages", new SavePackageRequest(4, 2000));
+        var student = await FirstSignInAsync($"classday-{tag}@horizon.example.test", madeStudent.TemporaryPassword);
+        var hour = 9;
+        foreach (var teacher in new[] { first, second })
+            await admin.Post<CreateSessionResponse>("sessions/batch", new CreateSessionBatchRequest([new CreateSessionRequest($"Two teachers {tag} (demo)", SessionType.OneToOne, teacher, null, null, null, subject, null,
+                [madeStudent.Id], "Asia/Dubai", NextMonday(40), new TimeOnly(hour++, 0), 60, DeliveryMode.Online, null, null, null, null)]));
+
+        // Asked without a subject: no teacher yet, and both teachers are told (the admins are not needed).
+        var id = (await student.Post<IdResponse>("doubts", new CreateDoubtRequest($"Whose {tag} (test)", "Either of you?", null, null, null, null, null, true, null))).Id;
+        async Task<List<Guid>> Holders() => await Db(db => db.Notifications.IgnoreQueryFilters().Where(n => n.Link == $"/doubts/{id}").Select(n => n.UserId).ToListAsync());
+        Assert.Equal(new[] { first, second }.Order(), (await Holders()).Order());
+
+        // Each sees it as theirs to answer: on Doubt Centre's count and on their home, which agree.
+        foreach (var teacher in new[] { firstClient, secondClient })
+        {
+            Assert.Equal(1, (await teacher.Get<DoubtSummaryDto>("doubts/summary")).WaitingForTeacher);
+            var home = await teacher.Get<TeacherDashboardDto>("dashboard/teacher");
+            Assert.Single(home.UnresolvedDoubts, d => d.Id == id);
+            Assert.Equal("1", home.Stats.Single(x => x.Key == "doubts").Value);
+        }
+
+        // The first teacher answers and so takes it. The other can no longer open it, and is not left with a notification that leads nowhere.
+        await firstClient.Post($"doubts/{id}/replies", new ReplyDoubtRequest("Mine. Which part?", null, false));
+        Assert.Equal(HttpStatusCode.NotFound, (await secondClient.GetRaw($"doubts/{id}")).StatusCode);
+        var holders = await Holders();
+        Assert.DoesNotContain(second, holders);
+        Assert.Contains(madeStudent.Id, holders); // the student's "Your teacher replied"
+
+        // Asked back: it is the student's turn, so it has left both teachers' to-do.
+        Assert.Equal(0, (await firstClient.Get<DoubtSummaryDto>("doubts/summary")).WaitingForTeacher);
+        Assert.Equal("0", (await firstClient.Get<TeacherDashboardDto>("dashboard/teacher")).Stats.Single(x => x.Key == "doubts").Value);
+        Assert.Equal("0", (await secondClient.Get<TeacherDashboardDto>("dashboard/teacher")).Stats.Single(x => x.Key == "doubts").Value);
+
+        // The student writes again: the teacher's turn again, and only the teacher who has it hears.
+        await student.Post($"doubts/{id}/replies", new ReplyDoubtRequest("The second part.", null, false));
+        Assert.Equal("1", (await firstClient.Get<TeacherDashboardDto>("dashboard/teacher")).Stats.Single(x => x.Key == "doubts").Value);
+        Assert.DoesNotContain(second, await Holders());
+    }
+
+    [Fact]
+    public async Task A_teachers_today_is_the_day_of_the_device_asking()
+    {
+        var admin = await api.LoginAsync(Accounts.Admin);
+        var (teacher, session) = await StartingSoonAsync(admin, Tag(), null, DeliveryMode.Online, startsInMinutes: 12 * 60);
+        var client = await FirstSignInAsync(teacher.Email, _passwords[teacher.Id]);
+
+        // Twelve hours from now is still "today" on one side of the world and "tomorrow" on the other.
+        foreach (var zone in new[] { "Etc/GMT", "Etc/GMT-12" })
+        {
+            var offset = zone == "Etc/GMT" ? 0 : 12;
+            var today = DateTime.UtcNow.AddHours(offset).Date == DateTime.UtcNow.AddHours(offset + 12).Date;
+            var home = await client.Get<TeacherDashboardDto>($"dashboard/teacher?timeZoneId={Uri.EscapeDataString(zone)}");
+            Assert.Equal(today, home.TodaySessions.Any(s => s.Id == session));
+        }
+        // Not a time zone: the account's own zone is used, never an error.
+        Assert.True((await client.GetRaw("dashboard/teacher?timeZoneId=Mars%2FPhobos")).IsSuccessStatusCode);
+    }
+
+    /// <summary>Signs in someone the admin just created: the one-time password must be changed before anything else works.</summary>
+    private async Task<Client> FirstSignInAsync(string email, string temporaryPassword)
+    {
+        const string chosen = "ChosenByTheTest123";
+        await (await api.LoginAsync(email, temporaryPassword)).Post("me/password", new ChangePasswordRequest(temporaryPassword, chosen));
+        return await api.LoginAsync(email, chosen);
+    }
+
+    private readonly Dictionary<Guid, string> _passwords = [];
+
     /// <summary>A new teacher (with or without a class link) and a new student with a class starting in a few minutes.</summary>
-    private async Task<(TeacherDto Teacher, Guid Session)> StartingSoonAsync(Client admin, string tag, string? teacherLink, DeliveryMode mode)
+    private async Task<(TeacherDto Teacher, Guid Session)> StartingSoonAsync(Client admin, string tag, string? teacherLink, DeliveryMode mode, int startsInMinutes = 8)
     {
         var subject = (await admin.Get<PagedResult<TeacherDto>>("teachers?pageSize=100")).Items.Single(t => t.Email == Accounts.Amira).Subjects.First().Id;
         var created = await admin.Post<CreatedPersonResponse>("teachers", new CreateTeacherRequest($"Room {tag} (Demo Teacher)", $"room-{tag}@horizon.example.test", null, null, null, "Asia/Dubai", [subject]));
         var teacher = await TeacherAsync(admin, created.Id);
+        _passwords[teacher.Id] = created.TemporaryPassword;
         if (teacherLink is not null) await admin.Put($"teachers/{teacher.Id}", new UpdateTeacherRequest(teacher.FullName, null, null, null, teacher.Status, "Asia/Dubai", MeetingUrl: teacherLink));
         var student = (await admin.Post<CreatedPersonResponse>("students", new CreateStudentRequest($"Class Day {tag} (Demo Student)",
             $"classday-{tag}@horizon.example.test", $"CD-{tag}", null, null, "Asia/Kolkata"))).Id;
         await admin.Post<IdResponse>($"students/{student}/packages", new SavePackageRequest(4, 2000));
-        var start = DateTime.UtcNow.AddMinutes(8).AddHours(4); // the wall clock in the UAE
+        var start = DateTime.UtcNow.AddMinutes(startsInMinutes).AddHours(4); // the wall clock in the UAE
         var one = new CreateSessionRequest($"Starting {tag} (demo)", SessionType.OneToOne, teacher.Id, null, null, null, subject, null, [student],
             "Asia/Dubai", DateOnly.FromDateTime(start), new TimeOnly(start.Hour, start.Minute), 30, mode, null, null, null, null);
         return (teacher, (await admin.Post<CreateSessionResponse>("sessions/batch", new CreateSessionBatchRequest([one]))).SessionIds.Single());
@@ -247,8 +333,11 @@ public sealed class ClassDayTests(ApiFixture api)
         var (noLink, stuck) = await StartingSoonAsync(admin, Tag(), null, DeliveryMode.Online);
         var (_, room) = await StartingSoonAsync(admin, Tag(), null, DeliveryMode.InPerson);
 
-        // The front desk is told which teachers' students cannot join.
-        Assert.Contains((await admin.Get<AdminDashboardDto>("dashboard/admin")).Alerts, a => a.Message.Contains("no class link") && a.Link == "/admin/teachers");
+        // The front desk is told which teachers' students cannot join, and the notice opens exactly those teachers.
+        Assert.Contains((await admin.Get<AdminDashboardDto>("dashboard/admin")).Alerts, a => a.Message.Contains("no class link") && a.Link == "/admin/teachers?show=no-link");
+        var listed = (await admin.Get<PagedResult<TeacherDto>>("teachers?noClassLink=true&pageSize=100&search=Room")).Items.Select(t => t.Id).ToList();
+        Assert.Contains(noLink.Id, listed);
+        Assert.DoesNotContain(withLink.Id, listed);
 
         for (var run = 0; run < 2; run++) // twice: nobody is told twice
         {

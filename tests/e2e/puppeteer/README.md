@@ -24,6 +24,13 @@ BASE_URL=none npm run puppeteer:smoke        # no app needed: proves Chrome laun
   with its countdown, the missing-link notice and Join appearing by itself once the teacher adds their class link; Doubt
   Centre counts and sections for student and teacher; the teacher's class link on Profile. Books a class a few minutes
   ahead and cancels it afterwards.
+* `upload-after-reconnect.mjs` — a file chosen while the live connection is down (what a phone's file picker causes) is
+  not lost: drops the connection, chooses a video, lets the page reconnect and uploads; then the ordinary case uploads
+  exactly once. Removes the videos it added.
+* `student-shell.mjs` — the student's phone shell: five tabs in order (Home, Subjects, Learning, Doubts, Messages) at
+  320/375/430/768 with 44 px targets and no overflow, each tab selected with its whole label, Messages opening
+  `/messages`; the home's "Go to" grid (six equal, aligned tiles, three across, at four widths, every tile opening its
+  page); teacher and admin still have four tabs; axe.
 * `push-notifications.mjs` — notifications on this device (Web Push), a real round trip through Chrome's push service
   (needs internet): the "Turn on notifications" strip at 375/768/1440 and "Not now"; with permission allowed the device
   subscribes and Profile shows *This device — On*; *Send a test* and a real announcement arrive as system notifications

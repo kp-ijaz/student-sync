@@ -45,6 +45,8 @@ public sealed class PeopleService(
         if (q.Status == PersonStatus.Archived && !user.Has(Permissions.UsersManage)) throw new ForbiddenException();
         items = q.Status is { } st ? items.Where(t => t.Status == st) : items.Where(t => t.Status != PersonStatus.Archived);
         if (!string.IsNullOrWhiteSpace(q.Search)) items = items.Where(t => t.User!.FullName.ToLower().Contains(q.Search.ToLowerInvariant()) || t.User.Email!.ToLower().Contains(q.Search.ToLowerInvariant()));
+        // The admin's notice "N teachers have no class link" opens exactly those teachers.
+        if (q.NoClassLink == true) items = items.Where(t => Scheduling.SchedulingService.TeachersWithNoWayToJoin(db, clock.UtcNow).Contains(t.Id));
         var total = await items.CountAsync(ct);
         var page = await ProjectTeachersAsync(items.OrderBy(t => t.User!.FullName).Skip((q.SafePage - 1) * q.SafePageSize).Take(q.SafePageSize), ct);
         return new PagedResult<TeacherDto>(page, q.SafePage, q.SafePageSize, total);

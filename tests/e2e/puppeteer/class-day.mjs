@@ -208,6 +208,14 @@ try {
   await a.page.waitForSelector(".home-needs", { timeout: 20000 }).catch(() => {});
   const adminNeeds = await text(a.page, ".home-needs");
   check("admin home: told that a teacher has no class link", !!adminNeeds && adminNeeds.includes("no class link"), adminNeeds);
+  // The notice opens exactly those teachers.
+  const noticeHref = await a.page.$$eval(".home-needs a", (as) => as.map((x) => x.getAttribute("href")).find((h) => h && h.includes("show=no-link")) ?? null);
+  check("admin home: the notice opens the teachers it is about", noticeHref === "/admin/teachers?show=no-link", String(noticeHref));
+  await a.page.goto(`${BASE_URL}/admin/teachers?show=no-link`, { waitUntil: "networkidle0" });
+  await a.page.waitForFunction(() => document.body.textContent.includes("Showing teachers with classes"), { timeout: 20000 }).catch(() => {});
+  const only = await a.page.evaluate(() => ({ note: document.body.textContent.includes("Showing teachers with classes in the next 2 weeks and no class link"), priya: document.body.textContent.includes("Priya Nair") }));
+  check("admin: the filtered list explains itself and has the teacher", only.note && only.priya, JSON.stringify(only));
+  await screenshot(a.page, "class-day-admin-teachers-nolink-desktop");
   await a.page.goto(`${BASE_URL}/admin/teachers`, { waitUntil: "networkidle0" });
   await a.page.waitForFunction(() => document.body.textContent.includes("Priya"), { timeout: 20000 }).catch(() => {});
   const marked = await a.page.evaluate(() => [...document.querySelectorAll(".badge")].filter((b) => b.textContent.trim() === "No class link").map((b) => (b.closest("tr, li, article, .person-card, .card")?.textContent ?? "").replace(/\s+/g, " ")).some((row) => row.includes("Priya")));

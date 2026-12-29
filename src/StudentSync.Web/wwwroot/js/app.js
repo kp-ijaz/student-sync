@@ -306,6 +306,26 @@ window.ss = {
   };
 })();
 
+// File inputs (FilePicker.razor). On a phone the file picker puts the browser in the background and the live connection
+// often drops, so the server never hears which file was chosen. The server counts each choice it receives in
+// data-file-seen; a choice still not counted a moment after the connection is back is sent again. It is sent again only
+// after a reconnect, never while an upload may be running.
+(function () {
+  document.addEventListener("change", (e) => {
+    const el = e.target;
+    if (!el || el.type !== "file" || !el.hasAttribute("data-file-seen")) return;
+    el._ssSeenAtChange = el.getAttribute("data-file-seen");
+    el._ssUnconfirmed = true;
+  }, true);
+  window.ss.resendFiles = () => setTimeout(() => {
+    document.querySelectorAll('input[type="file"][data-file-seen]').forEach((el) => {
+      if (!el._ssUnconfirmed) return;
+      if (el.getAttribute("data-file-seen") !== el._ssSeenAtChange || !el.files || el.files.length === 0) { el._ssUnconfirmed = false; return; }
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }, 1500);
+})();
+
 // Tab bars (role="tablist", e.g. PillTabs and .tabs): Left/Right/Home/End move to and select the neighbouring tab,
 // following the WAI-ARIA tabs pattern (automatic activation).
 document.addEventListener("keydown", (e) => {

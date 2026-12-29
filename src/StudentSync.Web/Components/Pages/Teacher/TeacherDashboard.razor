@@ -148,7 +148,7 @@
     protected override async Task LoadAsync()
     {
         _error = null;
-        (_d, _error) = await Fetch(() => Api.GetAsync<TeacherDashboardDto>("dashboard/teacher"));
+        (_d, _error) = await Fetch(() => Api.GetAsync<TeacherDashboardDto>($"dashboard/teacher?timeZoneId={Uri.EscapeDataString(Tz)}"));
         if (_d is not null) await LoadRestAsync();
     }
 
@@ -156,7 +156,7 @@
     // a failed fetch keeps what is on screen.
     private async Task RefreshAsync()
     {
-        var (fresh, error) = await Fetch(() => Api.GetAsync<TeacherDashboardDto>("dashboard/teacher"));
+        var (fresh, error) = await Fetch(() => Api.GetAsync<TeacherDashboardDto>($"dashboard/teacher?timeZoneId={Uri.EscapeDataString(Tz)}"));
         if (error is not null || fresh is null) return;
         _d = fresh;
         await LoadRestAsync();
@@ -185,7 +185,7 @@
         }
         else _joinUrl = null;
 
-        _openDoubts = _d.UnresolvedDoubts.Where(d => TeachingRules.IsOpenDoubt(d.Status)).ToList();
+        _openDoubts = _d.UnresolvedDoubts.Where(d => DoubtTurns.Of(d) == DoubtTurn.Teacher).ToList();
         _week = _d.TodaySessions.Concat(_d.UpcomingSessions).Prepend(_d.NextSession).OfType<SessionListItemDto>()
             .Where(s => s.Status != SessionStatus.Cancelled && s.EndUtc > DateTime.UtcNow.AddHours(-12))
             .DistinctBy(s => s.Id).OrderBy(s => s.StartUtc).ToList();

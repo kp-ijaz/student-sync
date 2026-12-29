@@ -20,7 +20,7 @@
             @if (Assignment.Status != AssignmentStatus.Published) { <div class="warn-panel">This assignment is closed.</div> }
             else if (Assignment.DueAtUtc < DateTime.UtcNow) { <div class="warn-panel">The deadline has passed. @(Assignment.AllowLateSubmission ? "Late submissions are accepted and will be marked late." : "Late submissions are not accepted.")</div> }
             <div class="field"><label for="ans">Answer</label><textarea id="ans" class="textarea" style="min-height:160px" @bind="_text"></textarea></div>
-            <div class="field"><label for="att">Attach files (PDF, images, Word, audio)</label><InputFile id="att" multiple OnChange="Upload" /></div>
+            <div class="field"><label for="att">Attach files (PDF, images, Word, audio)</label><FilePicker id="att" multiple OnChange="Upload" /></div>
             @if (_files.Count > 0) { <div class="pill-list">@foreach (var f in _files) { <span class="badge removable slate"><span>@f.FileName</span><button type="button" class="chip-remove" aria-label="Remove @f.FileName" title="Remove" @onclick="() => _files.Remove(f)"><Icon Name="x" /></button></span> }</div> }
             <div class="form-actions">
                 <button class="btn btn-secondary" @onclick="() => Save(false)" disabled="@Busy">Save draft</button>

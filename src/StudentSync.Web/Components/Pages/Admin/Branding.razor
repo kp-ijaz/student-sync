@@ -52,7 +52,7 @@
                                     <strong>@slot.Title</strong>
                                     <span class="caption">@slot.Help</span>
                                     <div class="btn-group">
-                                        <InputFile id="@($"b-img-{slot.Key}")" class="sr-only" accept=".png,.jpg,.jpeg,image/png,image/jpeg" OnChange="e => Upload(e, slot.Key)" disabled="@Busy" />
+                                        <FilePicker id="@($"b-img-{slot.Key}")" class="sr-only" accept=".png,.jpg,.jpeg,image/png,image/jpeg" OnChange="e => Upload(e, slot.Key)" disabled="@Busy" />
                                         <label class="btn btn-secondary btn-sm" for="@($"b-img-{slot.Key}")"><Icon Name="upload" /> @(slot.Id is null ? "Upload" : "Change")<span class="sr-only"> @slot.Title.ToLowerInvariant()</span></label>
                                         @if (slot.Id is not null) { <button type="button" class="btn btn-ghost btn-sm" @onclick="() => Set(slot.Key, null, null)">Use built-in<span class="sr-only"> @slot.Title.ToLowerInvariant()</span></button> }
                                     </div>

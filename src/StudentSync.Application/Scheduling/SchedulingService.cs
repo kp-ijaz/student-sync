@@ -642,6 +642,15 @@ public sealed class SchedulingService(
     /// grace for a class that runs late). A teacher's class link is their permanent room, so it is not given out for
     /// classes that are finished or cancelled: a student who stopped long ago cannot fetch it from an old class.
     /// </summary>
+    /// <summary>
+    /// Teachers whose classes of the next two weeks nobody can join online: a class with no link of its own, taught by a
+    /// current teacher who has no class link either. One rule for the admin's notice and the Teachers list it opens.
+    /// </summary>
+    public static IQueryable<Guid> TeachersWithNoWayToJoin(IAppDbContext db, DateTime nowUtc) =>
+        db.Sessions.Where(s => s.Status == SessionStatus.Scheduled && s.StartUtc > nowUtc && s.StartUtc <= nowUtc.AddDays(14)
+                && s.MeetingUrl == null && s.Teacher!.Status != PersonStatus.Archived && s.Teacher.MeetingUrl == null)
+            .Select(s => s.TeacherId).Distinct();
+
     public static bool CanStillBeJoined(SessionStatus status, DateTime endUtc, DateTime nowUtc) =>
         status == SessionStatus.Live || (status == SessionStatus.Scheduled && endUtc > nowUtc.AddMinutes(-30));
 

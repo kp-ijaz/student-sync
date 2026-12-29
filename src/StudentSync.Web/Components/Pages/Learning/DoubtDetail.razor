@@ -33,7 +33,7 @@
                         <label for="reply" class="label">@(_d.CanAnswer ? "Your explanation" : "Follow-up question")</label>
                         <textarea id="reply" class="textarea" @bind="_reply"></textarea>
                         <div class="row-between">
-                            <InputFile multiple OnChange="Upload" aria-label="Attach files" />
+                            <FilePicker multiple OnChange="Upload" aria-label="Attach files" />
                             <div class="btn-group">
                                 @if (_d.CanAnswer) { <button class="btn btn-secondary" @onclick="() => Reply(false)" disabled="@(Busy || string.IsNullOrWhiteSpace(_reply))">Reply</button><button class="btn btn-primary" @onclick="() => Reply(true)" disabled="@(Busy || string.IsNullOrWhiteSpace(_reply))">Reply &amp; mark answered</button> }
                                 else { <button class="btn btn-primary" @onclick="() => Reply(false)" disabled="@(Busy || string.IsNullOrWhiteSpace(_reply))"><Icon Name="send" /> Send</button> }

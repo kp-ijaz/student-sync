@@ -43,9 +43,31 @@ Third pass (an independent review of the diff, then fixes):
   first number (teachers: includes doubts with no teacher yet; administrators: no count); the student home's number is exact.
 * Load: pages refresh on a notification (settled over 2 s) and every 5 minutes, every minute only in the hour before
   and during a class.
-Reviewed and left: `TeacherTasks` and the teacher home's doubt list still use the older "open doubt" rule; a doubt
-taken by one teacher leaves a dead link in the other teachers' notification; "Your class is starting" can be held by
-quiet hours; test accounts are shared between parallel test classes.
+Fourth pass (the review findings left open above, now closed):
+* The teacher home and Tasks use the one "whose turn" rule: the home's "Doubts to answer" is a true count and includes
+  doubts of the teacher's students that have no teacher yet, so it agrees with Doubt Centre and the menu.
+* When a teacher takes a doubt that had no teacher, the other teachers' notifications about it are taken back (they
+  could no longer open it).
+* Reminders of a person's own class ignore quiet hours (`IgnoresQuietHours`).
+* The teacher home's "today" is the day of the device asking (`dashboard/teacher?timeZoneId=`).
+
+Uploads from a phone (owner report 2026-12-29): the form said "Choose a video file" with a file chosen, and attaching
+notes or files did nothing. Cause: the phone's file picker puts the browser in the background, the live connection
+drops, and the choice never reached the server. Every file input is now `FilePicker`, which sends the choice again once
+the connection is back (`upload-after-reconnect.mjs`, 7 checks). Still as before: the file itself travels over the live
+connection, so a long video upload stops if the phone is locked or the app is left meanwhile.
+
+Student home "Go to" and Messages tab (owner request 2026-12-29):
+* "Go to" is a grid of six equal tiles (`ShortcutTiles`: Timetable, Assignments, Exams, Videos, Learning plan,
+  Play & learn), three across at every width.
+* Students have a fifth bottom tab, Messages, with the unread count (students only; Learning stays). Teachers and
+  admins keep four tabs. Checked by `student-shell.mjs` (50 checks).
+* The admin's "no class link" notice opens exactly those teachers (`/admin/teachers?show=no-link`, `teachers?noClassLink=true`).
+* Tests: the two weak assertions are now exact, and the new tests use people they create themselves.
+Verified: unit 430/430; integration 210/210 three times in a row (one earlier run had one failure in
+`HoursAndPayTests`, a report total read while other tests were booking classes); `class-day.mjs` 45/45; `class-requests`,
+`teacher-profile`, `admin-dashboard`, `shell-mobile` pass. Still open: older tests that share demo accounts or book
+random dates can collide when run in parallel.
 
 Verified after the third pass: unit 428/428 (`ClassDayRulesTests`: zone label, bare UTC stamps, clock-change hours,
 `CanStillBeJoined`, `NextClass`); integration 208/208 (`ClassDayTests`, 8: also a finished class and the calendar file

@@ -52,6 +52,16 @@ public class TeachingRulesTests
         Assert.Equal(["b", "d"], done.Select(d => d.Title));
     }
 
+    [Fact]
+    public void A_doubt_the_teacher_answered_last_is_not_theirs_to_answer()
+    {
+        DoubtListItemDto D(string title, DoubtStatus s, bool? lastByTeacher) =>
+            new(Guid.NewGuid(), title, s, DoubtPriority.Normal, "Student", null, null, null, null, null, Now, Now, 1, LastReplyByTeacher: lastByTeacher);
+        var (open, done) = TeachingRules.SplitDoubts([D("asked back", DoubtStatus.InProgress, true), D("student wrote", DoubtStatus.InProgress, false), D("to confirm", DoubtStatus.PendingConfirmation, true)]);
+        Assert.Equal(["student wrote"], open.Select(d => d.Title));
+        Assert.Equal(["asked back", "to confirm"], done.Select(d => d.Title));
+    }
+
     [Theory]
     [InlineData(4, "Good evening")]
     [InlineData(5, "Good morning")]

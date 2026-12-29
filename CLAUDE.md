@@ -162,6 +162,7 @@ First verify compatibility with the existing repository and the master specifica
   (< 1024 px) the web/PWA uses the Flutter app's shell** (owner request 2026-11-04: the PWA must look and
   work like the mobile app): page title in the app bar with the bell and avatar, the same floating four-tab
   bottom bar per role (`Navigation.Tabs`), and the grouped side menu as the drawer for everything else.
+  **Students have a fifth tab, Messages** (owner request 2026-12-29; students only, teachers and admins keep four).
   Desktop keeps the docked side menu only. See `DESIGN.md` §4.
 - **Flutter mobile app is parked for this phase** (owner decision 2026-11-04). Only the
   web portals (admin, teacher, student) and the installable PWA are in scope. The Flutter

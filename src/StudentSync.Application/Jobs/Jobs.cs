@@ -27,6 +27,9 @@ public sealed class NotificationDeliveryJob(IAppDbContext db, IEmailSender email
         NotificationType.AttendanceMarked, NotificationType.Announcement, NotificationType.AiDraftReady,
     ];
 
+    /// <summary>Kinds that are sent at once whatever the person's quiet hours: reminders of their own class, which are useless later.</summary>
+    public static bool IgnoresQuietHours(NotificationType type) => type == NotificationType.SessionReminder;
+
     public async Task DeliverAsync(Guid notificationId, CancellationToken ct)
     {
         // Notifications are not tenant-filtered, so this job needs no tenant scope.
@@ -37,7 +40,8 @@ public sealed class NotificationDeliveryJob(IAppDbContext db, IEmailSender email
         var prefs = await db.NotificationPreferences.FirstOrDefaultAsync(p => p.UserId == u.Id, ct) ?? new NotificationPreference();
         var muted = NotificationQueryService.ParseMuted(prefs.MutedTypes).Contains(n.Type);
 
-        if (InQuietHours(prefs, u.TimeZoneId, clock.UtcNow, out var resumeIn) && !muted)
+        // A reminder of the person's own class is never held back: after quiet hours it would arrive when the class is over.
+        if (!IgnoresQuietHours(n.Type) && InQuietHours(prefs, u.TimeZoneId, clock.UtcNow, out var resumeIn) && !muted)
         {
             jobs.Schedule<NotificationDeliveryJob>(j => j.DeliverAsync(notificationId, CancellationToken.None), resumeIn);
             return;
