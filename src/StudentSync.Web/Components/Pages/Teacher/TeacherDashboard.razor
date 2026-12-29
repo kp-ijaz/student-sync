@@ -138,6 +138,12 @@
                 items.Add(new($"{_openDoubts.Count}", _openDoubts.Count == 1 ? "doubt to answer" : "doubts to answer", "/teacher/tasks#doubts", Action: "Answer"));
             if (_classRequests > 0)
                 items.Add(new($"{_classRequests}", _classRequests == 1 ? "student asks to move a class" : "students ask to move a class", "/class-requests", Action: "Answer"));
+            if (_d.ClassesWithoutReport is { Count: > 0 } noReport)
+                // One class: say which, and whether its draft only needs sharing. Several: open the newest.
+                items.Add(noReport.Count == 1
+                    ? new(null, noReport[0].HasDraft ? $"Class report to share: {noReport[0].Title}" : $"Class report to write: {noReport[0].Title}",
+                        $"/sessions/{noReport[0].SessionId}?tab=report", Warning: false, Action: noReport[0].HasDraft ? "Share" : "Write")
+                    : new($"{noReport.Count}", "recent classes without a shared class report", $"/sessions/{noReport[0].SessionId}?tab=report", Warning: false, Action: "Write"));
             if (_d.PendingAiApprovals.Count > 0)
                 items.Add(new($"{_d.PendingAiApprovals.Count}", _d.PendingAiApprovals.Count == 1 ? "AI class draft to review" : "AI class drafts to review",
                     $"/ai/drafts/{_d.PendingAiApprovals[0].DraftId}", Warning: false));

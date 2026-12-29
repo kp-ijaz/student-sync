@@ -57,6 +57,9 @@ public static class LearningEndpoints
         s.MapGet("/{id:guid}/attendance", (Guid id, AttendanceService svc, CancellationToken ct) => svc.RosterAsync(id, ct));
         s.MapPut("/{id:guid}/attendance", async (Guid id, MarkAttendanceRequest r, AttendanceService svc, CancellationToken ct) => { await svc.MarkAsync(id, r, ct); return Results.NoContent(); });
 
+        // The teacher's report after the class: read by the people of the class once shared; written by its teacher or an admin.
+        s.MapGet("/{id:guid}/report", (Guid id, ClassReportService svc, CancellationToken ct) => svc.GetAsync(id, ct));
+        s.MapPut("/{id:guid}/report", async (Guid id, SaveClassReportRequest r, ClassReportService svc, CancellationToken ct) => { await svc.SaveAsync(id, r, ct); return Results.NoContent(); });
         s.MapGet("/{id:guid}/notes", (Guid id, ContentService svc, CancellationToken ct) => svc.NotesAsync(id, ct));
         s.MapPost("/{id:guid}/notes", async (Guid id, SaveNoteRequest r, ContentService svc, CancellationToken ct) => new IdResponse(await svc.CreateNoteAsync(id, r, ct)));
         s.MapGet("/{id:guid}/recordings", (Guid id, ContentService svc, CancellationToken ct) => svc.RecordingsAsync(id, ct));

@@ -4,7 +4,7 @@
 @* Monthly progress reports (owner request 2026-11-17). Prepared on the 1st from attendance, hours and marks; the teacher
    adds a short remark and sends (or skips). Teachers see only their own students' reports; admins see all. *@
 <AppTitle Value="Progress reports" />
-<PageHeader Title="Progress reports" Subtitle="Prepared automatically each month. Add a short remark and send — the student (and the family by SMS, if switched on) receives it." />
+<PageHeader Title="Progress reports" Subtitle="Prepared automatically each month. Add a short remark and send — the student (and the family by SMS, if switched on) receives it. A sent report can be printed or saved as a PDF for the family." />
 
 <Segmented TValue="string" Options="StatusOptions" Value="_status" ValueChanged="Filter" Label="Show reports" Class="pr-filter" />
 
@@ -30,11 +30,16 @@
                     <div class="field"><label for="@($"prr-{r.Id}")">Your remark <span class="caption">(optional)</span></label>
                         <textarea id="@($"prr-{r.Id}")" class="textarea" rows="2" maxlength="1000" placeholder="e.g. Good progress in algebra; practise word problems." @bind="_remarks[r.Id]"></textarea></div>
                     <div class="form-actions">
+                        <a class="btn btn-ghost pr-preview" href="/progress/reports/@r.Id">Preview<span class="sr-only"> @r.StudentName, @r.Month.ToString("MMMM yyyy")</span></a>
                         <button class="btn btn-ghost" @onclick="() => Skip(r)" disabled="@Busy">Skip</button>
                         <button class="btn btn-primary" @onclick="() => Send(r)" disabled="@Busy"><Icon Name="send" /> Send</button>
                     </div>
                 }
-                else if (r.Remark is { } rm) { <p class="small pr-remark">“@rm”</p> }
+                else
+                {
+                    @if (r.Remark is { } rm) { <p class="small pr-remark">“@rm”</p> }
+                    @if (r.Status == "Sent") { <a class="btn btn-secondary btn-sm pr-open" href="/progress/reports/@r.Id"><Icon Name="download" /> Open to print<span class="sr-only"> @r.StudentName, @r.Month.ToString("MMMM yyyy")</span></a> }
+                }
             </article>
         }
     </div>

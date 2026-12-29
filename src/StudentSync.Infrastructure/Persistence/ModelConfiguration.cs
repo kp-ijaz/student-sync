@@ -626,6 +626,16 @@ internal static class ModelConfiguration
         Fk<SessionNote, LearningSession>(b, x => x.SessionId);
         Fk<SessionNote, AppUser>(b, x => x.AuthorUserId);
         Fk<SessionNote, AiLessonDraft>(b, x => x.AiDraftId);
+        b.Entity<SessionClassReport>(e =>
+        {
+            // One report per class.
+            e.HasIndex(x => new { x.TenantId, x.SessionId }).IsUnique();
+            e.Property(x => x.Covered).HasMaxLength(600);
+            e.Property(x => x.Homework).HasMaxLength(1000);
+            e.Property(x => x.NextSteps).HasMaxLength(1000);
+        });
+        Fk<SessionClassReport, LearningSession>(b, x => x.SessionId);
+        Fk<SessionClassReport, AppUser>(b, x => x.AuthorUserId);
         b.Entity<LearningMaterial>(e =>
         {
             e.HasOne(x => x.File).WithMany().HasForeignKey(x => x.FileId).OnDelete(R);

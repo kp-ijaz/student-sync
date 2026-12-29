@@ -24,9 +24,24 @@ BASE_URL=none npm run puppeteer:smoke        # no app needed: proves Chrome laun
   with its countdown, the missing-link notice and Join appearing by itself once the teacher adds their class link; Doubt
   Centre counts and sections for student and teacher; the teacher's class link on Profile. Books a class a few minutes
   ahead and cancels it afterwards.
-* `upload-after-reconnect.mjs` — a file chosen while the live connection is down (what a phone's file picker causes) is
-  not lost: on Ask a doubt (a student) it drops the connection, attaches a file and lets the page reconnect; the
-  attachment appears once. Then the ordinary case attaches it exactly once. The doubt is never sent.
+* `upload-after-reconnect.mjs` — `FilePicker`: a picture chosen while the live connection is down (what a phone's file
+  picker causes) is not lost. On Question bank ▸ New question it drops the connection, chooses the picture and lets the
+  page reconnect; then the ordinary case. The question is never saved.
+* `class-report.mjs` — the teacher's report after a class: written on the class page and saved as a draft (the student
+  sees nothing), shared (the student's class page shows it on a phone and the notification opens it), listed under
+  *What we covered* on the monthly progress report, then no longer shared. Books one past class through the API and
+  cancels it; the monthly report row is added to the **local** test database with `psql`, as in `progress-report.mjs`.
+* `progress-report.mjs` — a monthly progress report as a page: the teacher sends a prepared report and gets *Open to
+  print*; the student finds it under My progress ▸ Monthly reports, opens it on a phone and a desktop, sees the figures
+  and the remark, and the print layout shows the report without menus; the notification opens it; another student and
+  another teacher cannot open it. It adds (and removes) one draft report in the **local** test database with `psql`
+  (`PG_URL`; refuses a database that is not on localhost), because reports are otherwise prepared at month end.
+* `attachment-upload.mjs` — attachments sent by the browser as soon as they are chosen: on Ask a doubt two files chosen
+  while the connection is down are both attached once, a slow one shows the bar and makes *Send to teacher* wait, one
+  over 15 MB is refused before sending, and the doubt is sent with its files; the teacher replies with a file; the
+  teacher attaches a file to an assignment; a student attaches a file to their work and it is kept with the draft; the
+  upload addresses refuse a request without the app's header, a kind that has its own address, and a student attaching
+  to an assignment. Deletes the doubt it sent.
 * `video-upload.mjs` — direct upload with a progress bar: a 40 MB video on a slowed line shows the bar moving and
   "n% · x MB of 40.0 MB", survives the live connection dropping half-way, cannot be closed by accident, and is saved
   exactly once; *Cancel upload* saves nothing; the Recordings form uses the same bar; a class's Materials form uploads

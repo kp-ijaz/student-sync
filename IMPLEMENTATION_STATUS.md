@@ -67,6 +67,52 @@ it. Checked by `video-upload.mjs` (28 checks).
 Class materials (owner request 2026-12-29) upload the same way (`POST /upload/materials`), up to 50 MB; a larger file
 is refused before it is sent. The API let only about 28 MB through for a material although 50 MB is the rule: its
 request limit for `materials/file` is now 60 MB. Class notes are text and have no file.
+Attachments (owner request 2026-12-29) go the same way, as soon as they are chosen: doubts (asking and replying), a
+teacher's files on an assignment and a student's handed-in work (`POST /upload/files`,
+`POST /upload/assignments/{id}/attachments`). Several files go one after the other; the page's Send/Save buttons wait;
+the size rule of each kind (15 MB doubts, 25 MB work) is said before sending. Checked by `attachment-upload.mjs`
+(15 checks). `FilePicker` remains for pictures and reports (question pictures, photos, school reports, website and
+brand pictures, transcripts).
+
+Progress a family can see (owner request 2026-12-29, from a comparison with other tuition services; parents still do
+not sign in). A sent monthly progress report is now a page (`/progress/reports/{id}`): the student it is about (once
+sent), the report's teacher and admins open it; anyone else gets "not found"; a deleted student's reports are not
+shown. Students list their sent reports under My progress ▸ Monthly reports (`GET progress-reports/mine`), the
+notification opens the report, and *Print or save as PDF* gives the family a copy. The page itself needs no database
+change (the class report below adds one table). Checked by
+`ProgressReportPageTests` and `progress-report.mjs` (15 checks). Public website: the study planner keeps the last plan
+on the device (`localStorage`, never sent; *Clear plan* removes it), and the parent guide and the "How can parents
+follow progress?" answer now say what the student account shows instead of "ask the centre".
+The page also shows the month before (when that report was sent) and **What we covered**: what the month's shared
+class reports say, by date and subject, with homework. A class the student was marked absent from is left out; a
+teacher reading the page sees their own classes only; the month before shows figures only (never its remark).
+Class report (CLAUDE.md addendum F, built 2026-12-29): after a class its teacher (or an admin) answers four short
+questions on the class page ▸ Class report: what was covered, how it went (only for a class with one student),
+homework, what comes next. One per class (`SessionClassReport`, table `ClassReports`, unique per class; migration
+`ClassReports` adds that table only). A draft is seen by the teacher and admins; *Share* tells the student once and
+shows it first on their class page; sharing can be stopped; it is never deleted. It opens when the class starts and
+never for a cancelled class (`GET/PUT sessions/{id}/report`). A save from a page that has not seen the latest
+report is refused (409), also when that page thought there was none; "how it went" is hidden if the class later has
+more than one student. The teacher's home lists held classes of the last three
+days without a shared report as a gentle reminder. Files and links stay under Materials. Checked by `ClassReportTests`
+(6 tests) and `class-report.mjs` (20 checks). Two independent reviews were run on this work and their findings fixed:
+the form never loses what was typed (the required answer is checked in the form; only a real conflict offers to load
+the newer report); the homework leads the student's notification and shows on their home as "Homework from your last
+class" (latest shared report of the last 7 days); a cancelled class no longer shows its report to the student; "how it
+went" is tied to the student it was written about (`UnderstandingStudentId`); saving attendance links to the report;
+the teacher's reminder names the class and says when a draft only needs sharing; a draft monthly report can be
+previewed before sending; the family SMS says where the full report is; print rules for reports of several pages.
+Known limits: "What we covered" is live (sharing a class report later changes a monthly report already printed) and
+shows at most 62 classes; a report of several pages was checked by style rules, not on paper. Not built from addendum F: syllabus/chapter mapping on the report, a
+per-subject class history page.
+Public website accessibility: on the information pages the current side link and the call-to-action label are ink on
+the brand tint (the accent on its own tint was 4.36:1 with the BellMates colours), and links inside text are
+underlined. Still reported by `website.mjs` and not part of this work: the portal tour (screens "misaligned",
+selection lost on close, label contrast, a scrollable region) and the editor preview's brand link.
+Looked at and not built (each needs the owner's decision or conflicts with one): a parent sign-in or dashboard, a
+mobile app, an in-app classroom or whiteboard (decision 2026-12-29: Meet/Zoom links), WhatsApp messages, teacher
+ratings, a change-teacher request, a named mentor, parent meetings, a preferred time on the enquiry form (the form
+must stay narrow).
 
 Student home "Go to" and Messages tab (owner request 2026-12-29):
 * "Go to" is a grid of six equal tiles (`ShortcutTiles`: Timetable, Assignments, Exams, Videos, Learning plan,

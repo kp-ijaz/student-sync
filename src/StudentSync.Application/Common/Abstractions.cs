@@ -88,6 +88,7 @@ public interface IAppDbContext
     DbSet<TeacherAvailability> TeacherAvailability { get; }
     DbSet<StoredFile> Files { get; }
     DbSet<SessionNote> Notes { get; }
+    DbSet<SessionClassReport> ClassReports { get; }
     DbSet<LearningMaterial> Materials { get; }
     DbSet<ClassRecording> Recordings { get; }
     DbSet<RecordingProgress> RecordingProgress { get; }

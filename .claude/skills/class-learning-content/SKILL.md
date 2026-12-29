@@ -41,9 +41,12 @@ visibility; file and link materials scoped to session/subject/chapter/batch; pri
 short-lived user-bound links; pre-recorded videos (MP4/MOV/WebM) with before/after-class unlock and
 manual override enforced on file links; recordings with consent gate and retention; library views.
 `FilePurpose.Material` already accepts PDF, DOCX, PPTX, XLSX, PNG/JPEG/WebP up to 50 MB.
-Missing: a structured **class report** (topics taught, syllabus mapping, objectives, homework,
-observations, understanding, next steps) as one record per session; reference-video *links* on a
-report (external URL, e.g. YouTube) distinct from uploaded videos; per-student chronological class
+Also exists (2026-12-29): the **class report** — `SessionClassReport` (one per session: Covered, Understanding
+for a one-student class, Homework, NextSteps, draft/shared), `Content/ClassReportService.cs`,
+`GET/PUT sessions/{id}/report`, `Hub/ReportTab.razor`, `Shared/ClassReportView.razor`; shared reports feed
+"What we covered" on the monthly progress report (`ProgressReportService.PageAsync`). Tests:
+`ClassReportTests`, `tests/e2e/puppeteer/class-report.mjs`. Files and links stay under Materials.
+Missing: syllabus/chapter mapping and objectives on the report; per-student chronological class
 history by subject; publication to "the assigned group" when there is no session.
 
 ## Rules that must hold (addendum F; master prompt §10)

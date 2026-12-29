@@ -56,6 +56,9 @@ Student Sync can be installed from the browser and then opens from the home scre
 * **Assignments** — create (link to a session, a batch, or pick students), attach files, publish, grade with feedback or return for corrections.
 * **Exams** — build questions in the *Question bank* (single/multiple choice, true/false, short/long answer, fill-in, matching, numerical; set the chapter and attach a diagram where useful), create an exam with an open window and duration, publish, grade written answers, then release results. A *Diagnostic* exam can mix subjects and be answered on paper: use *Enter paper answers* on the exam page, then record weak areas from the breakdown.
 * **Availability** — your usual weekly teaching hours.
+* **Attaching files** (doubts, assignments, your work) — a file starts uploading as soon as you choose it and shows its progress; *Send* and *Save* wait until it has arrived.
+* **Class report** — after a class, your teacher can share a short report: what was covered, how it went, homework and what comes next. It is at the top of the class page, and the month's reports are listed on your monthly report. Teachers: open the class ▸ *Class report*, answer the questions and *Share with student* (or *Save draft*); your home reminds you for three days about a class you held without one.
+* **Monthly reports** — *My progress ▸ Monthly reports* lists each report your teacher has sent. Open one to read it, then *Print or save as PDF* to share it at home (parents don't sign in). Teachers and admins: a sent report under *Progress reports* has *Open to print*.
 * **Uploading a video, recording or material** — choose the file and tap *Upload* (or *Add*): a bar shows how much has gone (for example "42% · 12 MB of 40 MB"). Keep the page open until it says the video is uploaded; *Cancel upload* stops it. Videos and recordings up to 2 GB, materials up to 50 MB.
 * **Your class link** (*Profile*) — paste your Google Meet, Zoom or Teams room once. Every class of yours opens there when a student taps *Join*; a class can still have its own link. Until you add it, classes that have no link of their own have no Join button, and your home reminds you. All your students share this link, so turn on the waiting room in Meet, Zoom or Teams.
 * **Doubt Centre** — three numbers: doubts to answer, doubts waiting for the student, and solved. You are notified when a doubt is asked, followed up, solved or asked again.
@@ -73,6 +76,8 @@ Student Sync can be installed from the browser and then opens from the home scre
 * **My learning plan** (side menu or *Profile*) — your syllabus and class, the goals your teachers set with you, and the subjects you find hard. Add a subject (and chapter) yourself when something feels difficult; your teachers see it and plan around it. You can remove what you added, but not what a parent or the institute recorded.
 
 ## Parents and guardians
+
+> Not in use: parents do not sign in (owner decision). A family follows progress through the student's account and the printable monthly report.
 
 * **Family dashboard** — switch between your children; see upcoming classes, recent attendance, assignments and marks, released exam results and progress.
 * **Calendar** — your children's classes in your time zone; export to your calendar app (.ics).

@@ -79,6 +79,17 @@
 }
 else
 {
+    @if (_report is { } report)
+    {
+        <section id="report" class="st-class-section" aria-labelledby="report-h">
+            <SectionHeader Title="Class report" Id="report-h" Icon="file" Tone="blue" />
+            <article class="card st-note">
+                <div class="caption">@report.AuthorName · @ClassTimes.DateTime(report.PublishedAtUtc ?? report.UpdatedAtUtc, Tz)</div>
+                <hr class="st-rule" />
+                <ClassReportView Report="report" />
+            </article>
+        </section>
+    }
     @if (_notes is { Count: > 0 })
     {
         <section id="notes" class="st-class-section" aria-labelledby="notes-h">
@@ -212,6 +223,7 @@ else
     /// <summary>Section to scroll to once loaded (from ?tab=).</summary>
     [Parameter] public string? Section { get; set; }
 
+    private ClassReportDto? _report;
     private List<NoteDto>? _notes;
     private List<AssignmentListItemDto>? _assignments;
     private List<PrerecordedVideoDto>? _videos;
@@ -228,14 +240,17 @@ else
     {
         _failed.Clear();
         var id = Session.Id;
+        var report = Fetch(() => Api.GetAsync<ClassReportViewDto>($"sessions/{id}/report"));
         var notes = Fetch(() => Api.GetAsync<List<NoteDto>>($"sessions/{id}/notes"));
         var assignments = Fetch(() => Api.GetAsync<PagedResult<AssignmentListItemDto>>($"assignments?sessionId={id}&pageSize=50"));
         var videos = Fetch(() => Api.GetAsync<List<PrerecordedVideoDto>>($"sessions/{id}/videos"));
         var recordings = Fetch(() => Api.GetAsync<List<RecordingDto>>($"sessions/{id}/recordings"));
         var materials = Fetch(() => Api.GetAsync<PagedResult<MaterialDto>>($"sessions/{id}/materials"));
         var attendance = Fetch(() => Api.GetAsync<AttendanceRosterDto>($"sessions/{id}/attendance"));
-        await Task.WhenAll(notes, assignments, videos, recordings, materials, attendance);
+        await Task.WhenAll(report, notes, assignments, videos, recordings, materials, attendance);
 
+        // Only a shared report reaches a student; the check is a second guard on top of the API's.
+        _report = Take(report.Result, "class report")?.Report is { Status: PublicationStatus.Published } shared ? shared : null;
         // A student only ever sees published notes; the filter is a second guard on top of the API's.
         _notes = Take(notes.Result, "notes")?.Where(n => n.Status == PublicationStatus.Published).ToList();
         _assignments = Take(assignments.Result, "assignments")?.Items.ToList();

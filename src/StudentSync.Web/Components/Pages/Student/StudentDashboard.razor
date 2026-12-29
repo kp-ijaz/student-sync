@@ -27,6 +27,15 @@
                 <ClassAgenda Sessions="Classes" Tz="@Tz" Title="Your classes" LinkHref="/timetable" LinkLabel="Timetable" ShowStudentCount="false"
                              EmptyTitle="No classes booked yet" EmptyText="Your centre books your classes; they will appear here." />
 
+                @if (_d.LastHomework is { } hw)
+                {
+                    @* What the teacher asked for in the latest class report: the one line a student has to act on. *@
+                    <section class="card home-homework" aria-labelledby="hw-h">
+                        <div class="card-head"><h2 id="hw-h">Homework from your last class</h2><a href="/sessions/@hw.SessionId?tab=report">Class report</a></div>
+                        <p class="home-homework-text">@hw.Homework</p>
+                        <p class="caption">@hw.ClassTitle · @Time.Date(hw.StartUtc, Tz)</p>
+                    </section>
+                }
                 @if (_d.DueAssignments.Count > 0)
                 {
                     <section class="card" aria-labelledby="due-h">

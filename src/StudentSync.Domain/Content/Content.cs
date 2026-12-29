@@ -39,6 +39,28 @@ public class SessionNote : TenantEntity
     public bool AvailableOffline { get; set; }
 }
 
+/// <summary>How well the student followed the class, in the teacher's view. Only for a class with one student.</summary>
+public enum ClassUnderstanding { Secure, Developing, NeedsPractice }
+
+/// <summary>
+/// The teacher's short report after a class (addendum F): what was covered, how it went, homework and what comes next.
+/// One per class. A draft is the teacher's own; once shared, the people of the class read it. Never deleted: it is
+/// part of the student's learning history (sharing can be stopped).
+/// </summary>
+public class SessionClassReport : TenantEntity
+{
+    public Guid SessionId { get; set; }
+    public Guid AuthorUserId { get; set; }
+    public string Covered { get; set; } = "";
+    public string? Homework { get; set; }
+    public string? NextSteps { get; set; }
+    public ClassUnderstanding? Understanding { get; set; }
+    /// <summary>The one student <see cref="Understanding"/> was written about. It is shown only while that student is the class's only student.</summary>
+    public Guid? UnderstandingStudentId { get; set; }
+    public PublicationStatus Status { get; set; } = PublicationStatus.Draft;
+    public DateTime? PublishedAtUtc { get; set; }
+}
+
 public enum MaterialKind { File, Link }
 
 /// <summary>A learning resource attached to a session and/or a subject/chapter.</summary>

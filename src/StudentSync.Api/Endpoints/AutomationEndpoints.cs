@@ -69,6 +69,9 @@ public static class AutomationEndpoints
         // Monthly progress reports (teachers see their own; admins all).
         var pr = api.MapGroup("/progress-reports").WithTags("People");
         pr.MapGet("/", (string? status, ProgressReportService s, CancellationToken ct) => s.ListAsync(status, ct));
+        // A student's own sent reports, and one report as a page to read or print (the student it is about, its teacher, admins).
+        pr.MapGet("/mine", (ProgressReportService s, CancellationToken ct) => s.MineAsync(ct));
+        pr.MapGet("/{id:guid}", (Guid id, ProgressReportService s, CancellationToken ct) => s.PageAsync(id, ct));
         pr.MapPost("/{id:guid}/send", async (Guid id, SendProgressReportRequest r, ProgressReportService s, CancellationToken ct) => { await s.SendAsync(id, r, ct); return Results.NoContent(); });
         pr.MapPost("/{id:guid}/skip", async (Guid id, ProgressReportService s, CancellationToken ct) => { await s.SkipAsync(id, ct); return Results.NoContent(); });
     }

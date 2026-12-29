@@ -16,6 +16,19 @@ public sealed record FileLinkDto(string Url, DateTime ExpiresAtUtc);
 public sealed record NoteDto(
     Guid Id, Guid SessionId, string Title, string BodyMarkdown, NoteVisibility Visibility, PublicationStatus Status,
     ContentSource Source, DateTime? PublishedAtUtc, DateTime UpdatedAtUtc, string AuthorName, bool AvailableOffline, string RowVersion);
+/// <summary>The teacher's report after a class. <c>Report</c> is null when none is written yet, or none is shared with the reader.</summary>
+public sealed record ClassReportViewDto(ClassReportDto? Report, bool CanWrite, bool CanRateUnderstanding);
+public sealed record ClassReportDto(
+    Guid Id, Guid SessionId, string Covered, string? Homework, string? NextSteps, ClassUnderstanding? Understanding, PublicationStatus Status,
+    DateTime? PublishedAtUtc, DateTime UpdatedAtUtc, string AuthorName, string RowVersion);
+/// <summary><c>Share</c> is the state wanted after saving: true = the people of the class can read it.</summary>
+public sealed record SaveClassReportRequest(string Covered, string? Homework, string? NextSteps, ClassUnderstanding? Understanding, bool Share, string? RowVersion);
+/// <summary>The homework set in a student's latest shared class report, for their home screen.</summary>
+public sealed record LastHomeworkDto(Guid SessionId, string ClassTitle, DateTime StartUtc, string Homework);
+/// <summary>One class on a student's monthly report: what its shared class report says was covered.</summary>
+/// <remarks><c>Day</c> is the class's date at the institute, the same clock the report's month is cut by.</remarks>
+public sealed record CoveredClassDto(Guid SessionId, DateOnly Day, string? SubjectName, string Covered, string? Homework);
+
 public sealed record SaveNoteRequest(string Title, string BodyMarkdown, NoteVisibility Visibility, bool AvailableOffline, string? RowVersion);
 
 public sealed record MaterialDto(Guid Id, string Title, string? Description, MaterialKind Kind, string? Url, FileDto? File, Guid? SessionId, string? SessionTitle, Guid? SubjectId, string? SubjectName, bool AvailableOffline, DateTime CreatedAtUtc);

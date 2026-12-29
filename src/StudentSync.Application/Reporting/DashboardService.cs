@@ -17,7 +17,7 @@ using StudentSync.Domain.Scheduling;
 namespace StudentSync.Application.Reporting;
 
 /// <summary>Role dashboards. Every figure is computed from stored records; nothing is hard-coded.</summary>
-public sealed class DashboardService(IAppDbContext db, ICurrentUser user, AccessPolicy access, IClock clock, ProgressService progress, AssignmentService assignments, PhotoUrls photos)
+public sealed class DashboardService(IAppDbContext db, ICurrentUser user, AccessPolicy access, IClock clock, ProgressService progress, AssignmentService assignments, PhotoUrls photos, Content.ClassReportService classReports)
 {
     public async Task<AdminDashboardDto> AdminAsync(CancellationToken ct)
     {
@@ -105,6 +105,12 @@ public sealed class DashboardService(IAppDbContext db, ICurrentUser user, Access
                                        && !db.Attendance.Any(a => a.SessionId == s.Id && a.StudentId == p.StudentId)))
             .OrderByDescending(s => s.StartUtc).Take(10)).ToListAsync(ct), ct);
 
+        // A gentle reminder, not a debt: only classes that were held, and only for three days.
+        var withoutReport = await mine.Where(s => s.EndUtc < now && s.EndUtc >= now.AddDays(-3) && s.Status != SessionStatus.Cancelled
+                && db.Attendance.Any(a => a.SessionId == s.Id && (a.Status == AttendanceStatus.Present || a.Status == AttendanceStatus.Late) && a.Student!.Status != PersonStatus.Archived)
+                && !db.ClassReports.Any(r => r.SessionId == s.Id && r.Status == PublicationStatus.Published))
+            .OrderByDescending(s => s.StartUtc).Select(s => new ClassWithoutReportDto(s.Id, s.Title, db.ClassReports.Any(r => r.SessionId == s.Id))).Take(10).ToListAsync(ct);
+
         // The teacher's turn, by the one rule (DoubtTurns): their own doubts and those of their students that have no
         // teacher yet, where the last word was the student's. The count is the true total; the list shows the first eight.
         var taught = access.StudentsTaughtBy(me);
@@ -129,7 +135,7 @@ public sealed class DashboardService(IAppDbContext db, ICurrentUser user, Access
             new("doubts", "Doubts to answer", doubtsToAnswer.ToString(CultureInfo.InvariantCulture)),
             new("grading", "Submissions to grade", toGrade.Count.ToString(CultureInfo.InvariantCulture)),
         };
-        return new TeacherDashboardDto(next, today, upcoming, pendingAttendance, doubts, toGrade, drafts, stats);
+        return new TeacherDashboardDto(next, today, upcoming, pendingAttendance, doubts, toGrade, drafts, stats, withoutReport);
     }
 
     public async Task<StudentDashboardDto> StudentAsync(CancellationToken ct)
@@ -153,8 +159,9 @@ public sealed class DashboardService(IAppDbContext db, ICurrentUser user, Access
             .Select(r => new RecentContentDto("Recording", r.Id, r.SessionId, r.Title, db.Sessions.Where(s => s.Id == r.SessionId).Select(s => s.Title).First(), r.CreatedAtUtc)).ToListAsync(ct);
         var notifications = await db.Notifications.Where(n => n.UserId == me).OrderByDescending(n => n.CreatedAtUtc).Take(5)
             .Select(n => new NotificationDto(n.Id, n.Type, n.Title, n.Body, n.Link, n.CreatedAtUtc, n.ReadAtUtc != null)).ToListAsync(ct);
+        var homework = await classReports.LastHomeworkAsync(me, ct);
         return new StudentDashboardDto(name.Split(' ')[0], upcoming.FirstOrDefault(), upcoming, due, doubts,
-            notes.Concat(recs).OrderByDescending(x => x.AtUtc).Take(6).ToList(), await progress.ForStudentAsync(me, ct), notifications);
+            notes.Concat(recs).OrderByDescending(x => x.AtUtc).Take(6).ToList(), await progress.ForStudentAsync(me, ct), notifications, homework);
     }
 
     public async Task<ParentDashboardDto> ParentAsync(Guid? childId, CancellationToken ct)

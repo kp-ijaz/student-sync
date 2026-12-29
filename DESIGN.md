@@ -338,12 +338,15 @@ from shared components (do not hand-roll these again):
 - `QuickLinks` — up to five shortcut pills (`.quick-links`), a sideways scroller on phones.
 - `FilePicker` — the app's file input; use it instead of `InputFile` (same attributes). A phone's file picker puts the
   browser in the background and the live connection drops, so the choice used to be lost; `FilePicker` has the page send
-  it again after the reconnect (`ss.resendFiles`). Checked by `upload-after-reconnect.mjs`. Videos, recordings and
-  materials use `UploadBar` instead.
-- `UploadBar` — an upload sent by the browser itself, for videos, class recordings and class materials (`ss.upload`,
-  `POST /upload/sessions/{id}/videos|recordings` and `POST /upload/materials` on the web app, which passes the bytes on to the API). Shows the file name, a bar, "42% · 12 MB of 40 MB" and *Cancel
-  upload*; the form scrolls to it, stays open until the upload ends or is cancelled, and the screen is kept awake where
-  the device allows. Use a plain `<input type="file">` with it. Small files (photos, attachments to doubts and work) keep `FilePicker`.
+  it again after the reconnect (`ss.resendFiles`). Checked by `upload-after-reconnect.mjs`. Videos, recordings,
+  materials and attachments use `UploadBar` instead.
+- `UploadBar` — an upload sent by the browser itself (`ss.upload`; the web app's `POST /upload/…` passes the bytes on to
+  the API). Shows the file name, a bar, "42% · 12 MB of 40 MB" and *Cancel upload*; the page scrolls to it and the
+  screen is kept awake where the device allows. Use a plain `<input type="file">` beside it. Two uses: a form with a
+  button (videos, class recordings, materials: `StartAsync`, the form stays open until the upload ends) and
+  attachments (doubts, a teacher's assignment files, handed-in work: `For`/`Url`/`Fields`, the files go as soon as
+  they are chosen, several one after the other, and the page's Send/Save buttons wait). Small pictures and reports
+  keep `FilePicker`.
 - `ShortcutTiles` (`ShortcutItem(Label, Href, Icon, Tone)`) — the student home's "Go to": a grid of equal tiles
   (`.go-grid`, three across at every width), each a toned `IconTile` on white over its label (`.go-tile`). Keep to six
   (two full rows) and to short labels; the bottom tabs are not repeated here.
@@ -531,6 +534,22 @@ classes; it reminds, alerts and prepares, and people decide.
   15-minute check). `/payment-done` is a public thank-you page that records nothing.
 - **Progress reports** (`/progress-reports`, admins and teachers; menu Reports / Teaching): "To send / Sent / Skipped"
   `Segmented`; each card shows attended of booked, hours, hours left and average marks, a remark box, Skip / Send.
+  A sent card has **Open to print**. **The report as a page** (`/progress/reports/{id}`, 2026-12-29): the document
+  layout of receipts and slips (`.doc card`, `.doc-head`, `.doc-grid`, the `.pr-figures` strip, *Teacher's remark*,
+  a footer with the sent date), Back and *Print or save as PDF* above it (`no-print`); print shows the report alone.
+  A document page has no `PageHeader`, so it sets the phone app-bar title itself (`ShellState.SetTitle`). Students
+  reach it from **My progress ▸ Monthly reports** (`.report-list` of `.report-row` links: month, attended, average,
+  teacher) and from the notification. This is how a family sees progress: parents do not sign in. Below the figures:
+  one muted line for the month before, then **What we covered** (`.doc-covered`: date · subject, the teacher's words,
+  homework) from the month's shared class reports; the section is left out when there are none.
+- **Class report** (class page ▸ *Class report* tab, `ReportTab`): a status badge (Not written yet / Draft / Shared),
+  three short textareas and *How did it go?* as a `Choice` (pills on desktop, dropdown on phones; only for a class
+  with one student). Buttons last: *Save draft* + *Share with student*, or once shared *Stop sharing* + *Save changes*.
+  Readers see `ClassReportView` (`.class-report`: icon label, then plain text with line breaks kept), on the student's
+  class page as the first content section (`#report`). Words for how it went: Understood well / Getting there / Needs
+  more practice (green / blue / orange badge). A failed save never clears the form: the required answer shows a field
+  message; only a conflict shows a warning with *Load the latest*. The student home shows **Homework from your last
+  class** (`.home-homework`) when the latest shared report of the last week set some.
 - **Holidays**: adding a holiday opens "Classes on <day>" with **Move each to the next free day** or **Cancel all**
   (reason Holiday); classes that cannot move are listed. Every holiday row also has "Classes that day".
 - Menu: Fees became a group (Fees due, Salaries); Reports a group (Reports, Progress reports).

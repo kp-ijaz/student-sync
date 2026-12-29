@@ -141,6 +141,12 @@ First verify compatibility with the existing repository and the master specifica
   the class can still be joined (`CanStillBeJoined`), never for finished or cancelled classes. The student home always opens with the next class and its Join button (15 minutes
   before until the end). Every doubt is someone's turn (`DoubtTurns`): counts, sections and notifications follow that.
   Covered by `ClassDayTests`, `ClassDayRulesTests` and `class-day.mjs`.
+- **Progress a family can see (owner request 2026-12-29):** parents still do not sign in. A sent monthly progress report
+  is a page (`/progress/reports/{id}`) the student opens, prints or saves as a PDF; only that student (once sent), the
+  report's teacher and admins may open it. After a class its teacher shares a short **class report** (what was
+  covered, how it went, homework, what comes next; one per class, a draft until shared, never deleted, hidden from the student if the class is
+  cancelled, "how it went" only for a class with one student and only shown about that student); shared class reports are listed on the monthly report. Covered by
+  `ProgressReportPageTests`, `ClassReportTests`, `progress-report.mjs` and `class-report.mjs`.
 - **Student status "On hold" (owner decision 2026-11-24):** a paused student keeps their sign-in and stays on the fee
   lists, but cannot be booked into new classes until set Active again.
 - **Deleted students and teachers (owner decision 2026-11-24):** deleting someone with records sets them to "Deleted"

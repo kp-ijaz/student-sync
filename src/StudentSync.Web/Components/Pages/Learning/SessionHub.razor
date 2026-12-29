@@ -37,6 +37,7 @@
         @switch (_tab)
         {
             case "overview": <OverviewTab Me="Me" Session="_s" OnChanged="LoadAsync" />; break;
+            case "report": <ReportTab @key="_s.Id" Me="Me" Session="_s" />; break;
             case "attendance": <AttendanceTab Me="Me" Session="_s" OnChanged="LoadAsync" />; break;
             case "notes": <NotesTab Me="Me" Session="_s" />; break;
             case "materials": <MaterialsTab Me="Me" Session="_s" />; break;
@@ -64,6 +65,7 @@
             yield return ("overview", "Overview");
             yield return ("videos", "Videos");
             yield return ("attendance", "Attendance");
+            yield return ("report", "Class report");
             yield return ("notes", "Notes");
             yield return ("materials", "Materials");
             yield return ("recordings", "Recordings");

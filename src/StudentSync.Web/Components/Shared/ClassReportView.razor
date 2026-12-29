@@ -1,0 +1,21 @@
+@* A shared class report as the people of the class read it: what was covered, how it went, homework, what comes next.
+   Plain text only (never HTML or Markdown): line breaks are kept by CSS. *@
+<dl class="class-report">
+    <div><dt><Icon Name="book-open" /> What we covered</dt><dd>@Report.Covered</dd></div>
+    @if (Report.Understanding is { } u) { <div><dt><Icon Name="target" /> How it went</dt><dd><span class="badge @Tone(u)">@Label(u)</span></dd></div> }
+    @if (!string.IsNullOrWhiteSpace(Report.Homework)) { <div><dt><Icon Name="clipboard" /> Homework</dt><dd>@Report.Homework</dd></div> }
+    @if (!string.IsNullOrWhiteSpace(Report.NextSteps)) { <div><dt><Icon Name="chevron-right" /> Next</dt><dd>@Report.NextSteps</dd></div> }
+</dl>
+
+@code {
+    [Parameter, EditorRequired] public ClassReportDto Report { get; set; } = default!;
+
+    /// <summary>The words used everywhere for how a class went.</summary>
+    public static string Label(ClassUnderstanding u) => u switch
+    {
+        ClassUnderstanding.Secure => "Understood well",
+        ClassUnderstanding.Developing => "Getting there",
+        _ => "Needs more practice",
+    };
+    private static string Tone(ClassUnderstanding u) => u switch { ClassUnderstanding.Secure => "green", ClassUnderstanding.Developing => "blue", _ => "orange" };
+}

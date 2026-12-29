@@ -49,7 +49,11 @@ public sealed record TeacherDashboardDto(
     IReadOnlyList<DoubtListItemDto> UnresolvedDoubts,
     IReadOnlyList<SubmissionToGradeDto> SubmissionsToGrade,
     IReadOnlyList<AiDraftSummaryWithSessionDto> PendingAiApprovals,
-    IReadOnlyList<StatDto> Stats);
+    IReadOnlyList<StatDto> Stats,
+    // Classes of the last three days that were held (someone attended) and have no shared class report yet, newest first.
+    IReadOnlyList<ClassWithoutReportDto>? ClassesWithoutReport = null);
+
+public sealed record ClassWithoutReportDto(Guid SessionId, string Title, bool HasDraft);
 
 public sealed record SubmissionToGradeDto(Guid SubmissionId, Guid AssignmentId, string AssignmentTitle, string StudentName, DateTime? SubmittedAtUtc, bool IsLate);
 public sealed record AiDraftSummaryWithSessionDto(Guid DraftId, Guid SessionId, string SessionTitle, DateTime CreatedAtUtc);
@@ -62,7 +66,8 @@ public sealed record StudentDashboardDto(
     IReadOnlyList<DoubtListItemDto> OpenDoubts,
     IReadOnlyList<RecentContentDto> RecentContent,
     ProgressDto Progress,
-    IReadOnlyList<NotificationDto> Notifications);
+    IReadOnlyList<NotificationDto> Notifications,
+    LastHomeworkDto? LastHomework = null);
 
 public sealed record RecentContentDto(string Kind, Guid Id, Guid SessionId, string Title, string SessionTitle, DateTime AtUtc);
 

@@ -78,8 +78,8 @@ else
                     <label for="planner-minutes">Time available each day</label><select id="planner-minutes" name="minutes"><option value="15">15 minutes</option><option value="30" selected>30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select>
                     <p data-planner-error role="alert"></p><button type="submit" class="btn btn-primary btn-pill">Build my study plan <span aria-hidden="true">↗</span></button>
                 </form>
-                <div class="site-plan-result" data-plan-result hidden><p class="site-eyebrow">A LITTLE PROGRESS, EVERY WEEK</p><h3>Your weekly study plan</h3><p data-plan-summary role="status" aria-live="polite"></p><div data-plan-days></div><p class="site-plan-disclaimer">A suggested practice routine, not a booked lesson schedule. Adjust it around school, rest and your teacher's guidance.</p><button class="btn btn-secondary btn-pill" type="button" data-plan-print>Print my plan</button></div>
-                <p class="site-planner-privacy">Your entries stay in this page. Nothing is submitted or saved; refreshing clears the plan.</p>
+                <div class="site-plan-result" data-plan-result hidden><p class="site-eyebrow">A LITTLE PROGRESS, EVERY WEEK</p><h3>Your weekly study plan</h3><p data-plan-summary role="status" aria-live="polite"></p><div data-plan-days></div><p class="site-plan-disclaimer">A suggested practice routine, not a booked lesson schedule. Adjust it around school, rest and your teacher's guidance.</p><div class="site-plan-actions"><button class="btn btn-secondary btn-pill" type="button" data-plan-print>Print my plan</button><button class="btn btn-ghost btn-pill" type="button" data-plan-clear>Clear plan</button></div></div>
+                <p class="site-planner-privacy">Your plan is kept on this device only, so it is here when you come back. Nothing is sent to the centre. Clear plan removes it.</p>
             </div>
             <div class="site-planner-fallback"><h3>A simple routine to start with</h3><ol><li>Choose one subject and one topic to practise.</li><li>Set aside a short slot on days that suit you.</li><li>Recall what you know, try a question and review the answer.</li><li>Keep a list of questions for your next lesson.</li></ol><noscript><p>Enable JavaScript to create and print a personalised plan.</p></noscript></div>
             break;
@@ -111,7 +111,7 @@ else
                 <article class="site-info-card"><span class="site-eyebrow">BEFORE A LESSON</span><h3>Make space to focus</h3><p>Choose a quiet spot, check the internet connection and have books and materials nearby. Help younger learners join the session.</p></article>
                 <article class="site-info-card"><span class="site-eyebrow">AFTER A LESSON</span><h3>Ask about understanding</h3><p>Try “What can you explain now?” or “What would you like to practise?” A specific question can be more useful than asking whether the class was good.</p></article>
                 <article class="site-info-card"><span class="site-eyebrow">DURING THE WEEK</span><h3>Keep practice manageable</h3><p>Agree on short practice sessions around school and rest. Write down recurring difficulties to share with the teacher.</p></article>
-                <article class="site-info-card"><span class="site-eyebrow">AT A REVIEW</span><h3>Look beyond the mark</h3><p>Discuss confidence, independent problem solving and feedback as well as results. Ask the centre how and when progress updates are shared.</p></article>
+                <article class="site-info-card"><span class="site-eyebrow">AT A REVIEW</span><h3>Look beyond the mark</h3><p>Discuss confidence, independent problem solving and feedback as well as results. The student account shows attendance and marks, and a monthly report the teacher sends can be printed or saved as a PDF to read together.</p></article>
             </div>
             <p class="site-info-note">For younger learners, use a parent or guardian's contact details for enquiries. Confirm communication arrangements with the centre.</p>
             break;
@@ -198,7 +198,7 @@ else
         new SiteItemDto("Which classes and subjects are available?", "Browse the classes on our home page for the current published subjects and syllabuses. Contact the centre to confirm teacher availability and lesson times."),
         new SiteItemDto("What should I prepare for an online lesson?", "Have a stable internet connection, a device with a microphone, your textbook and a notebook ready. Bring recent schoolwork and questions you want to discuss."),
         new SiteItemDto("How do I confirm fees and schedules?", "Ask the centre for lesson duration, available slots, total fees and payment terms before enrolling. Confirm the time zone and any rescheduling or refund conditions."),
-        new SiteItemDto("How can parents follow progress?", "Ask the centre how feedback and progress updates are shared. Discuss learning goals with the teacher and agree when to review them."),
+        new SiteItemDto("How can parents follow progress?", "Parents do not have a separate sign-in. The student account shows attendance, marks and feedback, and when the teacher sends a monthly report the student can open it there, print it or save it as a PDF to share at home. Ask the centre when reports are sent, and agree with the teacher when to review learning goals."),
         new SiteItemDto("How do existing students sign in?", "Use the student login link with the account provided by your centre. If you need help accessing the account, contact the centre directly.")
     }).DistinctBy(f => f.Title, StringComparer.OrdinalIgnoreCase);
 }

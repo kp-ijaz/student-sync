@@ -27,6 +27,9 @@ public sealed record OutboundMessageDto(Guid Id, string Kind, Guid StudentId, st
 public sealed record ProgressReportDto(Guid Id, Guid StudentId, string StudentName, string TeacherName, DateOnly Month, int ClassesAttended, int ClassesMissed,
     decimal HoursAttended, decimal? HoursLeft, int AssignmentsGraded, decimal? AverageMarkPercent, string? Remark, string Status, DateTime? SentAtUtc);
 public sealed record SendProgressReportRequest(string? Remark);
+/// <summary>One report as a page to read, print or save as a PDF for the family.</summary>
+/// <summary>A report as a page: with the month before (when one was sent) to compare, and what the month's shared class reports covered.</summary>
+public sealed record ProgressReportPageDto(ProgressReportDto Report, string InstituteName, ProgressReportDto? Previous, IReadOnlyList<CoveredClassDto> Classes);
 
 /// <summary>Printable fee receipt (admins, and the student it belongs to).</summary>
 public sealed record ReceiptDto(Guid Id, string Number, string InstituteName, string? InstituteEmail, string StudentName, string StudentCode,

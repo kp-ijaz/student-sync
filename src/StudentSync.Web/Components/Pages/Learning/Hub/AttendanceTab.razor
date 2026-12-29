@@ -8,6 +8,10 @@
                 <button class="btn btn-primary btn-sm" @onclick="Save" disabled="@Busy">Save attendance</button></div>
         }
     </div>
+    @if (_saved && Session.CanManage && Session.StartUtc <= DateTime.UtcNow)
+    {
+        <p class="info-panel" style="margin-bottom:12px">Attendance saved. Next: <a href="/sessions/@Session.Id?tab=report">write the class report</a>.</p>
+    }
     <DataView Loading="_roster is null && _error is null" Error="_error" OnRetry="Load" IsEmpty="_roster?.Rows.Count == 0" EmptyTitle="No participants" EmptyIcon="users">
         @if (_roster is not null)
         {
@@ -67,6 +71,7 @@
         var entries = _marks.Where(m => m.Value is not null).Select(m => new AttendanceEntry(m.Key, m.Value!.Value, _notes.GetValueOrDefault(m.Key))).ToList();
         if (entries.Count == 0) { Toasts.Show("Mark at least one student.", ToastKind.Error); return; }
         if (await Run(() => Api.PutAsync($"sessions/{Session.Id}/attendance", new MarkAttendanceRequest(entries)), $"Attendance saved for {entries.Count} student(s)."))
-        { await Load(); await OnChanged.InvokeAsync(); }
+        { _saved = true; await Load(); await OnChanged.InvokeAsync(); }
     }
+    private bool _saved;
 }

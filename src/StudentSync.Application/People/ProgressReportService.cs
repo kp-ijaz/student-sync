@@ -19,7 +19,7 @@ namespace StudentSync.Application.People;
 /// their own reports.
 /// </summary>
 public sealed class ProgressReportService(IAppDbContext db, ITenantContext tenant, ICurrentUser user, AccessPolicy access, IClock clock, AuditService audit,
-    NotificationService notify, SmsOutbox sms, AutomationSettingsService settings, FeeService fees)
+    NotificationService notify, SmsOutbox sms, AutomationSettingsService settings, FeeService fees, Content.ClassReportService classReports)
 {
     /// <summary>Job: drafts for <paramref name="month"/> (first day). Existing reports are left alone.</summary>
     public async Task<int> PrepareAsync(DateOnly month, CancellationToken ct)
@@ -84,12 +84,45 @@ public sealed class ProgressReportService(IAppDbContext db, ITenantContext tenan
         var q = db.ProgressReports.Where(r => !db.Students.Any(s => s.Id == r.StudentId && s.Status == PersonStatus.Archived));
         if (!access.IsAdmin) q = q.Where(r => r.TeacherId == user.UserId);
         if (Enum.TryParse<ProgressReportStatus>(status, true, out var st)) q = q.Where(r => r.Status == st);
-        return await q.OrderByDescending(r => r.Month).ThenBy(r => r.Status).Take(200)
-            .Select(r => new ProgressReportDto(r.Id, r.StudentId, db.Users.Where(u => u.Id == r.StudentId).Select(u => u.FullName).FirstOrDefault() ?? "Student",
-                db.Users.Where(u => u.Id == r.TeacherId).Select(u => u.FullName).FirstOrDefault() ?? "Teacher", r.Month,
-                r.ClassesAttended, r.ClassesMissed, r.HoursAttended, r.HoursLeft, r.AssignmentsGraded, r.AverageMarkPercent, r.Remark, r.Status.ToString(), r.SentAtUtc))
-            .ToListAsync(ct);
+        return await Project(q.OrderByDescending(r => r.Month).ThenBy(r => r.Status).Take(200)).ToListAsync(ct);
     }
+
+    /// <summary>A student's own reports, newest first. Only the ones sent: a draft is still the teacher's working paper.</summary>
+    public async Task<List<ProgressReportDto>> MineAsync(CancellationToken ct)
+    {
+        if (!access.IsStudent) throw new ForbiddenException();
+        return await Project(db.ProgressReports.Where(r => r.StudentId == user.UserId && r.Status == ProgressReportStatus.Sent)
+            .OrderByDescending(r => r.Month).Take(36)).ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// One report to read or print: the student it is about (once sent), the teacher who wrote it, and admins.
+    /// Anyone else is told it does not exist. A deleted student's reports are off every screen.
+    /// </summary>
+    public async Task<ProgressReportPageDto> PageAsync(Guid id, CancellationToken ct)
+    {
+        var q = db.ProgressReports.Where(r => r.Id == id && !db.Students.Any(s => s.Id == r.StudentId && s.Status == PersonStatus.Archived));
+        q = access.IsAdmin ? q
+            : access.IsTeacher ? q.Where(r => r.TeacherId == user.UserId)
+            : access.IsStudent ? q.Where(r => r.StudentId == user.UserId && r.Status == ProgressReportStatus.Sent)
+            : q.Where(r => false);
+        var report = await Project(q).FirstOrDefaultAsync(ct) ?? throw new NotFoundException("Progress report");
+        var institute = await db.Tenants.Where(t => t.Id == tenant.TenantId).Select(t => new { t.Name, t.DefaultTimeZoneId }).FirstAsync(ct);
+        // The month before, to compare with: only one that was sent (a draft's figures are not yet the family's), and
+        // only its figures. Its remark may be another teacher's, which this reader could not open.
+        var before = report.Month.AddMonths(-1);
+        var previous = await Project(db.ProgressReports.Where(r => r.StudentId == report.StudentId && r.Month == before && r.Status == ProgressReportStatus.Sent)).FirstOrDefaultAsync(ct);
+        if (previous is not null) previous = previous with { Remark = null };
+        // What the month's shared class reports say was covered (the same month boundaries the figures use).
+        var covered = await classReports.CoveredAsync(report.StudentId, ZonedTime.ToUtc(report.Month, TimeOnly.MinValue, institute.DefaultTimeZoneId).Utc,
+            ZonedTime.ToUtc(report.Month.AddMonths(1), TimeOnly.MinValue, institute.DefaultTimeZoneId).Utc, institute.DefaultTimeZoneId, access.IsTeacher ? user.UserId : null, ct);
+        return new ProgressReportPageDto(report, institute.Name, previous, covered);
+    }
+
+    private IQueryable<ProgressReportDto> Project(IQueryable<ProgressReport> q) =>
+        q.Select(r => new ProgressReportDto(r.Id, r.StudentId, db.Users.Where(u => u.Id == r.StudentId).Select(u => u.FullName).FirstOrDefault() ?? "Student",
+            db.Users.Where(u => u.Id == r.TeacherId).Select(u => u.FullName).FirstOrDefault() ?? "Teacher", r.Month,
+            r.ClassesAttended, r.ClassesMissed, r.HoursAttended, r.HoursLeft, r.AssignmentsGraded, r.AverageMarkPercent, r.Remark, r.Status.ToString(), r.SentAtUtc));
 
     public async Task SendAsync(Guid id, SendProgressReportRequest r, CancellationToken ct)
     {
@@ -100,10 +133,12 @@ public sealed class ProgressReportService(IAppDbContext db, ITenantContext tenan
         var name = await db.Users.Where(u => u.Id == report.StudentId).Select(u => u.FullName).FirstAsync(ct);
         var teacher = await db.Users.Where(u => u.Id == report.TeacherId).Select(u => u.FullName).FirstAsync(ct);
         await notify.NotifyAsync([report.StudentId], NotificationType.ProgressReport, $"Your progress report for {Fmt.Month(report.Month)}",
-            Summary(report, teacher), "/student", $"progress:{report.Id}", ct);
+            Summary(report, teacher), $"/progress/reports/{report.Id}", $"progress:{report.Id}", ct);
         if ((await settings.CurrentAsync(ct)).ProgressReportSms)
         {
-            var remark = report.Remark is null ? "" : $" Teacher: {(report.Remark.Length > 120 ? report.Remark[..119] + "…" : report.Remark)}";
+            var remark = report.Remark is null ? "" : $" Teacher: {(report.Remark.Length > 90 ? report.Remark[..89] + "…" : report.Remark)}";
+            // The family has no sign-in: say where the full report is, so it can be opened or printed with the student.
+            remark += " Full report: student's account, My progress.";
             await sms.QueueFamilyAsync(report.StudentId, "progress-report",
                 $"{Fmt.FirstName(name)}'s {report.Month.ToString("MMMM", CultureInfo.InvariantCulture)} report: attended {report.ClassesAttended} of {report.ClassesAttended + report.ClassesMissed} classes ({report.HoursAttended.ToString("0.##", CultureInfo.InvariantCulture)} h).{remark}",
                 $"sms-progress:{report.Id}", ct);

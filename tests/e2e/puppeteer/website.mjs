@@ -299,6 +299,15 @@ await optionsPage.type('#planner-subjects', ', Extra');
 if (!(await optionsPage.$eval('[data-plan-result]', el => el.hidden))) problems.push('study planner: stale plan remains visible');
 await optionsPage.click('.site-planner-form button[type="submit"]');
 if (!(await optionsPage.$eval('[data-planner-error]', el => el.textContent.includes('five')))) problems.push('study planner: subject limit missing');
+// The last plan built is kept on the device (never sent): it is back after a reload, and Clear plan removes it for good.
+await optionsPage.reload({ waitUntil: "networkidle0" });
+const kept = await optionsPage.evaluate(() => ({ shown: !document.querySelector('[data-plan-result]').hidden, days: document.querySelector('[data-plan-days]').textContent, field: document.querySelector('#planner-subjects').value }));
+if (!kept.shown || kept.days !== plan || !kept.field.startsWith('Mathematics')) problems.push('study planner: the plan was not kept after a reload');
+await optionsPage.click('[data-plan-clear]');
+if (!(await optionsPage.evaluate(() => document.querySelector('[data-plan-result]').hidden && document.querySelector('#planner-subjects').value === '' && document.activeElement?.id === 'planner-subjects')))
+  problems.push('study planner: Clear plan did not clear it');
+await optionsPage.reload({ waitUntil: "networkidle0" });
+if (!(await optionsPage.$eval('[data-plan-result]', el => el.hidden))) problems.push('study planner: a cleared plan came back');
 await optionsPage.close();
 const seo = await context.newPage();
 for (const url of [path, `${path}/class-10/mathematics`]) {

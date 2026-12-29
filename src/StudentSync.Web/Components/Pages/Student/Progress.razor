@@ -37,6 +37,24 @@
                 @foreach (var m in Metrics) { <MetricTile Metric="m" /> }
             </div>
             <p class="caption" style="margin-top:16px">Recording views are used only to let you resume playback; they never affect these measures.</p>
+
+            <SectionHeader Title="Monthly reports" Icon="file" Tone="blue" />
+            <p class="small muted">Your teacher's report for each month. Open one to read it, print it or save it as a PDF to share at home.</p>
+            @if (_reports is { Count: > 0 })
+            {
+                <ul class="list card report-list">
+                    @foreach (var r in _reports)
+                    {
+                        <li><a class="report-row" href="/progress/reports/@r.Id">
+                            <span class="report-month">@r.Month.ToString("MMMM yyyy")</span>
+                            <span class="caption">Attended @r.ClassesAttended of @(r.ClassesAttended + r.ClassesMissed)@(r.AverageMarkPercent is { } avg ? $" · average {avg:0.#}%" : "") · @r.TeacherName</span>
+                            <Icon Name="chevron-right" />
+                        </a></li>
+                    }
+                </ul>
+            }
+            else if (_reports is not null) { <p class="info-panel">No reports yet. Your teacher sends one after each month of classes.</p> }
+            else { <p class="warn-panel" role="alert">Your reports could not be loaded. <button class="btn btn-secondary btn-sm" @onclick="LoadReports">Try again</button></p> }
         </div>
     }
 </DataView>
@@ -45,6 +63,7 @@
     private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
     private static readonly double Circumference = 2 * Math.PI * 47;
     private ProgressDto? _p;
+    private List<ProgressReportDto>? _reports;
     private ApiException? _error;
 
     private IEnumerable<MetricDto> Metrics => _p is null ? [] :
@@ -54,5 +73,10 @@
     {
         _error = null;
         (_p, _error) = await Fetch(() => Api.GetAsync<ProgressDto>($"students/{Me!.Id}/progress"));
+        // The reports are an extra: the measures above still show if they cannot be read.
+        await LoadReports();
     }
+
+    // Null means "could not be read", which is not the same as "none yet".
+    private async Task LoadReports() => _reports = (await Fetch(() => Api.GetAsync<List<ProgressReportDto>>("progress-reports/mine"))).Value;
 }

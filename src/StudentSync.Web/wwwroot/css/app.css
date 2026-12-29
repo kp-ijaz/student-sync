@@ -2022,9 +2022,37 @@ a.finance-bar-btn { text-decoration: none; }
 .pr-figures dt { font-size: 11px; color: var(--ss-text-2); }
 .pr-figures dd { margin: 0; font-weight: 600; color: var(--ss-ink); font-variant-numeric: tabular-nums; }
 .pr-remark { margin: 0; color: var(--ss-text-2); }
+.pr-open { align-self: flex-start; }
+/* A progress report as a document (ProgressReportPage) and the student's list of them (My progress). */
+.doc-section { font: 600 15px/1.3 var(--font-head); color: var(--ss-ink); margin: 0 0 var(--sp-2); }
+.pr-remark-doc { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.pr-before { margin: calc(-1 * var(--sp-2)) 0 var(--sp-4); }
+/* What the month's class reports covered: date and subject, then the teacher's words. */
+.doc-covered { list-style: none; margin: 0 0 var(--sp-5); padding: 0; display: grid; gap: var(--sp-3); }
+.doc-covered li { display: grid; gap: 2px; padding-left: var(--sp-3); border-left: 3px solid var(--ss-fill); break-inside: avoid; }
+.doc-covered-when { font-size: 12px; color: var(--ss-text-2); font-variant-numeric: tabular-nums; }
+.doc-covered-what, .doc-covered-hw { white-space: pre-line; overflow-wrap: anywhere; }
+.doc-covered-hw { font-size: 13px; color: var(--ss-text-2); }
+/* A class report as its readers see it (student class page, teacher's read-only view). */
+.class-report { display: grid; gap: var(--sp-4); margin: 0; }
+.class-report dt { display: flex; align-items: center; gap: var(--sp-2); font-size: 12px; font-weight: 600; color: var(--ss-text-2); margin-bottom: 2px; }
+.class-report dt svg { width: 16px; height: 16px; flex: none; }
+.class-report dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.report-tab .card { max-width: 720px; }
+.doc-covered-note { margin: calc(-1 * var(--sp-1)) 0 var(--sp-3); }
+.home-homework-text { margin: 0 0 var(--sp-1); white-space: pre-line; overflow-wrap: anywhere; font-weight: 500; color: var(--ss-ink); }
+.report-list { padding: 0; overflow: hidden; }
+.report-list li { padding: 0; }
+.report-row { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "month go" "about go"; align-items: center; gap: 2px var(--sp-3); padding: var(--sp-3) var(--sp-4); min-height: 56px; color: inherit; text-decoration: none; }
+.report-row:hover { background: var(--ss-fill); text-decoration: none; }
+.report-row:focus-visible { outline: 2px solid var(--ss-main); outline-offset: -2px; }
+.report-month { grid-area: month; font-weight: 600; color: var(--ss-ink); }
+.report-row .caption { grid-area: about; }
+.report-row svg { grid-area: go; color: var(--ss-text-2); }
+@media (max-width: 599px) { .doc .pr-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); } .doc-grid { grid-template-columns: 96px 1fr; } }
 
 /* Printable receipt / salary slip. */
-.doc-actions { display: flex; justify-content: flex-end; margin-bottom: var(--sp-3); }
+.doc-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-3); }
 .doc { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--sp-4); }
 .doc-head { display: flex; justify-content: space-between; gap: var(--sp-4); align-items: flex-start; border-bottom: 2px solid var(--ss-ink); padding-bottom: var(--sp-3); }
 .doc-from { text-align: end; }
@@ -2052,6 +2080,13 @@ a.finance-bar-btn { text-decoration: none; }
   .sidebar, .topbar, .tabbar, .no-print, .toasts, install-banner, nav { display: none !important; }
   body, .main, .content { background: #fff !important; padding: 0 !important; margin: 0 !important; }
   .doc.card { box-shadow: none; border: 0; max-width: none; }
+  /* A report can run over several pages: no fixed overlays (they repeat on every page), block layout (flex and grid
+     break badly across pages in some browsers), and a heading never left alone at the foot of a page. */
+  .shell::after, .shell.has-tabs::after { display: none !important; }
+  .doc.card, .doc-covered { display: block; }
+  .doc-covered li { margin-bottom: var(--sp-3); }
+  .doc-section { break-after: avoid; }
+  .pr-figures, .pr-remark-doc { break-inside: avoid; }
 }
 .auto-h svg { width: 20px; height: 20px; flex: none; color: var(--ss-main); }
 .auto-ready a { display: inline-flex; align-items: center; min-height: 44px; }

@@ -233,12 +233,16 @@
         const subjectsInput = form.elements.namedItem('subjects');
         // Invalidate the displayed plan when inputs change, so a stale plan cannot be printed.
         form.addEventListener('input', () => { result.hidden = true; error.textContent = ''; });
-        form.addEventListener('submit', event => {
-            event.preventDefault();
+        // The plan is kept on this device only (never sent anywhere), so it is still here on the next visit.
+        const storeKey = 'study-plan';
+        const stored = { read() { try { return JSON.parse(localStorage.getItem(storeKey)); } catch { return null; } },
+            write(v) { try { v ? localStorage.setItem(storeKey, JSON.stringify(v)) : localStorage.removeItem(storeKey); } catch { /* storage is off: the plan simply is not kept */ } } };
+        const build = restoring => {
             const data = new FormData(form);
             const subjects = [...new Set(String(data.get('subjects')).split(',').map(s => s.trim()).filter(Boolean))];
             const days = data.getAll('day');
             if (!subjects.length || subjects.length > 5 || !days.length) {
+                if (restoring) return;
                 error.textContent = !subjects.length ? 'Enter at least one subject.' : subjects.length > 5 ? 'Choose up to five subjects for this plan.' : 'Choose at least one study day.';
                 if (!subjects.length || subjects.length > 5) subjectsInput.focus();
                 else form.querySelector('[name="day"]').focus();
@@ -268,11 +272,29 @@
             });
             planner.querySelector('[data-plan-summary]').textContent = `${days.length} study days · ${subjects.length} subjects · ${minutes * days.length} minutes per week`;
             result.hidden = false;
+            if (restoring) return;
+            stored.write({ subjects: subjects.join(', '), days, minutes });
             result.setAttribute('tabindex', '-1');
             result.focus({ preventScroll: true });
             result.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
-        });
+        };
+        form.addEventListener('submit', event => { event.preventDefault(); build(false); });
         planner.querySelector('[data-plan-print]').addEventListener('click', () => window.print());
+        planner.querySelector('[data-plan-clear]').addEventListener('click', () => {
+            stored.write(null);
+            form.reset();
+            result.hidden = true;
+            error.textContent = '';
+            subjectsInput.focus();
+        });
+        const saved = stored.read();
+        if (saved && typeof saved.subjects === 'string' && Array.isArray(saved.days)) {
+            subjectsInput.value = saved.subjects.slice(0, 200);
+            form.querySelectorAll('[name="day"]').forEach(box => { box.checked = saved.days.includes(box.value); });
+            const minutes = form.elements.namedItem('minutes');
+            if ([...minutes.options].some(o => o.value === String(saved.minutes))) minutes.value = String(saved.minutes);
+            build(true);
+        }
     }
 
     if (!('IntersectionObserver' in window)) return;

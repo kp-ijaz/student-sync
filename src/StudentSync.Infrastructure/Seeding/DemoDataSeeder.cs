@@ -491,6 +491,16 @@ public sealed partial class DemoDataSeeder(AppDbContext db, IUserAccountService 
             AvailableOffline = true,
             BodyMarkdown = "## Key idea\nA quadratic $ax^2 + bx + c = 0$ can often be factorised into two brackets.\n\n| Step | Action |\n|---|---|\n| 1 | Find two numbers that multiply to *ac* and add to *b* |\n| 2 | Split the middle term |\n| 3 | Factorise in pairs |\n\n**Homework:** Worksheet 4, questions 1–10.\n\n_Demo content._",
         });
+        db.ClassReports.Add(new SessionClassReport
+        {
+            SessionId = lastBatch.Id,
+            AuthorUserId = teachers["amira"],
+            Covered = "Solving quadratics by factorisation: six worked examples, then pair practice. (Demo content.)",
+            Homework = "Worksheet 3, questions 1 to 10.",
+            NextSteps = "The quadratic formula.",
+            Status = PublicationStatus.Published,
+            PublishedAtUtc = lastBatch.EndUtc,
+        });
         db.Notes.Add(new SessionNote { SessionId = futureBatch[0].Id, AuthorUserId = teachers["amira"], Title = "Lesson plan: the quadratic formula (draft)", BodyMarkdown = "Draft plan — not visible to students.\n\n_Demo content._", Visibility = NoteVisibility.TeacherOnly });
         db.Materials.Add(new LearningMaterial { Title = "Quadratics practice (external link)", Kind = MaterialKind.Link, Url = "https://example.test/quadratics-practice", SubjectId = maths.Id, ChapterId = quadratics.Id, BatchId = batch.Id, CreatedByTeacherOrAdminId = teachers["amira"], Description = "Fictional demo link." });
         db.Materials.Add(new LearningMaterial { Title = "Periodic table reference (external link)", Kind = MaterialKind.Link, Url = "https://example.test/periodic-table", SessionId = o2oSessions[0].Id, CreatedByTeacherOrAdminId = teachers["priya"] });
