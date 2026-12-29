@@ -151,11 +151,33 @@ public sealed class MaintenanceJobs(TenantJobRunner runner)
         var notify = sp.GetRequiredService<NotificationService>();
         var now = sp.GetRequiredService<IClock>().UtcNow;
         var sessions = await db.Sessions.Where(s => s.Status == SessionStatus.Scheduled && s.StartUtc > now && s.StartUtc <= now.AddMinutes(60))
-            .Select(s => new { s.Id, s.Title, s.TeacherId, s.StartUtc, s.TimeZoneId, Students = s.Participants.Where(p => p.Status == ParticipantStatus.Active).Select(p => p.StudentId).ToList() })
+            .Select(s => new
+            {
+                s.Id,
+                s.Title,
+                s.TeacherId,
+                s.StartUtc,
+                s.TimeZoneId,
+                s.DeliveryMode,
+                HasLink = s.MeetingUrl != null || (s.Teacher!.Status != Domain.People.PersonStatus.Archived && s.Teacher.MeetingUrl != null),
+                Students = s.Participants.Where(p => p.Status == ParticipantStatus.Active).Select(p => p.StudentId).ToList(),
+            })
             .ToListAsync(c);
         foreach (var s in sessions)
+        {
             await notify.NotifyAsync(s.Students.Append(s.TeacherId), NotificationType.SessionReminder, $"Starting soon: {s.Title}",
                 SchedulingService.DescribeLocal(s.StartUtc, s.TimeZoneId), $"/sessions/{s.Id}", $"session-reminder:{s.Id}", c);
+            // Again when it can be joined, so the class is on the phone at class time ("Join" opens with it). The words
+            // say what the person will find: a class with no link is never announced as "open it to join".
+            if (s.StartUtc > now.AddMinutes(10)) continue;
+            // One rule whatever the class was booked as: classes are booked "in person" unless a box is ticked, so the
+            // mode says nothing about whether a student is waiting online.
+            var (forStudents, forTeacher) = s.HasLink ? ("Open it to join.", "Open it to join.")
+                : ("Your teacher has not added the class link yet. Message them.", "No class link yet: if your student joins online, add your class link on your Profile.");
+            await notify.NotifyAsync(s.Students, NotificationType.SessionReminder, $"Your class is starting: {s.Title}", forStudents, $"/sessions/{s.Id}", $"session-starting:{s.Id}", c);
+            await notify.NotifyAsync([s.TeacherId], NotificationType.SessionReminder, $"Your class is starting: {s.Title}", forTeacher,
+                s.HasLink ? $"/sessions/{s.Id}" : "/profile#class-link", $"session-starting:{s.Id}", c);
+        }
         await db.SaveChangesAsync(c);
         return sessions.Count;
     }, ct);

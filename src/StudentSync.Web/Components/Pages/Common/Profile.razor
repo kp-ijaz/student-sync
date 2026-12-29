@@ -53,12 +53,24 @@
             <div class="card-head"><h2>Your details</h2></div>
             <div class="stack">
                 <div class="field"><label for="pn">Full name</label><input id="pn" class="input" @bind="_name" /></div>
-                <div class="field"><label for="ptz">Time zone</label><TimeZoneSelect Id="ptz" @bind-Value="_tz" /><span class="help">All times are shown in this zone.</span></div>
+                <div class="field" id="ptz" role="group" aria-labelledby="ptz-l"><span class="label" id="ptz-l">Time zone</span><div><strong>@Time.ZoneName(Me?.TimeZoneId ?? "UTC")</strong> <span class="caption">@TimeZoneLabel</span></div>
+                    <span class="help">Times follow this device: when you travel, classes and notifications show in the time where you are.</span></div>
                 <div class="field"><label for="pl">Language</label><select id="pl" class="select" @bind="_lang"><option value="en">English</option><option value="ar">العربية (Arabic)</option><option value="ml">മലയാളം (Malayalam)</option></select>
                     <span class="help">Navigation is translated; most page content is currently English.</span></div>
                 <div class="form-actions" style="margin-top:8px"><button class="btn btn-primary" @onclick="SaveProfile" disabled="@Busy">Save details</button></div>
             </div>
         </div>
+        @if (IsTeacher)
+        {
+            <div class="card" id="class-link">
+                <div class="card-head"><h2>Your class link</h2></div>
+                <div class="stack">
+                    <div class="field"><label for="pcl">Where your students join</label><input id="pcl" type="url" class="input" placeholder="https://meet.google.com/…" @bind="_classLink" />
+                        <span class="help">Your own Google Meet, Zoom or Teams room. Every class of yours opens here when a student taps Join, so you never add a link class by class. A class can still have its own link. All your students share this link: turn on the waiting room (or “host must admit”) in Meet, Zoom or Teams, so nobody walks into another student's class.</span></div>
+                    <div class="form-actions"><button class="btn btn-primary" @onclick="SaveClassLink" disabled="@Busy">Save class link</button></div>
+                </div>
+            </div>
+        }
         <div class="card">
             <div class="card-head"><h2>Notification preferences</h2></div>
             <DataView Loading="_prefs is null && _prefsError is null" Error="_prefsError" OnRetry="LoadPrefs" Compact="true">
@@ -95,7 +107,17 @@
     {
         (_name, _tz, _lang) = (Me!.FullName, Me.TimeZoneId, Me.PreferredLanguage);
         if (PhotoResult is "updated" or "removed") Toasts.Show(PhotoResult == "updated" ? "Photo updated." : "Photo removed.");
+        if (IsTeacher) _classLink = (await Fetch(() => Api.GetAsync<ClassLinkDto>("teachers/me/class-link"))).Value?.MeetingUrl;
         await LoadPrefs();
+    }
+
+    private string? _classLink;
+    private async Task SaveClassLink()
+    {
+        ClassLinkDto? saved = null;
+        if (await Run(async () => saved = await Api.PutAsync<ClassLinkDto>("teachers/me/class-link", new ClassLinkDto(_classLink)),
+                string.IsNullOrWhiteSpace(_classLink) ? "Class link removed." : "Class link saved. Your students join here."))
+            _classLink = saved?.MeetingUrl;
     }
 
     private async Task LoadPrefs()

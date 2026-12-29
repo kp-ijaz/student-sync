@@ -21,7 +21,8 @@ public sealed class DoubtService(
         d.AssignedTeacher != null ? d.AssignedTeacher.User!.FullName : null,
         d.SessionId, d.FollowUpSessionId,
         db.Sessions.Where(s => s.Id == d.FollowUpSessionId).Select(s => (DateTime?)s.StartUtc).FirstOrDefault(),
-        d.CreatedAtUtc, d.LastActivityAtUtc, d.Messages.Count);
+        d.CreatedAtUtc, d.LastActivityAtUtc, d.Messages.Count,
+        d.Messages.OrderByDescending(m => m.CreatedAtUtc).Select(m => (bool?)m.IsTeacherReply).FirstOrDefault());
 
     /// <summary>Doubts the current user may read.</summary>
     private async Task<IQueryable<Doubt>> VisibleAsync(CancellationToken ct)
@@ -61,6 +62,45 @@ public sealed class DoubtService(
         var items = await doubts.OrderByDescending(d => d.Priority).ThenByDescending(d => d.LastActivityAtUtc)
             .Skip((q.SafePage - 1) * q.SafePageSize).Take(q.SafePageSize).Select(ListProjection(db)).ToListAsync(ct);
         return new PagedResult<DoubtListItemDto>(items, q.SafePage, q.SafePageSize, total);
+    }
+
+    /// <summary>Counts of the doubts this person can see, by whose turn it is (the same rule as <see cref="DoubtTurns"/>).</summary>
+    public async Task<DoubtSummaryDto> SummaryAsync(bool assignedToMe, CancellationToken ct)
+    {
+        var doubts = await VisibleAsync(ct);
+        if (assignedToMe) doubts = doubts.Where(d => d.AssignedTeacherId == user.UserId);
+        var rows = await doubts.GroupBy(d => new
+        {
+            d.Status,
+            LastByTeacher = d.Messages.OrderByDescending(m => m.CreatedAtUtc).Select(m => (bool?)m.IsTeacherReply).FirstOrDefault(),
+        })
+            .Select(g => new { g.Key.Status, g.Key.LastByTeacher, Count = g.Count() }).ToListAsync(ct);
+        int Of(DoubtTurn turn) => rows.Where(r => DoubtTurns.Of(r.Status, r.LastByTeacher) == turn).Sum(r => r.Count);
+        return new DoubtSummaryDto(Of(DoubtTurn.Teacher), Of(DoubtTurn.Student), Of(DoubtTurn.Done));
+    }
+
+    /// <summary>
+    /// Who is told about a doubt that has no teacher yet: the teachers who teach this student (any of them can pick it
+    /// up), or the centre's admins when the student has no teacher. Without this nobody would know it was asked.
+    /// </summary>
+    private async Task<List<Guid>> UnassignedAudienceAsync(Guid studentId, CancellationToken ct)
+    {
+        var teachers = await db.Teachers.Where(t => t.Status == Domain.People.PersonStatus.Active
+                && db.SessionParticipants.Any(p => p.StudentId == studentId && p.Status == ParticipantStatus.Active && p.Session!.TeacherId == t.Id && p.Session.Status != SessionStatus.Cancelled))
+            .Select(t => t.Id).ToListAsync(ct);
+        if (teachers.Count > 0) return teachers;
+        return await db.Users.Where(u => u.Role == Domain.Identity.UserRole.InstitutionAdmin && u.IsActive).Select(u => u.Id).ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// Who hears from the student about a doubt: its teacher; when that teacher has left or been switched off, the
+    /// administrators (only they can see the doubt and give it to someone else); with no teacher, the unassigned audience.
+    /// </summary>
+    private async Task<List<Guid>> TeacherSideAsync(Doubt d, CancellationToken ct)
+    {
+        if (d.AssignedTeacherId is not { } t) return await UnassignedAudienceAsync(d.StudentId, ct);
+        if (await db.Teachers.AnyAsync(x => x.Id == t && x.Status == Domain.People.PersonStatus.Active && x.User!.IsActive, ct)) return [t];
+        return await db.Users.Where(u => u.Role == Domain.Identity.UserRole.InstitutionAdmin && u.IsActive).Select(u => u.Id).ToListAsync(ct);
     }
 
     public async Task<DoubtDetailDto> GetAsync(Guid id, CancellationToken ct)
@@ -151,6 +191,8 @@ public sealed class DoubtService(
         audit.Record("doubt.created", "Doubt", doubt.Id, title);
         if (teacherId is { } t)
             await notify.NotifyAsync([t], NotificationType.DoubtAssigned, "New doubt to answer", title, $"/doubts/{doubt.Id}", $"doubt-assigned:{doubt.Id}:{t}", ct);
+        else
+            await notify.NotifyAsync(await UnassignedAudienceAsync(doubt.StudentId, ct), NotificationType.DoubtAssigned, "New doubt, no teacher yet", title, $"/doubts/{doubt.Id}", $"doubt-new:{doubt.Id}", ct);
         await db.SaveChangesAsync(ct);
         return doubt.Id;
     }
@@ -184,8 +226,8 @@ public sealed class DoubtService(
             // A follow-up question from the student reopens an answered doubt.
             if (d.Status is DoubtStatus.Answered or DoubtStatus.PendingConfirmation or DoubtStatus.Resolved)
                 db.DoubtStatusChanges.Add(d.TransitionTo(DoubtStatus.Reopened, user.UserId, now, "Follow-up question"));
-            if (d.AssignedTeacherId is { } t)
-                await notify.NotifyAsync([t], NotificationType.DoubtReplied, "Follow-up on a doubt", d.Title, $"/doubts/{d.Id}", $"doubt-reply:{message.Id}", ct);
+            await notify.NotifyAsync(await TeacherSideAsync(d, ct),
+                NotificationType.DoubtReplied, "Follow-up on a doubt", d.Title, $"/doubts/{d.Id}", $"doubt-reply:{message.Id}", ct);
         }
         await db.SaveChangesAsync(ct);
     }
@@ -259,8 +301,13 @@ public sealed class DoubtService(
         var d = await db.Doubts.FirstOrDefaultAsync(x => x.Id == id && x.StudentId == user.UserId, ct) ?? throw new NotFoundException("Doubt");
         var now = clock.UtcNow;
         db.DoubtStatusChanges.Add(d.TransitionTo(r.Resolved ? DoubtStatus.Resolved : DoubtStatus.Reopened, user.UserId, now, Text.Optional(r.Comment, "comment", 1000)));
-        if (!r.Resolved && d.AssignedTeacherId is { } t)
-            await notify.NotifyAsync([t], NotificationType.DoubtReplied, "Doubt reopened by student", d.Title, $"/doubts/{d.Id}", $"doubt-reopened:{d.Id}:{now:yyyyMMddHHmm}", ct);
+        d.LastActivityAtUtc = now;
+        // The teacher hears both answers: asked again (their turn) and solved (nothing more to do).
+        var audience = d.AssignedTeacherId is null && r.Resolved ? [] : await TeacherSideAsync(d, ct);
+        if (r.Resolved)
+            await notify.NotifyAsync(audience, NotificationType.DoubtReplied, "Doubt solved", d.Title, $"/doubts/{d.Id}", $"doubt-solved:{d.Id}:{now:yyyyMMddHHmm}", ct);
+        else
+            await notify.NotifyAsync(audience, NotificationType.DoubtReplied, "Doubt asked again", d.Title, $"/doubts/{d.Id}", $"doubt-reopened:{d.Id}:{now:yyyyMMddHHmm}", ct);
         await db.SaveChangesAsync(ct);
     }
 

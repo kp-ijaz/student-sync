@@ -88,9 +88,38 @@ window.ss = {
     }
     update();
   });
-  // A custom element so the state is applied whenever Blazor creates the banner (first load, prerender → interactive).
-  // Blazor attaches the element before appending its children, so apply again once they exist (otherwise both
-  // instruction lines stayed visible).
+  // Times follow the device (owner request 2026-12-29): a student from Kerala on holiday in the UAE sees UAE time
+  // without setting anything. The layout renders the zone this session shows (data-zone) and the one stored on the
+  // account (data-account). When the device's zone differs from either, the server is told: this session then shows the
+  // device's zone (the page is drawn again only if what is on screen changes) and the account takes it for the wording
+  // of notifications. Each device keeps its own zone on screen, so two devices on one account never fight over it.
+  // A browser that hides its zone (it reports UTC) is ignored, and a zone the server refuses is not sent twice.
+  customElements.define("ss-zone", class extends HTMLElement {
+    connectedCallback() { this.check(); }
+    static get observedAttributes() { return ["data-zone", "data-account"]; }
+    attributeChangedCallback() { if (this.isConnected) this.check(); }
+    async check() {
+      const shown = this.dataset.zone, account = this.dataset.account || shown;
+      let here = "";
+      try { here = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { /* very old browser: keep the account's zone */ }
+      if (!shown || !here || here === "UTC" || here.startsWith("Etc/") || (here === shown && here === account)) return;
+      let refused = null;
+      try { refused = sessionStorage.getItem("ss-zone-refused"); } catch { /* private mode */ }
+      if (refused === here || this.busy || this.sent === here) return;
+      this.busy = true;
+      try {
+        const res = await fetch("/account/time-zone", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ timeZoneId: here }) });
+        if (res.ok) {
+          this.sent = here; // once per page: the attributes of this page keep their old values
+          if ((await res.json()).reload) location.reload();
+        } else if (res.status >= 400 && res.status < 500 && res.status !== 401) {
+          try { sessionStorage.setItem("ss-zone-refused", here); } catch { /* private mode */ }
+        }
+      } catch { /* offline: tried again on the next page */ }
+      finally { this.busy = false; }
+    }
+  });
+
   customElements.define("ss-install-banner", class extends HTMLElement {
     connectedCallback() { update(); queueMicrotask(update); requestAnimationFrame(update); }
   });

@@ -23,6 +23,14 @@ public static class TeachingRules
         CanJoin(s.Status, s.HasMeetingLink) &&
         (s.Status == SessionStatus.Live || (s.StartUtc - nowUtc <= JoinWindow && s.EndUtc > nowUtc));
 
+    /// <summary>
+    /// The class to show as "next": the soonest one that is live or still to end. A class that has finished, or was
+    /// cancelled, gives way to the one after it, so a page left open never shows a class that is over.
+    /// </summary>
+    public static SessionListItemDto? NextClass(IEnumerable<SessionListItemDto?> sessions, DateTime nowUtc) =>
+        sessions.OfType<SessionListItemDto>().DistinctBy(s => s.Id).OrderBy(s => s.StartUtc)
+            .FirstOrDefault(s => s.Status == SessionStatus.Live || (s.Status == SessionStatus.Scheduled && s.EndUtc > nowUtc));
+
     /// <summary>Still waiting for the teacher: not answered, awaiting the student's confirmation, or resolved.</summary>
     public static bool IsOpenDoubt(DoubtStatus status) =>
         status is not (DoubtStatus.Resolved or DoubtStatus.Answered or DoubtStatus.PendingConfirmation);

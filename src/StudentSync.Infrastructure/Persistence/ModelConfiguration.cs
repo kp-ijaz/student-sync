@@ -182,6 +182,7 @@ internal static class ModelConfiguration
         b.Entity<Teacher>().Property(x => x.Bio).HasMaxLength(2000);
         b.Entity<Teacher>().Property(x => x.Phone).HasMaxLength(30);
         b.Entity<Teacher>().Property(x => x.Languages).HasMaxLength(200);
+        b.Entity<Teacher>().Property(x => x.MeetingUrl).HasMaxLength(1000);
         b.Entity<TeacherQualification>(e =>
         {
             // Pure child rows of the teacher profile: they go with it.

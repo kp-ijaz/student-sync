@@ -5,13 +5,13 @@
         <a class="stretched doubt-title" href="/doubts/@d.Id">@d.Title</a>
         <div class="caption">
             @if (ShowStudent) { <span>@d.StudentName · </span> }
-            @(d.SubjectName ?? "No subject") · @(d.AssignedTeacherName ?? "Unassigned") · @d.ReplyCount repl@(d.ReplyCount == 1 ? "y" : "ies") · updated <LocalTime Utc="d.LastActivityAtUtc" Tz="@Tz" Format="relative" />
+            @(d.SubjectName ?? "No subject") · @(d.AssignedTeacherName ?? "No teacher yet") · @(d.ReplyCount == 0 ? "no replies yet" : d.ReplyCount == 1 ? "1 reply" : $"{d.ReplyCount} replies")@(d.LastReplyByTeacher is { } t ? (t ? " · teacher wrote last" : " · student wrote last") : "") · updated <LocalTime Utc="d.LastActivityAtUtc" Tz="@Tz" Format="relative" />
         </div>
         @if (d.FollowUpSessionStartUtc is { } f && TeachingRules.IsOpenDoubt(d.Status)) { <div class="caption doubt-agenda"><Icon Name="calendar-clock" /> On the agenda for @ClassTimes.DateTime(f, Tz)</div> }
     </div>
     <div class="row" style="gap:6px;flex-wrap:nowrap">
         @if (d.Priority is DoubtPriority.High or DoubtPriority.Urgent) { <Badge Style="StatusStyles.For(d.Priority)" /> }
-        <Badge Style="StatusStyles.For(d.Status)" />
+        <Badge Style="StatusStyles.ForTurn(d, forStudent: !ShowStudent)" />
     </div>
 </div>
 

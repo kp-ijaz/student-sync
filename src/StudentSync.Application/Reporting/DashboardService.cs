@@ -43,6 +43,13 @@ public sealed class DashboardService(IAppDbContext db, ICurrentUser user, Access
         if (unmarked > 0) alerts.Add(new AlertDto("warning", $"{unmarked} past session(s) in the last 30 days have incomplete attendance.", "/sessions?filter=attendance"));
         var stale = await OpenDoubts().CountAsync(d => d.LastActivityAtUtc < now.AddDays(-3), ct);
         if (stale > 0) alerts.Add(new AlertDto("warning", $"{stale} doubt(s) have had no activity for 3+ days.", "/doubts"));
+        // Teachers whose coming classes nobody can join online: no link on the class and none of their own (Teachers ▸ Edit ▸
+        // Class link). Any kind of class counts: classes are booked as "in person" unless the online box is ticked.
+        var noLink = await db.Sessions.Where(s => s.Status == SessionStatus.Scheduled && s.StartUtc > now && s.StartUtc <= now.AddDays(14)
+                && s.MeetingUrl == null && s.Teacher!.Status != PersonStatus.Archived && s.Teacher.MeetingUrl == null)
+            .Select(s => s.TeacherId).Distinct().CountAsync(ct);
+        if (noLink > 0) alerts.Add(new AlertDto("info", noLink == 1 ? "1 teacher with classes in the next 2 weeks has no class link: their students have no Join button."
+            : $"{noLink} teachers with classes in the next 2 weeks have no class link: their students have no Join button.", "/admin/teachers"));
         var sub = await db.Subscriptions.Include(s => s.Plan).FirstOrDefaultAsync(ct);
         if (sub?.Plan is { } plan && students >= plan.MaxStudents * 0.9)
             alerts.Add(new AlertDto("info", $"You are using {students} of {plan.MaxStudents} student places on the {plan.Name} plan.", "/settings"));

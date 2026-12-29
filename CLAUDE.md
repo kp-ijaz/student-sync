@@ -132,6 +132,15 @@ First verify compatibility with the existing repository and the master specifica
   A device belongs to whoever signed in on it last and is removed at sign-out; the server posts only to the browsers'
   push services (allow-list in `WebPushSender`), never logs a subscription's address, and asks for permission only in
   answer to a tap. Covered by `PushTests`, `WebPushTests` and `push-notifications.mjs`.
+- **The class day (owner request 2026-12-29):** times follow the device a person is using: the account's time zone is
+  set from the device (`PUT me/time-zone`), there is no zone picker for people, and times inside notifications are written
+  in the reader's zone and say which zone (`NotificationTimes`). Each signed-in device shows its own zone (kept in its
+  web session); the account's zone is the last device used and only words notifications. Booking screens stay as they are (the admin types their own time). A
+  teacher has one class link of their own; a class without its own link is joined there (`JoinUrl`). Only the teacher
+  and admins set it or see it on the teacher; the people of a class receive it as that class's `JoinUrl`, and only while
+  the class can still be joined (`CanStillBeJoined`), never for finished or cancelled classes. The student home always opens with the next class and its Join button (15 minutes
+  before until the end). Every doubt is someone's turn (`DoubtTurns`): counts, sections and notifications follow that.
+  Covered by `ClassDayTests`, `ClassDayRulesTests` and `class-day.mjs`.
 - **Student status "On hold" (owner decision 2026-11-24):** a paused student keeps their sign-in and stays on the fee
   lists, but cannot be booked into new classes until set Active again.
 - **Deleted students and teachers (owner decision 2026-11-24):** deleting someone with records sets them to "Deleted"

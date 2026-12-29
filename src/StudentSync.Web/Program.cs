@@ -279,6 +279,19 @@ push.MapPost("/off", (PushSubscriptionForm f, HttpContext http, ApiClient api) =
 push.MapPost("/test", (HttpContext http, ApiClient api) => PushCall(async () =>
     Results.Json(await api.ForSession(http.User).PostAsync<PushTestResult>("notifications/push/test", null, http.RequestAborted))));
 
+// The time zone of the device in use (wwwroot/js/app.js). Two things follow it: this session shows every time in it
+// (each device keeps its own, so a phone in the UAE and a computer in Kerala on one account both read right), and the
+// account takes it, so notifications are worded for where the person was last. Answers whether the page must be shown
+// again (only when the zone on screen changed). JSON only, like the push calls above.
+app.MapPost("/account/time-zone", (DeviceTimeZoneRequest r, HttpContext http, ApiClient api) => PushCall(async () =>
+{
+    var session = api.ForSession(http.User);
+    var shown = (await session.MeAsync()).TimeZoneId;
+    var account = await session.PutAsync<CurrentUserDto>("me/time-zone", r, http.RequestAborted); // refuses what is not a time zone
+    await session.UseDeviceZoneAsync(account, account.TimeZoneId);
+    return Results.Json(new { reload = shown != account.TimeZoneId });
+})).RequireAuthorization();
+
 app.MapPost("/account/logout", async (HttpContext http, SessionStore store, IHttpClientFactory factory) =>
 {
     if (http.User.FindFirstValue("sid") is { } sid)

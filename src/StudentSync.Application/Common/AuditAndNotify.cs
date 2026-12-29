@@ -36,8 +36,10 @@ public sealed class NotificationService(IAppDbContext db, ITenantContext tenant,
         var asked = userIds.Distinct().ToList();
         if (asked.Count == 0) return;
         // One rule for every sender: a deleted person (or any account that is switched off) gets no notification.
-        var targets = await db.Users.Where(u => asked.Contains(u.Id) && u.IsActive).Select(u => u.Id).ToListAsync(ct);
-        if (targets.Count == 0) return;
+        var people = await db.Users.Where(u => asked.Contains(u.Id) && u.IsActive).Select(u => new { u.Id, u.TimeZoneId }).ToListAsync(ct);
+        if (people.Count == 0) return;
+        var zones = people.ToDictionary(u => u.Id, u => u.TimeZoneId);
+        var targets = people.Select(u => u.Id).ToList();
         var key = dedupeKey.Length > 200 ? dedupeKey[..200] : dedupeKey;
         var existing = await db.Notifications.Where(n => targets.Contains(n.UserId) && n.DedupeKey == key).Select(n => n.UserId).ToListAsync(ct);
         var pending = db.Notifications.Local.Where(n => n.DedupeKey == key).Select(n => n.UserId);
@@ -48,8 +50,9 @@ public sealed class NotificationService(IAppDbContext db, ITenantContext tenant,
                 TenantId = tenant.TenantId,
                 UserId = userId,
                 Type = type,
-                Title = Truncate(title, 200),
-                Body = Truncate(body, 1000),
+                // Each person reads a class time in the time zone they are in, whoever booked it and wherever.
+                Title = Truncate(NotificationTimes.For(title, zones[userId]), 200),
+                Body = Truncate(NotificationTimes.For(body, zones[userId]), 1000),
                 Link = link,
                 DedupeKey = key,
                 CreatedAtUtc = clock.UtcNow,
@@ -123,5 +126,41 @@ public static class Text
             sb.Append(sb.Length == 0 ? char.ToUpperInvariant(c) : char.ToLowerInvariant(c));
         }
         return sb.ToString();
+    }
+}
+
+/// <summary>
+/// Class times inside a notification's text. Senders word a time in one zone, as <c>SchedulingService.DescribeLocal</c>
+/// does ("Tue 30 Dec 2026, 15:00 (Asia/Dubai)"), or as a bare UTC stamp ("2026-12-30 11:00:00Z"). Before the text is
+/// stored for one person, each such time is rewritten in that person's zone and says which zone it is
+/// ("Tue 30 Dec, 4:30 PM India time"): the account's zone is the last device used, so a person who has travelled since
+/// can still see what the time means.
+/// </summary>
+public static partial class NotificationTimes
+{
+    [System.Text.RegularExpressions.GeneratedRegex(@"[A-Z][a-z]{2} (\d{1,2}) ([A-Z][a-z]{2}) (\d{4}), (\d{2}):(\d{2}) \(([A-Za-z0-9_+\-]+(?:/[A-Za-z0-9_+\-]+)*)\)")]
+    private static partial System.Text.RegularExpressions.Regex Stamp();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\b(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):\d{2}Z")]
+    private static partial System.Text.RegularExpressions.Regex UtcStamp();
+
+    public static string For(string text, string? recipientZone)
+    {
+        if (string.IsNullOrEmpty(text) || !Domain.Scheduling.ZonedTime.TryFind(recipientZone, out _)) return text;
+        string Local(DateTime utc) =>
+            $"{Domain.Scheduling.ZonedTime.ToLocal(utc, recipientZone!).ToString("ddd d MMM, h:mm tt", System.Globalization.CultureInfo.InvariantCulture)} {Contracts.ZoneNames.Of(recipientZone!)}";
+
+        if (text.Contains('('))
+            text = Stamp().Replace(text, m =>
+            {
+                if (!Domain.Scheduling.ZonedTime.TryFind(m.Groups[6].Value, out _)) return m.Value;
+                if (!DateTime.TryParseExact($"{m.Groups[1].Value} {m.Groups[2].Value} {m.Groups[3].Value} {m.Groups[4].Value}:{m.Groups[5].Value}", "d MMM yyyy HH:mm",
+                        System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var local)) return m.Value;
+                return Local(Domain.Scheduling.ZonedTime.ToUtc(DateOnly.FromDateTime(local), TimeOnly.FromDateTime(local), m.Groups[6].Value).Utc);
+            });
+        if (text.Contains('Z'))
+            text = UtcStamp().Replace(text, m => DateTime.TryParseExact($"{m.Groups[1].Value}-{m.Groups[2].Value}-{m.Groups[3].Value} {m.Groups[4].Value}:{m.Groups[5].Value}", "yyyy-MM-dd HH:mm",
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var utc) ? Local(DateTime.SpecifyKind(utc, DateTimeKind.Utc)) : m.Value);
+        return text;
     }
 }

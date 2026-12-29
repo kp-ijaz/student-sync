@@ -19,7 +19,7 @@ public static class JoinRules
     public static bool JoinableNow(SessionListItemDto s, DateTime nowUtc) => TeachingRules.JoinableNow(s, nowUtc);
 
     public static bool JoinableNow(SessionDetailDto s, DateTime nowUtc) =>
-        JoinableNow(s.Status, !string.IsNullOrWhiteSpace(s.MeetingUrl), s.StartUtc, s.EndUtc, nowUtc);
+        JoinableNow(s.Status, !string.IsNullOrWhiteSpace(s.JoinUrl), s.StartUtc, s.EndUtc, nowUtc);
 
     /// <summary>
     /// The class is over: marked completed, or its end time has passed. Teachers add notes and assignments only then

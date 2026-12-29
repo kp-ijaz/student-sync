@@ -136,7 +136,9 @@ public sealed record SessionDetailDto(
     Guid? SeriesId, Guid? CourseId, string? CourseName, Guid? SubjectId, string? SubjectName, Guid? ChapterId, string? ChapterTitle,
     DeliveryMode DeliveryMode, MeetingProvider MeetingProvider, string? MeetingUrl, string? Location, string? Objectives,
     string? CancellationReason, bool CanManage, bool CanMarkAttendance, int ParticipantCount,
-    IReadOnlyList<ParticipantDto> Participants, string RowVersion, string? TeacherPhotoUrl = null, CancellationKind? CancelledBecause = null);
+    IReadOnlyList<ParticipantDto> Participants, string RowVersion, string? TeacherPhotoUrl = null, CancellationKind? CancelledBecause = null,
+    // Where the class is joined: its own link (MeetingUrl), else the teacher's class link. Null when there is neither or it is cancelled.
+    string? JoinUrl = null);
 
 /// <summary>Participant list. Students and parents only receive their own entry; classmates are not disclosed.</summary>
 public sealed record ParticipantDto(Guid StudentId, string StudentName, ParticipantStatus Status, AttendanceStatus? Attendance);

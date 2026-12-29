@@ -24,6 +24,7 @@ public static class CoreEndpoints
         var me = api.MapGroup("/me").WithTags("Authentication");
         me.MapGet("/", (AuthService s, ICurrentUser u, CancellationToken ct) => s.MeAsync(u.UserId, ct));
         me.MapPut("/profile", (UpdateProfileRequest r, AuthService s, CancellationToken ct) => s.UpdateProfileAsync(r, ct));
+        me.MapPut("/time-zone", (DeviceTimeZoneRequest r, AuthService s, CancellationToken ct) => s.UseDeviceTimeZoneAsync(r, ct));
         me.MapPost("/password", async (ChangePasswordRequest r, AuthService s, CancellationToken ct) => { await s.ChangePasswordAsync(r, ct); return Results.NoContent(); });
         me.MapPut("/photo", async (IFormFile? file, ProfilePhotoService photos, AuthService s, ICurrentUser u, CancellationToken ct) =>
         {
@@ -102,6 +103,8 @@ public static class CoreEndpoints
         t.MapPost("/{id:guid}/pay/payments/{paymentId:guid}/void", async (Guid id, Guid paymentId, VoidTeacherPaymentRequest r, TeacherPayService s, CancellationToken ct) => { await s.VoidPaymentAsync(id, paymentId, r, ct); return Results.NoContent(); });
         t.MapGet("/", ([AsParameters] PersonQuery q, PeopleService s, CancellationToken ct) => s.TeachersAsync(q, ct));
         t.MapPost("/", (CreateTeacherRequest r, PeopleService s, CancellationToken ct) => s.CreateTeacherAsync(r, ct));
+        t.MapGet("/me/class-link", (PeopleService s, CancellationToken ct) => s.MyClassLinkAsync(ct));
+        t.MapPut("/me/class-link", (ClassLinkDto r, PeopleService s, CancellationToken ct) => s.SetMyClassLinkAsync(r, ct));
         t.MapPut("/{id:guid}", async (Guid id, UpdateTeacherRequest r, PeopleService s, CancellationToken ct) => { await s.UpdateTeacherAsync(id, r, ct); return Results.NoContent(); });
         t.MapPost("/{id:guid}/password-reset", (Guid id, PeopleService s, CancellationToken ct) => s.ResetTeacherPasswordAsync(id, ct));
         // Delete: permanent when nothing is recorded for the teacher, otherwise archived (history kept). Admin only.

@@ -10,9 +10,14 @@
     <Actions><a class="btn btn-primary btn-pill" href="/sessions/new"><Icon Name="plus" /> Add classes</a></Actions>
 </HomeGreeting>
 
+<LiveRefresh OnRefresh="RefreshAsync" Seconds="@(ClassIsNear ? 60 : 300)" />
 <DataView Loading="_d is null && _error is null" Error="_error" OnRetry="LoadAsync">
     @if (_d is not null)
     {
+        @if (_noClassLink)
+        {
+            <div class="warn-panel" role="status" style="margin-bottom:var(--sp-4)"><strong>Add your class link.</strong> Your students have no Join button until you do: paste your Google Meet, Zoom or Teams room once and every class uses it. <a href="/profile#class-link">Add it now</a></div>
+        }
         <QuickLinks Items="Shortcuts" AriaLabel="Teaching shortcuts" />
         <MetricStrip Items="Metrics" AriaLabel="Your teaching at a glance" />
 
@@ -96,6 +101,8 @@
     private TeacherDashboardDto? _d;
     private ApiException? _error;
     private string? _joinUrl;
+    private bool _noClassLink, _classLinkKnown;
+    private bool ClassIsNear => _d?.NextSession is { } next && next.StartUtc <= DateTime.UtcNow.AddHours(1) && next.EndUtc > DateTime.UtcNow;
     private List<DoubtListItemDto> _openDoubts = [];
     private List<SessionListItemDto> _week = [];
 
@@ -142,13 +149,41 @@
     {
         _error = null;
         (_d, _error) = await Fetch(() => Api.GetAsync<TeacherDashboardDto>("dashboard/teacher"));
+        if (_d is not null) await LoadRestAsync();
+    }
+
+    // Join for the next class, a new doubt or a class the centre just booked appear by themselves (LiveRefresh);
+    // a failed fetch keeps what is on screen.
+    private async Task RefreshAsync()
+    {
+        var (fresh, error) = await Fetch(() => Api.GetAsync<TeacherDashboardDto>("dashboard/teacher"));
+        if (error is not null || fresh is null) return;
+        _d = fresh;
+        await LoadRestAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadRestAsync()
+    {
         if (_d is null) return;
         _classRequests = (await Fetch(() => Api.GetAsync<List<ClassChangeRequestDto>>("class-requests?status=Pending"))).Value?.Count(r => r.SessionStartUtc > DateTime.UtcNow) ?? 0;
 
-        // The list only says a link exists; fetch the class for its URL only when Join is offered right now.
-        _joinUrl = null;
+        // Without the teacher's own link, classes that were booked without one cannot be joined by anybody.
+        // Asked once, and again only while it is missing: a link that is there does not go away by itself.
+        if (!_classLinkKnown || _noClassLink)
+        {
+            var link = await Fetch(() => Api.GetAsync<ClassLinkDto>("teachers/me/class-link"));
+            if (link.Error is null) (_classLinkKnown, _noClassLink) = (true, string.IsNullOrEmpty(link.Value?.MeetingUrl));
+        }
+
+        // The list only says a link exists; fetch the class for its URL only when Join is offered right now. A fetch that
+        // fails keeps the link already on screen.
         if (_d.NextSession is { } next && TeachingRules.JoinableNow(next, DateTime.UtcNow))
-            _joinUrl = (await Fetch(() => Api.GetAsync<SessionDetailDto>($"sessions/{next.Id}"))).Value?.MeetingUrl is { Length: > 0 } url ? url : null;
+        {
+            var detail = await Fetch(() => Api.GetAsync<SessionDetailDto>($"sessions/{next.Id}"));
+            if (detail.Error is null) _joinUrl = detail.Value?.JoinUrl is { Length: > 0 } url ? url : null;
+        }
+        else _joinUrl = null;
 
         _openDoubts = _d.UnresolvedDoubts.Where(d => TeachingRules.IsOpenDoubt(d.Status)).ToList();
         _week = _d.TodaySessions.Concat(_d.UpcomingSessions).Prepend(_d.NextSession).OfType<SessionListItemDto>()

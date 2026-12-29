@@ -2,6 +2,59 @@
 
 Last updated: 2026-11-04. "Verified" means exercised by an automated test that was run and passed, or checked in a real browser. Anything not listed as verified has only been built/compiled.
 
+## The class day: Join, times where you are, doubts by whose turn (2026-12-29, owner request)
+
+Built:
+* **Join for students.** A teacher has one class link of their own (`Teacher.MeetingUrl`; Profile ▸ *Your class link*,
+  or the admin on the teacher form). A class with no link of its own is joined there (`SessionDetailDto.JoinUrl`), so a
+  class booked without a link still has a Join button. A teacher without a link is told on their home.
+* **Student home.** The next class is always the first card (`NextClassCard`): countdown, time, teacher, then the Join
+  button from 15 minutes before until the end, or a plain line saying when Join opens or that the teacher has not added a
+  link. It updates by itself (no reload). Then "Needs you", classes by day, due work. Progress numbers moved off the home.
+  A "Your class is starting" notification goes out about 10 minutes before (also to the device).
+* **Times where the person is.** The account's time zone follows the device in use (`ss-zone` → `PUT me/time-zone`);
+  the zone picker on Profile is gone. Times inside notifications are written in the reader's zone (`NotificationTimes`).
+  The booking screens are unchanged: the admin types their own time.
+* **Doubts.** Every doubt is someone's turn (`DoubtTurns`): three counts and three sections on Doubt Centre for student
+  and teacher, a count on the menu item, and notifications when a doubt is asked with no teacher yet (goes to the
+  student's teachers, else the admins), followed up, solved or asked again.
+Migration `TeacherClassLink` (one nullable column; no data change).
+
+Second pass the same day (review of the above):
+* The next class card moves on by itself when a class ends (`TeachingRules.NextClass`), words an in-person class as
+  such instead of "no class link", and offers "Message your teacher" when the link is missing.
+* The "Your class is starting" notice says what the person will find: "Open it to join", "It is in person", or that the
+  link is missing (the teacher's copy opens Profile ▸ Your class link).
+* Pages left open update themselves the moment a notification arrives (`LiveRefresh`: student home, teacher home, Doubt
+  Centre), with a 60-second fallback and no loading flash.
+* The admin sees who has no class link: a line on the admin home and a "No class link" badge on Teachers.
+* A zone change also renews the access token, so the API's "today" follows at once; a visit that was offline retries.
+* `add-classes-flow.mjs` now states where each person is (it relied on a teacher keeping an India zone on a UAE machine).
+
+Third pass (an independent review of the diff, then fixes):
+* Time zone: each signed-in device shows its own zone (kept in its web session, surviving token refreshes), so two
+  devices on one account no longer fight; the account zone (last device used) only words notifications, and those now
+  say the zone ("4:30 PM India time"). Assignment and exam notices, which carried bare UTC stamps, are worded the same
+  way. A browser that hides its zone (reports UTC) is ignored. Session changes go through the token-refresh lock.
+* Class link: handed out only while a class can still be joined (`CanStillBeJoined`), in the class and the calendar
+  file; one "no class link" wording whatever the class was booked as (classes are booked "in person" by default); the
+  Join button asks again after a failed fetch or a changed link; teachers are told to turn on the waiting room.
+* Doubts: a follow-up on a doubt whose teacher has left goes to the administrators; the menu count is the page's own
+  first number (teachers: includes doubts with no teacher yet; administrators: no count); the student home's number is exact.
+* Load: pages refresh on a notification (settled over 2 s) and every 5 minutes, every minute only in the hour before
+  and during a class.
+Reviewed and left: `TeacherTasks` and the teacher home's doubt list still use the older "open doubt" rule; a doubt
+taken by one teacher leaves a dead link in the other teachers' notification; "Your class is starting" can be held by
+quiet hours; test accounts are shared between parallel test classes.
+
+Verified after the third pass: unit 428/428 (`ClassDayRulesTests`: zone label, bare UTC stamps, clock-change hours,
+`CanStillBeJoined`, `NextClass`); integration 208/208 (`ClassDayTests`, 8: also a finished class and the calendar file
+give no link, the starting notice for classes booked "in person", a doubt whose teacher left); browser `class-day.mjs`
+43/43 twice at 375/768/1440 with axe and no console errors or failed requests (also: two devices in two zones on one
+account each keep their own time; a follow-up reaches the teacher's open page); `smoke`, `shell-mobile`,
+`class-requests`, `mobile-audit` (64 screens; one earlier run lost its browser mid-screenshot), `teacher-profile`,
+`admin-dashboard`, `add-classes-flow`, `push-notifications`, `session-persistence` pass. Not tested: the lock around
+session changes under a real concurrent token refresh.
 ## Notifications on devices: Web Push (2026-12-29, owner request)
 
 Built: every in-app notification is also sent to the person's devices with the open Web Push standard — Android

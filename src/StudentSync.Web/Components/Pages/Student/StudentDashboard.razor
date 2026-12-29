@@ -2,64 +2,45 @@
 @attribute [Authorize(Roles = "Student")]
 @inherits AppPage
 
-@* Student home in the shared home pattern (DESIGN.md "Home pattern", same as the admin and teacher homes): greeting with
-   Ask a doubt, shortcut pills, four progress numbers, classes grouped by day with a Join bar for the next one, what needs
-   the student, their teachers (each opens their upcoming classes), due assignments and what's new in their classes. *@
+@* Student home, kept to what a student needs today (owner request 2026-12-29: "very clear and simple"):
+   1. the next class with Join (NextClassCard: always there, counts down, becomes the Join button at class time);
+   2. what needs them (work to hand in, answers to read); 3. their classes by day; 4. due work; then teachers, shortcuts
+   and what is new. Progress numbers live on Progress, not here. Times are in the time zone of the device in use. *@
 <AppTitle Value="Home" />
-<HomeGreeting FullName="@Me?.FullName" PhotoUrl="@Me?.PhotoUrl" Tz="@Tz" Caption="@($"times in {Tz}")">
+<HomeGreeting FullName="@Me?.FullName" PhotoUrl="@Me?.PhotoUrl" Tz="@Tz" Caption="@Time.ZoneName(Tz)">
     <Actions><a class="btn btn-primary btn-pill" href="/doubts/new"><Icon Name="help" /> Ask a doubt</a></Actions>
 </HomeGreeting>
 
+<LiveRefresh OnRefresh="RefreshAsync" Seconds="@(ClassIsNear ? 60 : 300)" />
 <DataView Loading="_d is null && _error is null" Error="_error" OnRetry="LoadAsync" LoadingLabel="Loading your day">
     @if (_d is not null)
     {
-        var p = _d.Progress;
-        <QuickLinks Items="Shortcuts" AriaLabel="Your shortcuts" />
-        <MetricStrip AriaLabel="Your progress at a glance" Items="@([
-            new("Attendance", p.Attendance.Value, "classes attended", "user-check", "/progress"),
-            new("Assignments", p.AssignmentsSubmitted.Value, "handed in", "clipboard-check", "/progress"),
-            new("Exam score", p.AverageExamScore.Value, "average of your tests", "check-square", "/progress"),
-            new("Doubts", p.OpenDoubts.Value, "waiting for an answer", "help", "/doubts"),
-        ])" />
-
         <div class="home-main">
             <div class="home-stack">
-                <ClassAgenda Sessions="Classes" Tz="@Tz" Title="Your classes" LinkHref="/timetable" LinkLabel="Timetable" ShowStudentCount="false"
-                             EmptyTitle="No classes booked yet" EmptyText="Your centre books your classes; they will appear here.">
-                    @if (_d.NextSession is { } next && JoinRules.JoinableNow(next, DateTime.UtcNow))
-                    {
-                        var live = next.Status == SessionStatus.Live || (next.StartUtc <= DateTime.UtcNow && next.EndUtc > DateTime.UtcNow);
-                        <div class="next-bar @(live ? "live" : "")">
-                            <div class="next-bar-text">
-                                <span class="agenda-flag @(live ? "live" : "next")">@(live ? "Live now" : "Next class")</span>
-                                <strong>@next.Title</strong>
-                                <span class="caption">@TeachingRules.DayLabel(next.StartUtc, DateTime.UtcNow, Tz) · @Clock12(next.StartUtc)–@Clock12(next.EndUtc) · @People.ShortName(next.TeacherName)</span>
-                            </div>
-                            <div class="btn-group">
-                                <JoinButton SessionId="next.Id" Live="live" Title="@next.Title" Small="true" />
-                            </div>
-                        </div>
-                    }
-                </ClassAgenda>
+                <NextClassCard Session="_d.NextSession" Later="_d.UpcomingSessions" Tz="@Tz" />
 
-                <section class="card" aria-labelledby="due-h">
-                    <div class="card-head"><h2 id="due-h">Due assignments</h2><a href="/learning">Learning</a></div>
-                    @if (_d.DueAssignments.Count == 0)
-                    {
-                        <p class="all-clear"><Icon Name="check-circle" /> You're all caught up — no assignments due.</p>
-                    }
-                    else
-                    {
-                        <div class="stack-sm">@foreach (var a in _d.DueAssignments) { <AssignmentCard Assignment="a" Tz="@Tz" /> }</div>
-                    }
+                <section class="card home-needs" aria-labelledby="needs-h">
+                    <div class="card-head"><h2 id="needs-h">Needs you</h2></div>
+                    <NeedsList Items="Needs" AllClearText="All caught up. Nothing is waiting for you." />
                 </section>
+
+                <ClassAgenda Sessions="Classes" Tz="@Tz" Title="Your classes" LinkHref="/timetable" LinkLabel="Timetable" ShowStudentCount="false"
+                             EmptyTitle="No classes booked yet" EmptyText="Your centre books your classes; they will appear here." />
+
+                @if (_d.DueAssignments.Count > 0)
+                {
+                    <section class="card" aria-labelledby="due-h">
+                        <div class="card-head"><h2 id="due-h">Due assignments</h2><a href="/learning">Learning</a></div>
+                        <div class="stack-sm">@foreach (var a in _d.DueAssignments) { <AssignmentCard Assignment="a" Tz="@Tz" /> }</div>
+                    </section>
+                }
             </div>
 
             <div class="home-side">
                 @if (Me is not null) { <MyTeachersCard Me="Me" /> }
-                <section class="card home-needs" aria-labelledby="needs-h">
-                    <div class="card-head"><h2 id="needs-h">Needs you</h2></div>
-                    <NeedsList Items="Needs" AllClearText="All caught up. Nothing is waiting for you." />
+                <section class="card" aria-labelledby="go-h">
+                    <div class="card-head"><h2 id="go-h">Go to</h2></div>
+                    <QuickLinks Items="Shortcuts" AriaLabel="Your shortcuts" />
                 </section>
 
                 @if (_d.RecentContent.Count > 0)
@@ -77,7 +58,6 @@
                 }
             </div>
         </div>
-
     }
 </DataView>
 
@@ -106,17 +86,37 @@
             var items = new List<NeedsList.Item>();
             var due = _d!.DueAssignments.Count;
             if (due > 0) items.Add(new(due >= 6 ? "6+" : $"{due}", due == 1 ? "assignment to hand in" : "assignments to hand in", "/learning", Action: "Open"));
-            var doubts = _d.OpenDoubts.Count;
-            if (doubts > 0) items.Add(new(doubts >= 5 ? "5+" : $"{doubts}", doubts == 1 ? "doubt waiting for an answer" : "doubts waiting for an answer", "/doubts", Warning: false, Action: "View"));
+            // Only an answer the student has not confirmed yet is theirs to do; doubts the teacher still owes are on Doubts.
+            // The exact number (the dashboard lists five doubts at most), and the same one as the menu and Doubt Centre.
+            var answered = _doubtsToRead ?? _d.OpenDoubts.Count(d => DoubtTurns.Of(d) == DoubtTurn.Student);
+            if (answered > 0) items.Add(new($"{answered}", answered == 1 ? "doubt answered: read it and say if it is solved" : "doubts answered: read them and say if they are solved", "/doubts", Action: "Read"));
             return items;
         }
     }
 
-    private string Clock12(DateTime utc) => Time.ToLocal(utc, Tz).ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
+    private int? _doubtsToRead;
+
+    /// <summary>Within the hour before a class, and during it, the page looks again every minute: that is when a class
+    /// link added late has to show up. Otherwise notifications and a five-minute fallback are enough.</summary>
+    private bool ClassIsNear => TeachingRules.NextClass(Classes, DateTime.UtcNow) is { } next && next.StartUtc <= DateTime.UtcNow.AddHours(1);
 
     protected override async Task LoadAsync()
     {
         _error = null;
         (_d, _error) = await Fetch(() => Api.GetAsync<StudentDashboardDto>("dashboard/student"));
+        if (_d is not null) await LoadDoubtCountAsync();
+    }
+
+    private async Task LoadDoubtCountAsync() =>
+        _doubtsToRead = (await Fetch(() => Api.GetAsync<DoubtSummaryDto>("doubts/summary?assignedToMe=false"))).Value?.WaitingForStudent ?? _doubtsToRead;
+
+    // A class booked, moved or given a link, or a doubt answered, while the page is open shows up by itself (LiveRefresh).
+    private async Task RefreshAsync()
+    {
+        var (fresh, error) = await Fetch(() => Api.GetAsync<StudentDashboardDto>("dashboard/student"));
+        if (error is not null || fresh is null) return;
+        _d = fresh;
+        await LoadDoubtCountAsync();
+        StateHasChanged();
     }
 }

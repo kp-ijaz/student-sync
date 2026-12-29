@@ -29,7 +29,7 @@
             <dt>Chapter</dt><dd>@(Session.ChapterTitle ?? "—")</dd>
             <dt>When</dt><dd><LocalTime Utc="Session.StartUtc" Tz="@Tz" />–@Time.Clock(Session.EndUtc, Tz) <span class="muted">(@Tz)</span></dd>
             <dt>Delivery</dt><dd>@Session.DeliveryMode @(Session.Location is null ? "" : $"· {Session.Location}")</dd>
-            <dt>Meeting link</dt><dd>@if (Session.MeetingUrl is { } url) { <a href="@url" target="_blank" rel="noopener noreferrer">@url</a> } else { <span class="muted">Not set</span> }</dd>
+            <dt>Meeting link</dt><dd>@if (Session.MeetingUrl is { } url) { <a href="@url" target="_blank" rel="noopener noreferrer">@url</a> } else if (Session.JoinUrl is { } own) { <a href="@own" target="_blank" rel="noopener noreferrer">@own</a> <span class="muted">(the teacher's class link)</span> } else { <span class="muted">Not set: add the teacher's class link, or a link for this class</span> }</dd>
             <dt>Recurring</dt><dd>@(Session.SeriesId is null ? "No" : "Yes — part of a series")</dd>
         </dl>
         @if (CanFillTime)

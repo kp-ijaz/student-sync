@@ -26,7 +26,7 @@
         {
             <PersonRow Name="@t.FullName" PhotoUrl="@t.PhotoUrl" Href="@($"/teachers/{t.Id}")" Meta="@SubjectsLine(t)">
                 <Detail>@BackgroundLine(t)</Detail>
-                <Status>@if (t.Status != PersonStatus.Active) { <Badge Style="StatusStyles.For(t.Status)" /> }</Status>
+                <Status>@if (t.Status != PersonStatus.Active) { <Badge Style="StatusStyles.For(t.Status)" /> } else if (string.IsNullOrEmpty(t.MeetingUrl)) { <span class="badge amber">No class link</span> }</Status>
                 <Actions>
                     @if (t.Status == PersonStatus.Archived) { <button type="button" class="btn btn-secondary btn-sm" @onclick="() => Restore(t)" disabled="@Busy">Restore<span class="sr-only"> @t.FullName</span></button> }
                     else { <button type="button" class="icon-btn" aria-label="@($"Edit {t.FullName}")" title="Edit" @onclick="() => Edit(t)"><Icon Name="pencil" /></button> }
@@ -41,7 +41,7 @@
                     <td data-label="Subjects">@if (t.Subjects.Count == 0) { <span class="caption">None yet — edit to add</span> } else { <div class="pill-list">@foreach (var g in t.Subjects.GroupBy(x => x.Name)) { <span class="badge blue" title="@string.Join(", ", g.Select(x => x.Detail))">@g.Key@(g.Count() > 1 ? $" · {g.Count()} classes" : "")</span> }</div> }</td>
                     <td data-label="Qualifications" class="small">@string.Join(", ", (t.Qualifications ?? []).Select(q => q.Title))</td>
                     <td data-label="Experience" class="small">@ExperienceLabel(t)</td>
-                    <td data-label="Status"><Badge Style="StatusStyles.For(t.Status)" /></td>
+                    <td data-label="Status"><Badge Style="StatusStyles.For(t.Status)" />@if (t.Status == PersonStatus.Active && string.IsNullOrEmpty(t.MeetingUrl)) { <span class="badge amber" style="margin-inline-start:var(--sp-1)">No class link</span> }</td>
                     <td>@if (t.Status == PersonStatus.Archived) { <a class="btn btn-ghost btn-sm" href="/teachers/@t.Id">Open record</a><button class="btn btn-secondary btn-sm" @onclick="() => Restore(t)" disabled="@Busy">Restore<span class="sr-only"> @t.FullName</span></button> }
                         else { <button class="btn btn-ghost btn-sm" @onclick="() => Edit(t)">Edit<span class="sr-only"> @t.FullName</span></button><a class="btn btn-ghost btn-sm" href="/teacher/availability?teacherId=@t.Id">Availability</a> }</td></tr>
             }</tbody>
@@ -66,6 +66,8 @@
                 <div class="field"><label for="tn">Full name *</label><input id="tn" class="input" autocomplete="off" @bind="_name" /></div>
                 @if (_editId is null) { <div class="field"><label for="te">Email (for sign-in) *</label><input id="te" type="email" class="input" autocomplete="off" @bind="_email" /></div> }
                 <div class="field"><label for="tph">Phone / WhatsApp</label><input id="tph" type="tel" class="input" placeholder="+91 98765 43210" @bind="_phone" /></div>
+                <div class="field full"><label for="tml">Class link</label><input id="tml" type="url" class="input" placeholder="https://meet.google.com/…" @bind="_meet" />
+                    <span class="help">The teacher's own Google Meet, Zoom or Teams room. Students join every class of this teacher here, so classes need no link of their own. Every student of the teacher shares it: ask the teacher to turn on the waiting room.</span></div>
                 @if (_editId is null)
                 {
                     <div class="field"><label for="trate">Pay per hour</label><input id="trate" class="input" type="number" min="0" step="1" inputmode="decimal" placeholder="Optional, e.g. 300" @bind="_rate" />
@@ -195,7 +197,7 @@
     }
     private bool _deleteOpen;
     private string _search = "", _name = "", _email = "", _tz = "UTC";
-    private string? _code, _spec, _bio, _tempPassword, _photoUrl, _phone, _languages;
+    private string? _code, _spec, _bio, _tempPassword, _photoUrl, _phone, _languages, _meet;
     private int? _years;
     private DateOnly? _joined;
     private decimal? _rate;
@@ -241,6 +243,7 @@
         (_editId, _name, _email, _code, _spec, _bio, _tz, _phone, _languages, _years, _joined) = (null, "", "", null, null, null, Tz, null, null, null, DateOnly.FromDateTime(DateTime.Today));
         _subjectIds = [];
         _quals = [];
+        _meet = null;
         (_rate, _moreOpen, _subjectFilter) = (null, false, null);
         _tempTitle = "Account created";
         _open = true;
@@ -249,7 +252,7 @@
     private void Edit(TeacherDto t)
     {
         (_editId, _name, _code, _spec, _bio, _tz, _status, _photoUrl) = (t.Id, t.FullName, t.EmployeeCode, t.Specialisations, t.Bio, t.TimeZoneId, t.Status, t.PhotoUrl);
-        (_phone, _languages, _years, _joined) = (t.Phone, t.Languages, t.ExperienceYears, t.JoinedOn);
+        (_phone, _languages, _years, _joined, _meet) = (t.Phone, t.Languages, t.ExperienceYears, t.JoinedOn, t.MeetingUrl);
         _subjectIds = t.Subjects.Select(s => s.Id).ToList();
         _quals = (t.Qualifications ?? []).Select(q => new QualificationRow { Title = q.Title, Institution = q.Institution, Year = q.Year }).ToList();
         _subjectFilter = null;
@@ -306,12 +309,12 @@
             if (_editId is null)
             {
                 var r = await Api.PostAsync<CreatedPersonResponse>("teachers", new CreateTeacherRequest(_name, _email, _code, _spec, _bio, _tz,
-                    _subjectIds, _phone, _years, _languages, _joined, quals));
+                    _subjectIds, _phone, _years, _languages, _joined, quals, _meet ?? ""));
                 (_tempPassword, created) = (r.TemporaryPassword, r.Id);
             }
             else
                 await Api.PutAsync($"teachers/{_editId}", new UpdateTeacherRequest(_name, _code, _spec, _bio, _status, _tz,
-                    _subjectIds, _phone, _years, _languages, _joined, quals));
+                    _subjectIds, _phone, _years, _languages, _joined, quals, _meet ?? ""));
         }, "Teacher saved."))
         {
             _open = false;

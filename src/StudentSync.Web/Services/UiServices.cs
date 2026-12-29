@@ -1,3 +1,4 @@
+using StudentSync.Contracts;
 using Ganss.Xss;
 using Markdig;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -35,18 +36,7 @@ public static class Time
     }
 
     /// <summary>Plain names for the time zones the centre works with ("India time"); others use their city.</summary>
-    public static string ZoneName(string tz) => tz switch
-    {
-        "Asia/Dubai" => "UAE time",
-        "Asia/Kolkata" or "Asia/Calcutta" => "India time",
-        "Asia/Riyadh" => "Saudi time",
-        "Asia/Qatar" => "Qatar time",
-        "Asia/Muscat" => "Oman time",
-        "Asia/Kuwait" => "Kuwait time",
-        "Asia/Bahrain" => "Bahrain time",
-        "Europe/London" => "UK time",
-        _ => $"{tz[(tz.LastIndexOf('/') + 1)..].Replace('_', ' ')} time",
-    };
+    public static string ZoneName(string tz) => ZoneNames.Of(tz);
 
     /// <summary>"7:30 PM India time": a wall-clock time typed in one zone as someone in another zone sees it (with "next day" when the date differs).</summary>
     public static string SeenAt(DateOnly date, TimeOnly time, string fromTz, string tz)
@@ -71,6 +61,17 @@ public sealed record StatusStyle(string Label, string Tone);
 /// <summary>Single source for status labels and colour tones (see DESIGN.md §5).</summary>
 public static class StatusStyles
 {
+    /// <summary>
+    /// What a doubt needs, in the reader's words: a student reads "Read the answer" where their teacher reads
+    /// "Waiting for the student". Orange = your turn, slate = the other person's, green = solved.
+    /// </summary>
+    public static StatusStyle ForTurn(DoubtListItemDto d, bool forStudent) => DoubtTurns.Of(d) switch
+    {
+        DoubtTurn.Done => new("Solved", "green"),
+        DoubtTurn.Student => forStudent ? new("Read the answer", "orange") : new("Waiting for the student", "slate"),
+        _ => forStudent ? new("Waiting for your teacher", "slate") : new(d.AssignedTeacherName is null ? "Answer needed · no teacher yet" : "Answer needed", "orange"),
+    };
+
 
     public static StatusStyle For(PersonStatus s) => s switch
     {

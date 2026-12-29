@@ -36,6 +36,8 @@ Student Sync can be installed from the browser and then opens from the home scre
 
 **Monitor** — the dashboard shows real counts, upcoming classes, what needs you and fees due; attendance is under *Reports*. *Reports* filters by date and teaching mode and exports attendance as CSV. *Settings → Audit log* lists sensitive actions.
 
+* **Class links** — each teacher needs one class link (*People ▸ Teachers ▸ Edit ▸ Class link*, or the teacher adds it on their Profile). Teachers without one are marked *No class link*, and your home tells you when such a teacher has classes coming: their students have no Join button until it is added.
+
 ## Teachers
 
 **Your subjects decide what you can create.** The admin adds your subjects to your profile (*People ▸ Teachers*). Everywhere you create something — classes, the question bank, exams and assignments — the subject list shows only those subjects, and the system refuses work in any other subject ("You can … only in the subjects you teach"). If a subject is missing, ask the admin to add it to your profile. *Students* shows the same table the admin uses, limited to the students you teach.
@@ -54,14 +56,16 @@ Student Sync can be installed from the browser and then opens from the home scre
 * **Assignments** — create (link to a session, a batch, or pick students), attach files, publish, grade with feedback or return for corrections.
 * **Exams** — build questions in the *Question bank* (single/multiple choice, true/false, short/long answer, fill-in, matching, numerical; set the chapter and attach a diagram where useful), create an exam with an open window and duration, publish, grade written answers, then release results. A *Diagnostic* exam can mix subjects and be answered on paper: use *Enter paper answers* on the exam page, then record weak areas from the breakdown.
 * **Availability** — your usual weekly teaching hours.
+* **Your class link** (*Profile*) — paste your Google Meet, Zoom or Teams room once. Every class of yours opens there when a student taps *Join*; a class can still have its own link. Until you add it, classes that have no link of their own have no Join button, and your home reminds you. All your students share this link, so turn on the waiting room in Meet, Zoom or Teams.
+* **Doubt Centre** — three numbers: doubts to answer, doubts waiting for the student, and solved. You are notified when a doubt is asked, followed up, solved or asked again.
 
 ## Students
 
-* **Dashboard** — next class with a Join button, upcoming classes, assignments due, open doubts, recent notes/recordings, and your progress (each measure explains how it's calculated).
+* **Home** — your next class is always at the top. *Join class* appears there 15 minutes before the class and stays until it ends; before that the card says when it opens. Below: what needs you (work to hand in, answers to read), your classes by day and your teachers. Times are shown in the time of the place your device is in: travel, and they change by themselves. Times inside notifications say which time they are in (for example "4:30 PM India time").
 * **My classes** — list or month view; open a class for notes, materials and recordings (resume where you stopped).
 * **Assignments** — write an answer and/or attach files, save drafts, submit. Late work is accepted only if your teacher allows it.
 * **Exams** — start during the open window; answers save automatically; the timer is enforced by the server. Results appear when your teacher releases them.
-* **Doubt Centre** — ask a question (attach a photo, PDF or voice note, link it to a class or a recording timestamp). If it isn't resolved it's added to your next relevant class. When your teacher answers, confirm it's resolved or ask a follow-up.
+* **Doubt Centre** — ask a question (attach a photo, PDF or voice note, link it to a class or a recording timestamp). If it isn't resolved it's added to your next relevant class. When your teacher answers, confirm it's resolved or ask a follow-up. The page shows three numbers: answers for you to read and confirm, doubts waiting for your teacher, and solved. You are notified when your teacher replies.
 * **AI assistant** — answers only from notes your teachers approved; it tells you when it can't help and lets you send the question to your teacher.
 * **Consent** — on a class's *Consent* tab you can grant or withdraw consent for recording, transcription and AI processing.
 * **My learning plan** (side menu or *Profile*) — your syllabus and class, the goals your teachers set with you, and the subjects you find hard. Add a subject (and chapter) yourself when something feels difficult; your teachers see it and plan around it. You can remove what you added, but not what a parent or the institute recorded.

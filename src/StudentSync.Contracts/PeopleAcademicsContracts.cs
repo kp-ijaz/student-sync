@@ -13,13 +13,16 @@ public sealed record PersonQuery : PageQuery
 public sealed record TeacherQualificationDto(string Title, string? Institution = null, int? Year = null);
 /// <summary>Phone and other contact details are filled for admins only.</summary>
 public sealed record TeacherDto(Guid Id, string FullName, string Email, string? EmployeeCode, string? Specialisations, string? Bio, PersonStatus Status, string TimeZoneId, IReadOnlyList<LookupItem> Subjects, string? PhotoUrl = null,
-    string? Phone = null, int? ExperienceYears = null, string? Languages = null, DateOnly? JoinedOn = null, IReadOnlyList<TeacherQualificationDto>? Qualifications = null);
+    string? Phone = null, int? ExperienceYears = null, string? Languages = null, DateOnly? JoinedOn = null, IReadOnlyList<TeacherQualificationDto>? Qualifications = null,
+    string? MeetingUrl = null);
+/// <summary>The teacher's own class link; empty removes it.</summary>
+public sealed record ClassLinkDto(string? MeetingUrl);
 /// <summary>SubjectIds: the subjects the teacher teaches (the same links as Academics ▸ subject ▸ teachers).</summary>
 public sealed record CreateTeacherRequest(string FullName, string Email, string? EmployeeCode, string? Specialisations, string? Bio, string? TimeZoneId,
-    List<Guid>? SubjectIds = null, string? Phone = null, int? ExperienceYears = null, string? Languages = null, DateOnly? JoinedOn = null, List<TeacherQualificationDto>? Qualifications = null);
-/// <summary>SubjectIds / Qualifications: null keeps the current ones; a list (also empty) replaces them.</summary>
+    List<Guid>? SubjectIds = null, string? Phone = null, int? ExperienceYears = null, string? Languages = null, DateOnly? JoinedOn = null, List<TeacherQualificationDto>? Qualifications = null, string? MeetingUrl = null);
+/// <summary>SubjectIds / Qualifications / MeetingUrl: null keeps the current ones; a list (also empty) replaces them, and an empty link removes it.</summary>
 public sealed record UpdateTeacherRequest(string FullName, string? EmployeeCode, string? Specialisations, string? Bio, PersonStatus Status, string TimeZoneId,
-    List<Guid>? SubjectIds = null, string? Phone = null, int? ExperienceYears = null, string? Languages = null, DateOnly? JoinedOn = null, List<TeacherQualificationDto>? Qualifications = null);
+    List<Guid>? SubjectIds = null, string? Phone = null, int? ExperienceYears = null, string? Languages = null, DateOnly? JoinedOn = null, List<TeacherQualificationDto>? Qualifications = null, string? MeetingUrl = null);
 
 /// <summary>PhotoUrl is only returned to the student, admins and teachers who teach them — never to other students or parents.</summary>
 public sealed record StudentDto(Guid Id, string FullName, string Email, string StudentCode, Guid? GradeLevelId, string? GradeLevelName, string? SchoolName, PersonStatus Status, string TimeZoneId, string? PhotoUrl = null,

@@ -25,6 +25,11 @@ public class Teacher : TenantEntity
     public string? Languages { get; set; }
     /// <summary>When the teacher joined the centre.</summary>
     public DateOnly? JoinedOn { get; set; }
+    /// <summary>
+    /// The teacher's own class link (their Google Meet, Zoom or Teams room). Every class of theirs that has no link of
+    /// its own is joined here, so a class never has to be given a link one by one.
+    /// </summary>
+    public string? MeetingUrl { get; set; }
     public List<TeacherQualification> Qualifications { get; set; } = [];
 }
 

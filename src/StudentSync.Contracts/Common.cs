@@ -50,3 +50,23 @@ public sealed record CurrentUserDto(
     string? PhotoUrl = null);
 
 public sealed record UpdateProfileRequest(string FullName, string TimeZoneId, string PreferredLanguage);
+/// <summary>The time zone of the device the person is using now (IANA id from the browser).</summary>
+public sealed record DeviceTimeZoneRequest(string TimeZoneId);
+
+/// <summary>A time zone in the words people use for it ("India time"), for screens and for the text of notifications.</summary>
+public static class ZoneNames
+{
+    public static string Of(string tz) => tz switch
+    {
+        "Asia/Dubai" => "UAE time",
+        "Asia/Kolkata" or "Asia/Calcutta" => "India time",
+        "Asia/Riyadh" => "Saudi time",
+        "Asia/Qatar" => "Qatar time",
+        "Asia/Muscat" => "Oman time",
+        "Asia/Kuwait" => "Kuwait time",
+        "Asia/Bahrain" => "Bahrain time",
+        "Europe/London" => "UK time",
+        "UTC" or "Etc/UTC" => "UTC",
+        _ => $"{tz[(tz.LastIndexOf('/') + 1)..].Replace('_', ' ')} time",
+    };
+}

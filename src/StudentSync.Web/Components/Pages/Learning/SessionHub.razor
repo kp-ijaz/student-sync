@@ -15,9 +15,9 @@
             <Breadcrumb><a href="/sessions">Sessions</a> /</Breadcrumb>
             <Actions>
                 @if (_s.CanManage && _s.Status == SessionStatus.Scheduled) { <a class="btn btn-secondary" href="/sessions/@Id/prepare">Prepare class</a> }
-                @if (!string.IsNullOrEmpty(_s.MeetingUrl) && _s.Status is SessionStatus.Scheduled or SessionStatus.Live)
+                @if (!string.IsNullOrEmpty(_s.JoinUrl) && _s.Status is SessionStatus.Scheduled or SessionStatus.Live)
                 {
-                    <a class="btn btn-accent" href="@_s.MeetingUrl" target="_blank" rel="noopener noreferrer"><Icon Name="video" /> Join class</a>
+                    <a class="btn btn-accent" href="@_s.JoinUrl" target="_blank" rel="noopener noreferrer"><Icon Name="video" /> Join class</a>
                 }
             </Actions>
         </PageHeader>

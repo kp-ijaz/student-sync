@@ -41,10 +41,11 @@
                 }
             </ul>
         </nav>
-        <div class="sidebar-foot">@(_me is null ? "" : StatusStyles.RoleLabel(_me.Role)) · @(_me?.TimeZoneId)</div>
+        <div class="sidebar-foot">@(_me is null ? "" : StatusStyles.RoleLabel(_me.Role)) · @(_me is null ? "" : Time.ZoneName(_me.TimeZoneId))</div>
     </aside>
     <div class="scrim" @onclick="() => _navOpen = false"></div>
     <div class="main">
+        @if (_me is not null) { <ss-zone data-zone="@_me.TimeZoneId" data-account="@_accountZone" hidden></ss-zone> }
         <InstallBanner />
         <PushDevice Banner="true" />
         <header class="topbar">
@@ -96,12 +97,15 @@
 
 @code {
     private CurrentUserDto? _me;
+    private string? _accountZone;
     private IReadOnlyList<NavItem> _items = [];
     private IReadOnlyList<NavItem> _tabs = [];
     private NavItem? _active;
     private NavItem? _activeTab;
     private readonly HashSet<string> _expanded = [];
     private UnreadCountsDto _unread = new(0, 0);
+    // Doubts that are this person's turn: answers to read (student) or questions to answer (teacher, admin).
+    private int _doubts;
     private bool _navOpen;
     private bool _interactive;
     private Timer? _poll;
@@ -116,6 +120,7 @@
         try
         {
             _me = await Api.MeAsync();
+            _accountZone = await Api.AccountZoneAsync();
             _items = Navigation.For(_me.Role);
             _tabs = Navigation.Tabs(_me.Role);
             UpdateActive();
@@ -145,6 +150,7 @@
         <a href="@item.Href" class="@(item == _active ? "active" : "")" aria-current="@(item == _active ? "page" : null)" @onclick="() => _navOpen = false">
             <Icon Name="@item.Icon" /><span class="grow">@I18n.T(Lang, item.Label)</span>
             @if (item.Href == "/messages" && _unread.Messages > 0) { <span class="nav-count" aria-label="@_unread.Messages unread">@_unread.Messages</span> }
+            @if (item.Href == "/doubts" && _doubts > 0) { <span class="nav-count" aria-label="@(_me?.Role == UserRole.Student ? $"{_doubts} answered, to read" : $"{_doubts} to answer")">@_doubts</span> }
         </a>
     };
 
@@ -170,8 +176,25 @@
 
     private async Task RefreshUnread()
     {
-        try { _unread = await Api.GetAsync<UnreadCountsDto>("notifications/unread"); StateHasChanged(); }
+        try
+        {
+            _unread = await Api.GetAsync<UnreadCountsDto>("notifications/unread");
+            StateHasChanged();
+        }
         catch (ApiException) { return; }
+        // The count on the Doubts menu item is the page's own first number (same call, same filter), so the two always
+        // agree: a teacher's includes doubts that have no teacher yet. Administrators get no count: theirs would be every
+        // unanswered doubt in the centre, which is not a to-do list. Its failure never holds back the bell.
+        if (_me?.Role is UserRole.Student or UserRole.Teacher)
+        {
+            try
+            {
+                var d = await Api.GetAsync<DoubtSummaryDto>("doubts/summary?assignedToMe=false");
+                _doubts = _me.Role == UserRole.Student ? d.WaitingForStudent : d.WaitingForTeacher;
+                StateHasChanged();
+            }
+            catch (ApiException) { }
+        }
         // The count on the installed app's icon follows the bell.
         if (_interactive)
         {

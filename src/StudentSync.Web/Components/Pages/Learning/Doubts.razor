@@ -2,12 +2,22 @@
 @attribute [Authorize(Roles = "InstitutionAdmin,Teacher,Student,Parent")]
 @inherits AppPage
 
-@* Doubt Centre — one page with two sections, as on mobile (doubts_list_screen.dart): "Open" (still needs something:
-   not answered, awaiting confirmation or resolved) then "Answered & closed". Open doubts come from the unresolved list;
-   resolved ones are paged separately so old doubts never push open ones off the page. *@
-<PageHeader Title="Doubt Centre" Subtitle="@(IsStudent ? "Ask questions any time. Unresolved doubts are carried into your next relevant class." : "Questions from students, with automatic follow-up into upcoming classes.")">
+@* Doubt Centre — sorted by whose turn it is, which is the only thing a reader needs to know (owner request 2026-12-29):
+   three counts at the top, then "your turn" first, then what waits for the other person, then solved (paged, so old
+   doubts never push live ones off the page). The same rule (DoubtTurns) drives the counts, the labels and the menu. *@
+<PageHeader Title="Doubt Centre" Subtitle="@(IsStudent ? "Ask your teacher anything. You are told here and on your phone when they answer." : "Questions from students. You are told when one is asked, followed up or solved.")">
     <Actions>@if (IsStudent) { <a class="btn btn-primary btn-pill fab-mobile" href="/doubts/new"><Icon Name="help" /> Ask a doubt</a> }</Actions>
 </PageHeader>
+
+<LiveRefresh OnRefresh="RefreshAsync" />
+@if (_summary is { } sum)
+{
+    <ul class="doubt-counts" aria-label="Doubts at a glance">
+        <li class="@(Mine(sum) > 0 ? "mine" : "")"><a href="#mine-h"><strong>@Mine(sum)</strong><span>@(IsStudent ? "answered: read and confirm" : "to answer")</span></a></li>
+        <li><a href="#theirs-h"><strong>@Theirs(sum)</strong><span>@(IsStudent ? "waiting for your teacher" : "waiting for the student")</span></a></li>
+        <li><a href="#closed-h"><strong>@sum.Solved</strong><span>solved</span></a></li>
+    </ul>
+}
 
 <div class="row st-doubt-filters">
     <input class="input" style="max-width:320px" placeholder="Search doubts" aria-label="Search doubts" @bind="_search" @bind:after="Reload" />
@@ -22,27 +32,38 @@
           EmptyIllustration="@(_search == "" ? Illustrations.Questions : Illustrations.Search)"
           EmptyText="@(_search != "" ? "Try other words." : IsStudent ? "Stuck on something? Ask your teacher with “Ask a doubt”." : "Doubts from your students will appear here.")">
     @{
-        var (open, answered) = TeachingRules.SplitDoubts(_unresolved ?? []);
-        var closedCount = answered.Count + (_resolved?.TotalCount ?? 0);
+        var live = _unresolved ?? [];
+        var mine = live.Where(d => DoubtTurns.Of(d) == MyTurn).ToList();
+        var theirs = live.Where(d => DoubtTurns.Of(d) != MyTurn).ToList();
     }
-    <section aria-labelledby="open-h">
-        <SectionHeader Title="Open" Id="open-h" Icon="help" Tone="orange" Count="open.Count" />
-        @if (open.Count == 0)
+    <section class="doubt-section" aria-labelledby="mine-h">
+        <SectionHeader Title="@(IsStudent ? "Answered: read and confirm" : "To answer")" Id="mine-h" Icon="help" Tone="orange" Count="mine.Count" />
+        @if (mine.Count == 0)
         {
-            <InlineEmpty Icon="check-circle" Text="Nothing open right now." />
+            <InlineEmpty Icon="check-circle" Text="@(IsStudent ? "No answers waiting for you." : "Nothing to answer right now.")" />
         }
         else
         {
-            <div class="st-doubt-list">@foreach (var d in open) { <DoubtCard Doubt="d" Tz="@Tz" ShowStudent="!IsStudent" /> }</div>
+            <div class="st-doubt-list">@foreach (var d in mine) { <DoubtCard Doubt="d" Tz="@Tz" ShowStudent="!IsStudent" /> }</div>
         }
     </section>
-    @if (closedCount > 0)
+    <section class="doubt-section" aria-labelledby="theirs-h">
+        <SectionHeader Title="@(IsStudent ? "Waiting for your teacher" : "Waiting for the student")" Id="theirs-h" Icon="clock" Tone="blue" Count="theirs.Count" />
+        @if (theirs.Count == 0)
+        {
+            <InlineEmpty Icon="check-circle" Text="@(IsStudent ? "Nothing is waiting for your teacher." : "No answers are waiting for a student.")" />
+        }
+        else
+        {
+            <div class="st-doubt-list">@foreach (var d in theirs) { <DoubtCard Doubt="d" Tz="@Tz" ShowStudent="!IsStudent" /> }</div>
+        }
+    </section>
+    @if ((_resolved?.TotalCount ?? 0) > 0)
     {
-        <section aria-labelledby="closed-h">
-            <SectionHeader Title="Answered & closed" Id="closed-h" Icon="check-circle" Tone="green" Count="closedCount" />
+        <section class="doubt-section" aria-labelledby="closed-h">
+            <SectionHeader Title="Solved" Id="closed-h" Icon="check-circle" Tone="green" Count="_resolved!.TotalCount" />
             <div class="st-doubt-list">
-                @if ((_resolved?.Page ?? 1) == 1) { foreach (var d in answered) { <DoubtCard Doubt="d" Tz="@Tz" ShowStudent="!IsStudent" /> } }
-                @foreach (var d in _resolved?.Items ?? []) { <DoubtCard Doubt="d" Tz="@Tz" ShowStudent="!IsStudent" /> }
+                @foreach (var d in _resolved.Items) { <DoubtCard Doubt="d" Tz="@Tz" ShowStudent="!IsStudent" /> }
             </div>
             @if (_resolved is { TotalPages: > 1 } r) { <Pager Page="r.Page" TotalPages="r.TotalPages" Total="r.TotalCount" OnPage="LoadResolved" /> }
         </section>
@@ -56,6 +77,12 @@
     private string _search = "";
     private bool _mine;
 
+    private DoubtSummaryDto? _summary;
+    // A student's turn is to read an answer; everyone else's is to give one.
+    private DoubtTurn MyTurn => IsStudent ? DoubtTurn.Student : DoubtTurn.Teacher;
+    private int Mine(DoubtSummaryDto s) => IsStudent ? s.WaitingForStudent : s.WaitingForTeacher;
+    private int Theirs(DoubtSummaryDto s) => IsStudent ? s.WaitingForTeacher : s.WaitingForStudent;
+
     private string Filter => $"search={Uri.EscapeDataString(_search)}" + (_mine ? "&assignedToMe=true" : "");
 
     protected override Task LoadAsync() => Reload();
@@ -63,10 +90,27 @@
     private async Task Reload()
     {
         _unresolved = null; _resolved = null; _error = null;
+        _summary = (await Fetch(() => Api.GetAsync<DoubtSummaryDto>($"doubts/summary?assignedToMe={(_mine ? "true" : "false")}"))).Value;
         var (page, error) = await Fetch(() => Api.GetAsync<PagedResult<DoubtListItemDto>>($"doubts?unresolvedOnly=true&page=1&pageSize=100&{Filter}"));
         if (error is not null) { _error = error; return; }
         await LoadResolved(1);
         _unresolved = page!.Items.ToList();
+    }
+
+    // An answer or a new doubt arriving while the page is open: the lists change in place, with no loading state and
+    // without losing the place in "Solved". A failed fetch keeps what is on screen.
+    private async Task RefreshAsync()
+    {
+        if (_unresolved is null) return;
+        // What is being looked at now; if the person searches or turns the page meanwhile, this answer is dropped.
+        var (filter, mine, page) = (Filter, _mine, _resolved?.Page ?? 1);
+        var summary = await Fetch(() => Api.GetAsync<DoubtSummaryDto>($"doubts/summary?assignedToMe={(mine ? "true" : "false")}"));
+        var open = await Fetch(() => Api.GetAsync<PagedResult<DoubtListItemDto>>($"doubts?unresolvedOnly=true&page=1&pageSize=100&{filter}"));
+        var solved = await Fetch(() => Api.GetAsync<PagedResult<DoubtListItemDto>>($"doubts?status={DoubtStatus.Resolved}&page={page}&pageSize=20&{filter}"));
+        if (summary.Error is not null || open.Error is not null || solved.Error is not null) return;
+        if (filter != Filter || mine != _mine || page != (_resolved?.Page ?? 1) || _unresolved is null) return;
+        (_summary, _unresolved, _resolved) = (summary.Value, open.Value!.Items.ToList(), solved.Value);
+        StateHasChanged();
     }
 
     private async Task LoadResolved(int page)

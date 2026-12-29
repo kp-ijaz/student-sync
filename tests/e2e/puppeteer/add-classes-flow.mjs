@@ -31,6 +31,9 @@ const axe = async (page, label, context = 'main') => {
 
 const login = async (email) => (await (await fetch(`${API}/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: demoPassword(), deviceName: 'e2e' }) })).json()).accessToken;
 const h = { 'content-type': 'application/json', authorization: `Bearer ${await login(users.admin)}` };
+// Times follow the device a person uses (2026-12-29). This check runs on one machine, so it says where each person is:
+// the admin on this machine's zone (set to the UAE below), the teacher on a device in India.
+await fetch(`${API}/me/time-zone`, { method: 'PUT', headers: { 'content-type': 'application/json', authorization: `Bearer ${await login(users.privateTeacher)}` }, body: JSON.stringify({ timeZoneId: 'Asia/Kolkata' }) });
 const get = async (path) => (await fetch(`${API}/${path}`, { headers: h })).json();
 const post = async (path, body) => { const r = await fetch(`${API}/${path}`, { method: 'POST', headers: h, body: JSON.stringify(body) }); assert.ok(r.ok, `${path}: HTTP ${r.status} ${await r.clone().text()}`); return r.json().catch(() => ({})); };
 
@@ -51,6 +54,7 @@ const planDay = iso(new Date(base.getTime() + 864e5 * 3));
 const browser = await launch();
 try {
   const { page, consoleErrors, failedRequests } = await newPage(browser, viewports.desktop);
+  await page.emulateTimezone('Asia/Dubai');
   await signIn(page, users.admin);
 
   // ---- 1. No hours: said before anything is planned ----
@@ -252,6 +256,7 @@ try {
   // The teacher in India sees her own time; she can change her own class but is not offered another teacher's.
   const ctx = await browser.createBrowserContext();
   const t = await newPage(ctx, viewports.desktop);
+  await t.page.emulateTimezone('Asia/Kolkata');
   await signIn(t.page, users.privateTeacher);
   await t.page.goto(`${BASE_URL}/students/${student.id}`, { waitUntil: 'networkidle0' });
   await t.page.waitForFunction(() => document.querySelectorAll('#classes .sc-row').length === 3);

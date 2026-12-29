@@ -65,13 +65,14 @@ public sealed class PeopleService(
                 Dto = new TeacherDto(t.Id, t.User!.FullName, t.User.Email!, t.EmployeeCode, t.Specialisations, t.Bio, t.Status, t.User.TimeZoneId,
                     db.TeacherSubjects.Where(x => x.TeacherId == t.Id).Select(x => new LookupItem(x.SubjectId, x.Subject!.Name, x.Subject.Course!.Name)).ToList(), null,
                     t.Phone, t.ExperienceYears, t.Languages, t.JoinedOn,
-                    t.Qualifications.OrderBy(x => x.SortOrder).Select(x => new TeacherQualificationDto(x.Title, x.Institution, x.Year)).ToList()),
+                    t.Qualifications.OrderBy(x => x.SortOrder).Select(x => new TeacherQualificationDto(x.Title, x.Institution, x.Year)).ToList(), t.MeetingUrl),
                 t.User.PhotoFileId,
             })
             .ToListAsync(ct);
         // Staff photos may be shown to anyone signed in at the institution; the phone number only to admins.
         var admin = user.Has(Permissions.UsersManage);
-        return rows.Select(r => r.Dto with { PhotoUrl = photos.For(r.PhotoFileId), Phone = admin ? r.Dto.Phone : null }).ToList();
+        // The class link reaches students only through their own classes (the Join button), never through a teacher list.
+        return rows.Select(r => r.Dto with { PhotoUrl = photos.For(r.PhotoFileId), Phone = admin ? r.Dto.Phone : null, MeetingUrl = admin || r.Dto.Id == user.UserId ? r.Dto.MeetingUrl : null }).ToList();
     }
 
     public async Task<CreatedPersonResponse> CreateTeacherAsync(CreateTeacherRequest r, CancellationToken ct)
@@ -84,6 +85,7 @@ public sealed class PeopleService(
         var account = await accounts.CreateAsync(t.Id, r.Email, Text.Required(r.FullName, "fullName", 150), UserRole.Teacher, TimeZoneOr(r.TimeZoneId, t.DefaultTimeZoneId), null, false, ct);
         var teacher = new Teacher { Id = account.UserId, EmployeeCode = Text.Optional(r.EmployeeCode, "employeeCode", 50), Specialisations = Text.Optional(r.Specialisations, "specialisations", 500), Bio = Text.Optional(r.Bio, "bio", 2000) };
         ApplyTeacherDetails(teacher, r.Phone, r.ExperienceYears, r.Languages, r.JoinedOn);
+        teacher.MeetingUrl = Text.OptionalUrl(r.MeetingUrl, "meetingUrl");
         db.Teachers.Add(teacher);
         if (r.Qualifications is not null) ReplaceQualifications(teacher, [], r.Qualifications);
         if (r.SubjectIds is not null) await ReplaceTeacherSubjectsAsync(teacher.Id, r.SubjectIds, ct);
@@ -106,6 +108,7 @@ public sealed class PeopleService(
         t.Specialisations = Text.Optional(r.Specialisations, "specialisations", 500);
         t.Bio = Text.Optional(r.Bio, "bio", 2000);
         ApplyTeacherDetails(t, r.Phone, r.ExperienceYears, r.Languages, r.JoinedOn);
+        if (r.MeetingUrl is not null) t.MeetingUrl = Text.OptionalUrl(r.MeetingUrl, "meetingUrl");
         if (r.Qualifications is not null)
             ReplaceQualifications(t, await db.TeacherQualifications.Where(x => x.TeacherId == t.Id).ToListAsync(ct), r.Qualifications);
         if (r.SubjectIds is not null) await ReplaceTeacherSubjectsAsync(t.Id, r.SubjectIds, ct);
@@ -116,6 +119,23 @@ public sealed class PeopleService(
             audit.Record("teacher.status", "Teacher", t.Id, r.Status.ToString());
         }
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>A teacher's own class link, which every class of theirs without its own link is joined at.</summary>
+    public async Task<ClassLinkDto> MyClassLinkAsync(CancellationToken ct)
+    {
+        if (!access.IsTeacher) throw new ForbiddenException();
+        return new ClassLinkDto(await db.Teachers.Where(t => t.Id == user.UserId).Select(t => t.MeetingUrl).FirstOrDefaultAsync(ct));
+    }
+
+    public async Task<ClassLinkDto> SetMyClassLinkAsync(ClassLinkDto r, CancellationToken ct)
+    {
+        if (!access.IsTeacher) throw new ForbiddenException();
+        var t = await db.Teachers.FirstOrDefaultAsync(x => x.Id == user.UserId, ct) ?? throw new NotFoundException("Teacher");
+        t.MeetingUrl = Text.OptionalUrl(r.MeetingUrl, "meetingUrl");
+        audit.Record("teacher.class-link", "Teacher", t.Id, t.MeetingUrl is null ? "removed" : "set");
+        await db.SaveChangesAsync(ct);
+        return new ClassLinkDto(t.MeetingUrl);
     }
 
     // A "whole subject" covers every class of every syllabus (default catalogue: 3 syllabi × 12 classes, ~36–50 class

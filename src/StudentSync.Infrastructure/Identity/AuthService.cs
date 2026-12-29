@@ -165,6 +165,24 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
         return await ToDtoAsync(user, ct);
     }
 
+    /// <summary>
+    /// Times follow the person, not the address they gave when they joined: the app reports the time zone of the device
+    /// in use, and the account takes it. Someone travelling between Kerala, the UAE and KSA sees every class, and gets
+    /// every notification, in the time where they are now.
+    /// </summary>
+    public async Task<CurrentUserDto> UseDeviceTimeZoneAsync(DeviceTimeZoneRequest r, CancellationToken ct)
+    {
+        var zone = (r.TimeZoneId ?? "").Trim();
+        if (zone.Length is 0 or > 64 || !Domain.Scheduling.ZonedTime.TryFind(zone, out _)) throw RequestValidationException.For("timeZoneId", "This is not a time zone.");
+        var user = await db.Users.FirstAsync(u => u.Id == current.UserId, ct);
+        if (user.TimeZoneId != zone)
+        {
+            user.TimeZoneId = zone;
+            await db.SaveChangesAsync(ct);
+        }
+        return await ToDtoAsync(user, ct);
+    }
+
     private async Task<CurrentUserDto> ToDtoAsync(AppUser user, CancellationToken ct)
     {
         string? tenantName = null;

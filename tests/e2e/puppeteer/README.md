@@ -20,6 +20,10 @@ BASE_URL=none npm run puppeteer:smoke        # no app needed: proves Chrome laun
 * `install-banner.mjs` — the PWA install banner on the sign-in page and the shell at 375/768/1440 (synthetic install
   event, Install / Not now / 14-day snooze, iPhone Share steps, standalone, keyboard, touch targets, axe). `INSTALL_USER`
   overrides the account that signs in.
+* `class-day.mjs` — the class day: times follow the device (India, then Saudi), the next class card on the student home
+  with its countdown, the missing-link notice and Join appearing by itself once the teacher adds their class link; Doubt
+  Centre counts and sections for student and teacher; the teacher's class link on Profile. Books a class a few minutes
+  ahead and cancels it afterwards.
 * `push-notifications.mjs` — notifications on this device (Web Push), a real round trip through Chrome's push service
   (needs internet): the "Turn on notifications" strip at 375/768/1440 and "Not now"; with permission allowed the device
   subscribes and Profile shows *This device — On*; *Send a test* and a real announcement arrive as system notifications

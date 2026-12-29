@@ -1,0 +1,53 @@
+@implements IDisposable
+@inject RealtimeService Realtime
+@* LiveRefresh: keeps a page that is left open up to date without a reload. It asks the page to fetch again shortly after
+   a notification arrives for the person (a doubt answered, a class booked or moved), and every Seconds as a fallback.
+   Kept light for a small server: a burst of notifications is one fetch, fetches never overlap, and the fallback is five
+   minutes unless the page says something is about to happen (Seconds). The page's OnRefresh must be quiet: keep what is
+   on screen if the fetch fails. Renders nothing. *@
+@code {
+    [Parameter, EditorRequired] public EventCallback OnRefresh { get; set; }
+    /// <summary>The fallback interval. Pages pass a short one only while it matters (a class about to start).</summary>
+    [Parameter] public int Seconds { get; set; } = 300;
+
+    private static readonly TimeSpan Settle = TimeSpan.FromSeconds(2);
+    private System.Threading.Timer? _timer, _soon;
+    private int _running, _interval;
+    private bool _disposed;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            Realtime.NotificationReceived += OnNotification;
+            _soon = new System.Threading.Timer(_ => Run());
+        }
+        if (_interval == Seconds || _disposed) return;
+        _interval = Seconds;
+        _timer?.Dispose();
+        _timer = new System.Threading.Timer(_ => Run(), null, TimeSpan.FromSeconds(Seconds), TimeSpan.FromSeconds(Seconds));
+    }
+
+    // Several notifications at once (an announcement, a class moved for many) settle into one fetch.
+    private void OnNotification(string _)
+    {
+        try { _soon?.Change(Settle, Timeout.InfiniteTimeSpan); }
+        catch (ObjectDisposedException) { }
+    }
+
+    private void Run() => _ = InvokeAsync(async () =>
+    {
+        if (_disposed || Interlocked.Exchange(ref _running, 1) == 1) return;
+        try { await OnRefresh.InvokeAsync(); }
+        catch (ObjectDisposedException) { /* the page was left while fetching */ }
+        finally { Interlocked.Exchange(ref _running, 0); }
+    });
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Realtime.NotificationReceived -= OnNotification;
+        _timer?.Dispose();
+        _soon?.Dispose();
+    }
+}

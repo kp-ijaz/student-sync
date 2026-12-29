@@ -207,6 +207,7 @@ public static class LearningEndpoints
     public static void MapDoubts(this RouteGroupBuilder api)
     {
         var d = api.MapGroup("/doubts").WithTags("Doubt Centre");
+        d.MapGet("/summary", (bool? assignedToMe, DoubtService s, CancellationToken ct) => s.SummaryAsync(assignedToMe == true, ct));
         d.MapGet("/", ([AsParameters] DoubtQuery q, DoubtService s, CancellationToken ct) => s.ListAsync(q, ct));
         d.MapPost("/", async (CreateDoubtRequest r, DoubtService s, CancellationToken ct) => new IdResponse(await s.CreateAsync(r, ct))).AddEndpointFilter<IdempotencyFilter>();
         d.MapGet("/{id:guid}", (Guid id, DoubtService s, CancellationToken ct) => s.GetAsync(id, ct));

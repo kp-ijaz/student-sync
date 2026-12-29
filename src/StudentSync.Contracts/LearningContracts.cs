@@ -181,7 +181,31 @@ public sealed record ApplyDiagnosticResultDto(int Created, int Skipped);
 
 // ---------- Doubts ----------
 
-public sealed record DoubtListItemDto(Guid Id, string Title, DoubtStatus Status, DoubtPriority Priority, string StudentName, string? SubjectName, string? AssignedTeacherName, Guid? SessionId, Guid? FollowUpSessionId, DateTime? FollowUpSessionStartUtc, DateTime CreatedAtUtc, DateTime LastActivityAtUtc, int ReplyCount);
+public sealed record DoubtListItemDto(Guid Id, string Title, DoubtStatus Status, DoubtPriority Priority, string StudentName, string? SubjectName, string? AssignedTeacherName, Guid? SessionId, Guid? FollowUpSessionId, DateTime? FollowUpSessionStartUtc, DateTime CreatedAtUtc, DateTime LastActivityAtUtc, int ReplyCount,
+    // Who wrote last: true a teacher (or admin), false the student, null nobody has replied yet.
+    bool? LastReplyByTeacher = null);
+/// <summary>How many doubts the signed-in person can see, by whose turn it is.</summary>
+public sealed record DoubtSummaryDto(int WaitingForTeacher, int WaitingForStudent, int Solved);
+
+/// <summary>Whose turn a doubt is. One rule for the lists, the counts and the menu badge.</summary>
+public enum DoubtTurn { Teacher, Student, Done }
+
+public static class DoubtTurns
+{
+    /// <summary>
+    /// Solved: nobody. Answered or "is it solved?": the student reads and confirms. Being discussed: whoever did not
+    /// write last. Otherwise (new, assigned, asked again): the teacher.
+    /// </summary>
+    public static DoubtTurn Of(DoubtStatus status, bool? lastReplyByTeacher) => status switch
+    {
+        DoubtStatus.Resolved => DoubtTurn.Done,
+        DoubtStatus.Answered or DoubtStatus.PendingConfirmation => DoubtTurn.Student,
+        DoubtStatus.InProgress when lastReplyByTeacher == true => DoubtTurn.Student,
+        _ => DoubtTurn.Teacher,
+    };
+
+    public static DoubtTurn Of(DoubtListItemDto d) => Of(d.Status, d.LastReplyByTeacher);
+}
 public sealed record DoubtDetailDto(
     Guid Id, string Title, string Description, DoubtStatus Status, DoubtPriority Priority, bool IsPrivate,
     Guid StudentId, string StudentName, Guid? SubjectId, string? SubjectName, Guid? ChapterId, Guid? SessionId, string? SessionTitle,

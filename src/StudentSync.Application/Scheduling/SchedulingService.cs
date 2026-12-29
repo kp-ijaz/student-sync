@@ -592,7 +592,8 @@ public sealed class SchedulingService(
         s.Participants.Any(p => p.Status == ParticipantStatus.Active && p.Student!.Status != PersonStatus.Archived)
             ? s.Participants.Count(p => p.Status == ParticipantStatus.Active && p.Student!.Status != PersonStatus.Archived)
             : s.Participants.Count(p => p.Status == ParticipantStatus.Active),
-        s.DeliveryMode, s.MeetingUrl != null, s.SeriesId != null, null));
+        // Joined at the class's own link, else at the teacher's class link.
+        s.DeliveryMode, s.MeetingUrl != null || (s.Teacher.Status != PersonStatus.Archived && s.Teacher.MeetingUrl != null), s.SeriesId != null, null));
 
     public async Task<SessionDetailDto> GetAsync(Guid id, CancellationToken ct)
     {
@@ -601,6 +602,7 @@ public sealed class SchedulingService(
         {
             TeacherName = x.Teacher!.Status == PersonStatus.Archived ? DeletedPeople.TeacherName : x.Teacher.User!.FullName,
             TeacherPhotoFileId = x.Teacher.Status == PersonStatus.Archived ? null : x.Teacher.User!.PhotoFileId,
+            TeacherMeetingUrl = x.Teacher.Status == PersonStatus.Archived ? null : x.Teacher.MeetingUrl,
             BatchName = x.Batch != null ? x.Batch.Name : null,
             ArrangementTitle = x.Arrangement != null ? x.Arrangement.Title : null,
             CourseName = x.Course != null ? x.Course.Name : null,
@@ -631,8 +633,17 @@ public sealed class SchedulingService(
             s.SubjectId, detail.SubjectName, s.ChapterId, detail.ChapterTitle, s.DeliveryMode, s.MeetingProvider,
             s.Status == SessionStatus.Cancelled ? null : s.MeetingUrl, s.Location, s.Objectives, s.CancellationReason,
             canManage, canManage && user.Has(Permissions.AttendanceMark) && s.Status != SessionStatus.Cancelled,
-            count, participantDtos, RowVersions.Encode(s.RowVersion), photos.For(detail.TeacherPhotoFileId), s.CancelledBecause);
+            count, participantDtos, RowVersions.Encode(s.RowVersion), photos.For(detail.TeacherPhotoFileId), s.CancelledBecause,
+            CanStillBeJoined(s.Status, s.EndUtc, clock.UtcNow) ? s.MeetingUrl ?? detail.TeacherMeetingUrl : null);
     }
+
+    /// <summary>
+    /// Whether a class still hands out where to join it: while it is live, or booked and not over (with half an hour's
+    /// grace for a class that runs late). A teacher's class link is their permanent room, so it is not given out for
+    /// classes that are finished or cancelled: a student who stopped long ago cannot fetch it from an old class.
+    /// </summary>
+    public static bool CanStillBeJoined(SessionStatus status, DateTime endUtc, DateTime nowUtc) =>
+        status == SessionStatus.Live || (status == SessionStatus.Scheduled && endUtc > nowUtc.AddMinutes(-30));
 
     public async Task<IReadOnlyList<ScheduleChangeDto>> HistoryAsync(Guid id, CancellationToken ct)
     {
@@ -1180,7 +1191,7 @@ public sealed class SchedulingService(
         var sessions = await (await access.VisibleSessionsAsync(ct))
             .Where(s => s.EndUtc >= clock.UtcNow.AddDays(-30) && s.StartUtc <= clock.UtcNow.AddDays(180))
             .OrderBy(s => s.StartUtc).Take(1000)
-            .Select(s => new { s.Id, s.Title, s.StartUtc, s.EndUtc, s.Status, s.Location, s.MeetingUrl, Teacher = s.Teacher!.Status == PersonStatus.Archived ? DeletedPeople.TeacherName : s.Teacher.User!.FullName })
+            .Select(s => new { s.Id, s.Title, s.StartUtc, s.EndUtc, s.Status, s.Location, MeetingUrl = s.MeetingUrl ?? (s.Teacher!.Status == PersonStatus.Archived ? null : s.Teacher.MeetingUrl), Teacher = s.Teacher!.Status == PersonStatus.Archived ? DeletedPeople.TeacherName : s.Teacher.User!.FullName })
             .ToListAsync(ct);
         var sb = new StringBuilder();
         sb.Append("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//BellMates//Calendar//EN\r\nCALSCALE:GREGORIAN\r\n");
@@ -1192,7 +1203,7 @@ public sealed class SchedulingService(
             sb.Append($"DTSTART:{s.StartUtc:yyyyMMdd'T'HHmmss'Z'}\r\n");
             sb.Append($"DTEND:{s.EndUtc:yyyyMMdd'T'HHmmss'Z'}\r\n");
             sb.Append($"SUMMARY:{IcsEscape(s.Title)}\r\n");
-            sb.Append($"DESCRIPTION:{IcsEscape($"Teacher: {s.Teacher}" + (s.MeetingUrl is null ? "" : $"\nJoin: {s.MeetingUrl}"))}\r\n");
+            sb.Append($"DESCRIPTION:{IcsEscape($"Teacher: {s.Teacher}" + (s.MeetingUrl is null || !CanStillBeJoined(s.Status, s.EndUtc, clock.UtcNow) ? "" : $"\nJoin: {s.MeetingUrl}"))}\r\n");
             if (s.Location is not null) sb.Append($"LOCATION:{IcsEscape(s.Location)}\r\n");
             if (s.Status == SessionStatus.Cancelled) sb.Append("STATUS:CANCELLED\r\n");
             sb.Append("END:VEVENT\r\n");

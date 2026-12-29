@@ -1,0 +1,100 @@
+@implements IDisposable
+@* NextClassCard: the one thing a student opens the app for — their next class, when it is in their own time, and the
+   Join button. It is always on the home (not only in the last minutes): before the class it counts down and says when
+   Join opens; from 15 minutes before until the end it is the Join button; with no class link it says so plainly, whatever the class was booked as. It
+   re-draws itself every 20 seconds, so the button appears at class time without reloading the page. *@
+@{ var now = DateTime.UtcNow; }
+@if (Current(now) is not { } s)
+{
+    <section class="card next-card" aria-label="Next class">
+        <p class="all-clear"><Icon Name="check-circle" /> @EmptyText</p>
+    </section>
+}
+else
+{
+    var live = s.Status == SessionStatus.Live || (s.StartUtc <= now && s.EndUtc > now);
+    var joinable = TeachingRules.JoinableNow(s, now);
+    var opens = s.StartUtc - TeachingRules.JoinWindow;
+    <section class="card next-card @(live ? "live" : "")" aria-labelledby="next-card-title">
+        <div class="next-card-top">
+            <span class="agenda-flag @(live ? "live" : "next")">@(live ? "Live now" : "Next class")</span>
+            <span class="next-card-count">@Countdown(s, now, live)</span>
+        </div>
+        <h2 id="next-card-title" class="next-card-title">@s.Title</h2>
+        <p class="next-card-when">
+            <Icon Name="clock" /> <span>@TeachingRules.DayLabel(s.StartUtc, now, Tz) · @Clock(s.StartUtc)–@Clock(s.EndUtc)</span>
+            @if (ShowTeacher) { <span class="next-card-who">· with @People.ShortName(s.TeacherName)</span> }
+        </p>
+        @* Announced politely when it changes (Join opening), not every time the countdown ticks. *@
+        <div class="next-card-action" aria-live="polite">
+            @if (joinable)
+            {
+                <JoinButton SessionId="s.Id" Live="live" Title="@s.Title" Block="true" Version="_version" />
+            }
+            else if (s.HasMeetingLink)
+            {
+                <p class="next-card-note"><Icon Name="video" /> <span>Join opens here at @Clock(opens), 15 minutes before the class.</span></p>
+            }
+            else if (now >= opens)
+            {
+                <p class="next-card-note warn"><Icon Name="alert" /> <span>@MissingLinkNow @if (MessageHref is not null) { <a href="@MessageHref">@MessageLabel</a> }</span></p>
+            }
+            else
+            {
+                <p class="next-card-note"><Icon Name="video" /> <span>@MissingLinkLater</span></p>
+            }
+        </div>
+        <a class="next-card-more" href="@($"/sessions/{s.Id}")">Class details<span class="sr-only">: @s.Title</span></a>
+    </section>
+}
+
+@code {
+    [Parameter] public SessionListItemDto? Session { get; set; }
+    /// <summary>The classes after it, soonest first: when the next class ends, the card moves on by itself.</summary>
+    [Parameter] public IReadOnlyList<SessionListItemDto> Later { get; set; } = [];
+    [Parameter, EditorRequired] public string Tz { get; set; } = "UTC";
+    /// <summary>"· with Daniel" (students); off on a teacher's own home.</summary>
+    [Parameter] public bool ShowTeacher { get; set; } = true;
+    [Parameter] public string EmptyText { get; set; } = "No classes booked yet. Your centre books your classes; they will appear here.";
+    [Parameter] public string MissingLinkNow { get; set; } = "Your teacher has not added the class link yet. Join appears here as soon as it is added.";
+    /// <summary>Where "Message your teacher" goes; null leaves the link out.</summary>
+    [Parameter] public string? MessageHref { get; set; } = "/messages";
+    [Parameter] public string MessageLabel { get; set; } = "Message your teacher";
+    [Parameter] public string MissingLinkLater { get; set; } = "The Join button will appear here before the class.";
+
+    private System.Threading.Timer? _tick;
+    private int _version;
+
+    // The page fetched again (LiveRefresh): the Join button asks for the link again, so a link the teacher just changed,
+    // or one that could not be fetched a moment ago, is picked up without a reload.
+    protected override void OnParametersSet() => _version++;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender) _tick = new System.Threading.Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(20));
+    }
+
+    private SessionListItemDto? Current(DateTime now) => TeachingRules.NextClass(Later.Prepend(Session), now);
+
+    private string Clock(DateTime utc) => Time.ToLocal(utc, Tz).ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
+
+    private string Countdown(SessionListItemDto s, DateTime now, bool live)
+    {
+        if (live)
+        {
+            var since = (int)(now - s.StartUtc).TotalMinutes;
+            return since < 1 ? "Starting now" : $"Started {Span(since)} ago";
+        }
+        var left = (int)Math.Ceiling((s.StartUtc - now).TotalMinutes);
+        return left switch
+        {
+            <= 1 => "Starting now",
+            < 6 * 60 => $"Starts in {Span(left)}",
+            _ => TeachingRules.DayLabel(s.StartUtc, now, Tz),
+        };
+    }
+
+    private static string Span(int minutes) => minutes < 60 ? $"{minutes} min" : minutes % 60 == 0 ? $"{minutes / 60} h" : $"{minutes / 60} h {minutes % 60} min";
+
+    public void Dispose() => _tick?.Dispose();
+}

@@ -24,22 +24,31 @@ else
     [Parameter] public bool Small { get; set; }
     [Parameter] public bool Block { get; set; }
 
+    /// <summary>Changes when the page has fetched again: the link is asked for again, quietly.</summary>
+    [Parameter] public int Version { get; set; }
+
     private string? _url;
     private bool _missing;
-    private Guid _loaded;
+    private (Guid Session, int Version)? _loaded;
     private string Label => Live ? "Join live class" : "Join class";
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_loaded == SessionId) return;
-        _loaded = SessionId;
-        _url = null; _missing = false;
+        if (_loaded == (SessionId, Version)) return;
+        var sameClass = _loaded?.Session == SessionId;
+        _loaded = (SessionId, Version);
+        if (!sameClass) { _url = null; _missing = false; }
         try
         {
             var detail = await Api.GetAsync<SessionDetailDto>($"sessions/{SessionId}");
-            _url = string.IsNullOrWhiteSpace(detail.MeetingUrl) ? null : detail.MeetingUrl;
+            _url = string.IsNullOrWhiteSpace(detail.JoinUrl) ? null : detail.JoinUrl;
             _missing = _url is null;
         }
-        catch (ApiException) { _missing = true; }
+        catch (ApiException)
+        {
+            // A fetch that failed is not an answer: a link already on screen stays, and the next refresh asks again.
+            _loaded = null;
+            if (_url is null) _missing = true;
+        }
     }
 }

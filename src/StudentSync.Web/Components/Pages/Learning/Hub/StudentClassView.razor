@@ -35,9 +35,9 @@
         </ul>
         @if (JoinRules.JoinableNow(s, DateTime.UtcNow))
         {
-            <a class="btn btn-primary btn-pill btn-block st-join" href="@s.MeetingUrl" target="_blank" rel="noopener noreferrer"><Icon Name="video" /> @(s.Status == SessionStatus.Live ? "Join live class" : "Join class") <span class="sr-only">(opens in a new tab)</span></a>
+            <a class="btn btn-primary btn-pill btn-block st-join" href="@s.JoinUrl" target="_blank" rel="noopener noreferrer"><Icon Name="video" /> @(s.Status == SessionStatus.Live ? "Join live class" : "Join class") <span class="sr-only">(opens in a new tab)</span></a>
         }
-        else if (JoinRules.CanJoin(s.Status, !string.IsNullOrWhiteSpace(s.MeetingUrl)) && s.StartUtc > DateTime.UtcNow)
+        else if (JoinRules.CanJoin(s.Status, !string.IsNullOrWhiteSpace(s.JoinUrl)) && s.StartUtc > DateTime.UtcNow)
         {
             <p class="caption st-join-hint"><Icon Name="info" /> Join opens 15 minutes before the class starts.</p>
         }
@@ -51,16 +51,16 @@
     }
     <div class="card tight">
         <ul class="info-rows">
-            <li><IconTile Icon="clock" Size="md" /><div><span class="l">When (your time, @Tz)</span><span class="v">@ClassTimes.Range(s.StartUtc, s.EndUtc, Tz) · @duration</span></div></li>
+            <li><IconTile Icon="clock" Size="md" /><div><span class="l">When (@Time.ZoneName(Tz))</span><span class="v">@ClassTimes.Range(s.StartUtc, s.EndUtc, Tz) · @duration</span></div></li>
             @if (organiser is not null) { <li><IconTile Icon="globe" Size="md" /><div><span class="l">Organiser's time</span><span class="v">@organiser</span></div></li> }
             <li><IconTile Icon="user" Size="md" /><div><span class="l">Teacher</span><span class="v">@s.TeacherName</span></div></li>
             @if (s.SubjectName is not null) { <li><IconTile Icon="book-open" Size="md" /><div><span class="l">Subject</span><span class="v">@s.SubjectName@(s.ChapterTitle is null ? "" : $" · {s.ChapterTitle}")</span></div></li> }
             @if (s.BatchName is not null) { <li><IconTile Icon="users" Size="md" /><div><span class="l">Batch</span><span class="v">@s.BatchName</span></div></li> }
             @if (s.ArrangementTitle is not null) { <li><IconTile Icon="user-check" Size="md" /><div><span class="l">Arrangement</span><span class="v">@s.ArrangementTitle</span></div></li> }
             @if (!string.IsNullOrWhiteSpace(s.Location)) { <li><IconTile Icon="map-pin" Size="md" /><div><span class="l">Location</span><span class="v">@s.Location</span></div></li> }
-            @if (string.IsNullOrWhiteSpace(s.MeetingUrl) && s.DeliveryMode != DeliveryMode.InPerson && s.Status != SessionStatus.Cancelled)
+            @if (string.IsNullOrWhiteSpace(s.JoinUrl) && s.Status is SessionStatus.Scheduled or SessionStatus.Live && s.EndUtc > DateTime.UtcNow)
             {
-                <li><IconTile Icon="link" Size="md" Tone="slate" /><div><span class="l">Meeting link</span><span class="v">Not added yet</span></div></li>
+                <li><IconTile Icon="link" Size="md" Tone="slate" /><div><span class="l">Class link</span><span class="v">Not added yet. Your teacher adds it; Join then appears here.</span></div></li>
             }
         </ul>
     </div>

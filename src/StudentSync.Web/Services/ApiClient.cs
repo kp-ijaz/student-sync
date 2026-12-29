@@ -24,7 +24,16 @@ public sealed class ApiException(int status, string code, string message, IReadO
     public string Describe() => Errors is { Count: > 0 } e ? string.Join(" ", e.Values.SelectMany(v => v)) : Message;
 }
 
-public sealed record SessionTokens(string AccessToken, DateTime AccessExpiresUtc, string RefreshToken, DateTime RefreshExpiresUtc, CurrentUserDto User);
+/// <param name="User">The signed-in person as this session shows them: their time zone is this device's (DeviceZone) when known.</param>
+/// <param name="DeviceZone">The time zone of the device this session runs on; times on screen follow it, whatever other devices of the same account do.</param>
+/// <param name="AccountZone">The zone stored on the account (the last device used); notifications are worded in it.</param>
+public sealed record SessionTokens(string AccessToken, DateTime AccessExpiresUtc, string RefreshToken, DateTime RefreshExpiresUtc, CurrentUserDto User,
+    string? DeviceZone = null, string? AccountZone = null)
+{
+    /// <summary>New tokens or a new copy of the person, keeping this session's own time zone on screen.</summary>
+    public SessionTokens With(CurrentUserDto account) =>
+        this with { User = account with { TimeZoneId = DeviceZone ?? account.TimeZoneId }, AccountZone = account.TimeZoneId };
+}
 
 /// <summary>
 /// Server-side token store (backend-for-frontend). The browser only holds an HttpOnly cookie with an opaque session id;
@@ -101,7 +110,7 @@ public sealed class ApiClient(HttpClient http, SessionStore store, Authenticatio
                 throw new ApiException(401, "unauthenticated", "Your session has expired. Please sign in again.", null, null);
             }
             var fresh = (await response.Content.ReadFromJsonAsync<AuthResponse>(Json))!;
-            tokens = new SessionTokens(fresh.AccessToken, fresh.AccessTokenExpiresAtUtc, fresh.RefreshToken, fresh.RefreshTokenExpiresAtUtc, fresh.User);
+            tokens = (tokens with { AccessToken = fresh.AccessToken, AccessExpiresUtc = fresh.AccessTokenExpiresAtUtc, RefreshToken = fresh.RefreshToken, RefreshExpiresUtc = fresh.RefreshTokenExpiresAtUtc }).With(fresh.User);
             await store.SaveAsync(sid, tokens);
             return tokens;
         }
@@ -111,11 +120,8 @@ public sealed class ApiClient(HttpClient http, SessionStore store, Authenticatio
     public async Task<CurrentUserDto> MeAsync() => (await TokensAsync()).User;
 
     /// <summary>Replaces the session's tokens (after a password change revokes the previous refresh token).</summary>
-    public async Task ReplaceTokensAsync(AuthResponse auth)
-    {
-        var sid = await SidAsync();
-        await store.SaveAsync(sid, new SessionTokens(auth.AccessToken, auth.AccessTokenExpiresAtUtc, auth.RefreshToken, auth.RefreshTokenExpiresAtUtc, auth.User));
-    }
+    public Task ReplaceTokensAsync(AuthResponse auth) => ChangeAsync(t =>
+        ((t ?? new SessionTokens("", default, "", default, auth.User)) with { AccessToken = auth.AccessToken, AccessExpiresUtc = auth.AccessTokenExpiresAtUtc, RefreshToken = auth.RefreshToken, RefreshExpiresUtc = auth.RefreshTokenExpiresAtUtc }).With(auth.User));
 
     /// <summary>Unauthenticated call used to re-establish tokens with new credentials.</summary>
     public async Task<AuthResponse> LoginAsync(LoginRequest request)
@@ -125,10 +131,35 @@ public sealed class ApiClient(HttpClient http, SessionStore store, Authenticatio
         return (await response.Content.ReadFromJsonAsync<AuthResponse>(Json))!;
     }
 
-    public async Task UpdateCachedUserAsync(CurrentUserDto user)
+    public Task UpdateCachedUserAsync(CurrentUserDto user) => ChangeAsync(t => t?.With(user));
+
+    /// <summary>The zone stored on the account, which another device or the admin may have changed since this session began.</summary>
+    public async Task<string> AccountZoneAsync()
+    {
+        var t = await TokensAsync();
+        return t.AccountZone ?? t.User.TimeZoneId;
+    }
+
+    /// <summary>
+    /// This session's device is in <paramref name="zone"/> and the account has taken it (<paramref name="account"/> is the
+    /// API's answer). The session shows that zone from now on, and asks for a new access token on its next call, because
+    /// the API works out "today" from the zone inside the token.
+    /// </summary>
+    public Task UseDeviceZoneAsync(CurrentUserDto account, string zone) =>
+        ChangeAsync(t => t is null ? null : (t with { DeviceZone = zone, AccessExpiresUtc = DateTime.UtcNow }).With(account));
+
+    // Every change to the stored session goes through the same gate as the token refresh: a refresh that lands between a
+    // read and a write would otherwise be undone, leaving a used-up refresh token and a signed-out person.
+    private async Task ChangeAsync(Func<SessionTokens?, SessionTokens?> change)
     {
         var sid = await SidAsync();
-        if (await store.GetAsync(sid) is { } t) await store.SaveAsync(sid, t with { User = user });
+        var gate = SessionStore.LockFor(sid);
+        await gate.WaitAsync();
+        try
+        {
+            if (change(await store.GetAsync(sid)) is { } next) await store.SaveAsync(sid, next);
+        }
+        finally { gate.Release(); }
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, HttpContent? content, CancellationToken ct, string? idempotencyKey = null)
