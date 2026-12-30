@@ -1,0 +1,19 @@
+@inject ApiClient Api
+@inject IConfiguration Config
+
+@* A small preview of a private picture (a short-lived, user-bound link, as everywhere). Decorative: the name is beside it. *@
+@if (_src is not null) { <img class="file-thumb" src="@_src" alt="" /> } else { <span class="file-thumb" aria-hidden="true"><Icon Name="image" /></span> }
+
+@code {
+    [Parameter, EditorRequired] public Guid FileId { get; set; }
+    private string? _src;
+    private Guid _loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (FileId == _loaded) return;
+        _loaded = FileId; _src = null;
+        try { _src = await Api.FileUrlAsync(FileId, Config["Api:PublicBaseUrl"]!); }
+        catch (Exception) { /* the icon stays */ }
+    }
+}

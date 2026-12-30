@@ -1,4 +1,11 @@
+using System.Buffers.Binary;
 using System.Net;
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using StudentSync.Application.Common;
+using StudentSync.Application.Content;
+using StudentSync.Infrastructure.Persistence;
 using System.Net.Http.Json;
 using StudentSync.Contracts;
 using StudentSync.Domain.Content;
@@ -12,7 +19,39 @@ namespace StudentSync.IntegrationTests;
 /// </summary>
 public sealed class NoteFilesTests(ApiFixture api)
 {
-    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+    // Structurally valid pictures (the server never decodes pixels, but it reads the structure to remove metadata).
+    private static byte[] Chunk(string type, byte[] data)
+    {
+        var c = new byte[12 + data.Length];
+        BinaryPrimitives.WriteUInt32BigEndian(c, (uint)data.Length);
+        Encoding.ASCII.GetBytes(type).CopyTo(c, 4);
+        data.CopyTo(c, 8);
+        return c;
+    }
+    private static readonly byte[] Png =
+    [
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        .. Chunk("IHDR", [0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0]), .. Chunk("IDAT", [0x78, 0x9C, 1, 2, 3]), .. Chunk("IEND", []),
+    ];
+    private static byte[] Segment(byte marker, byte[] payload)
+    {
+        var seg = new byte[4 + payload.Length];
+        seg[0] = 0xFF; seg[1] = marker;
+        BinaryPrimitives.WriteUInt16BigEndian(seg.AsSpan(2), (ushort)(payload.Length + 2));
+        payload.CopyTo(seg, 4);
+        return seg;
+    }
+    /// <summary>A small JPEG carrying where it was taken, as a phone camera writes it.</summary>
+    private static readonly byte[] JpegWithGps =
+    [
+        0xFF, 0xD8,
+        .. Segment(0xE0, [.. "JFIF\0"u8, 1, 1, 0, 0, 1, 0, 1, 0, 0]),
+        .. Segment(0xE1, [.. "Exif\0\0"u8, .. "GPSLatitude=25.2048;GPSLongitude=55.2708"u8]),
+        .. Segment(0xDB, [0, .. Enumerable.Range(1, 64).Select(i => (byte)i)]),
+        .. Segment(0xC0, [8, 0, 16, 0, 16, 1, 1, 0x11, 0]),
+        .. Segment(0xDA, [1, 1, 0, 0, 63, 0]),
+        0x12, 0x34, 0xFF, 0x00, 0x56, 0xFF, 0xD9,
+    ];
     // "....ftypisom": the start of an MP4 file.
     private static readonly byte[] Mp4 = [0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6F, 0x6D, 0, 0, 0, 0];
 
@@ -156,5 +195,85 @@ public sealed class NoteFilesTests(ApiFixture api)
         Assert.True((await w.Teacher.DeleteRaw($"notes/{first}")).IsSuccessStatusCode);
         Assert.Equal(HttpStatusCode.NotFound, await Link(w.Teacher, one.Id));
         Assert.Equal(HttpStatusCode.NotFound, await Link(w.Admin, three.Id));
+    }
+
+    [Fact]
+    public async Task A_photo_loses_where_it_was_taken_and_an_older_copy_of_the_note_cannot_take_files_off()
+    {
+        var w = await SetUp();
+
+        // A phone photo says where it was taken (a board photographed at the teacher's home): that never reaches a student.
+        var photo = await Upload(w.Teacher, JpegWithGps, "image/jpeg", "board.jpg");
+        var id = (await w.Teacher.Post<IdResponse>($"sessions/{w.Session}/notes", new SaveNoteRequest($"Photo {w.Tag}", "Text.", NoteVisibility.Participants, false, null, [photo.Id]))).Id;
+        await w.Teacher.Post($"notes/{id}/publish");
+        var link = await w.Student.Get<FileLinkDto>($"files/{photo.Id}/link");
+        var bytes = await (await api.Anonymous().GetAsync(link.Url)).Content.ReadAsByteArrayAsync();
+        Assert.True(bytes.Length > 20 && bytes[0] == 0xFF && bytes[1] == 0xD8);
+        Assert.DoesNotContain("GPS", Encoding.ASCII.GetString(bytes));
+        Assert.DoesNotContain("Exif", Encoding.ASCII.GetString(bytes));
+        Assert.False((await UploadRaw(w.Teacher, [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3], "image/jpeg", "broken.jpg")).IsSuccessStatusCode);
+
+        // The teacher and the admin both have the note open. The admin adds a picture; the teacher's older copy is then
+        // refused, so the admin's picture is not quietly taken off again.
+        var stale = await Note(w.Teacher, w.Session, id);
+        var added = await Upload(w.Admin, Png, "image/png", "from-admin.png");
+        var adminCopy = await Note(w.Admin, w.Session, id);
+        await w.Admin.Put($"notes/{id}", new SaveNoteRequest(adminCopy.Title, adminCopy.BodyMarkdown, adminCopy.Visibility, false, adminCopy.RowVersion, [photo.Id, added.Id]));
+        var late = await w.Teacher.PutRaw($"notes/{id}", new SaveNoteRequest(stale.Title, stale.BodyMarkdown, stale.Visibility, false, stale.RowVersion, [photo.Id]));
+        Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
+        Assert.Equal(2, (await Note(w.Teacher, w.Session, id)).Attachments.Count);
+
+        // Unpublished again: the student's link to a file stops with the note.
+        await w.Teacher.Post($"notes/{id}/unpublish");
+        Assert.Equal(HttpStatusCode.NotFound, await Link(w.Student, photo.Id));
+    }
+
+    [Fact]
+    public async Task Files_of_a_note_that_was_never_saved_are_cleared_and_removed_files_leave_storage()
+    {
+        var w = await SetUp();
+        var abandoned = await Upload(w.Teacher, Png, "image/png", "abandoned.png");
+        var fresh = await Upload(w.Teacher, Png, "image/png", "fresh.png");
+        var kept = await Upload(w.Teacher, Png, "image/png", "kept.png");
+        var dropped = await Upload(w.Teacher, Png, "image/png", "dropped.png");
+        var note = (await w.Teacher.Post<IdResponse>($"sessions/{w.Session}/notes", new SaveNoteRequest($"Kept {w.Tag}", "Text.", NoteVisibility.Participants, false, null, [kept.Id, dropped.Id]))).Id;
+        var saved = await Note(w.Teacher, w.Session, note);
+        await w.Teacher.Put($"notes/{note}", new SaveNoteRequest(saved.Title, saved.BodyMarkdown, saved.Visibility, false, saved.RowVersion, [kept.Id]));
+
+        var tenant = w.Teacher.Auth.User.TenantId!.Value;
+        async Task<T> InTenant<T>(Func<IServiceProvider, Task<T>> work)
+        {
+            using var scope = api.Factory.Services.CreateScope();
+            using var _ = scope.ServiceProvider.GetRequiredService<ITenantContext>().BeginScope(tenant);
+            return await work(scope.ServiceProvider);
+        }
+        Task<int> Purge() => InTenant(sp => sp.GetRequiredService<ContentService>().PurgeNoteFilesAsync(sp.GetRequiredService<IFileStorage>(), CancellationToken.None));
+        Task<int> Age(Guid file, bool deleted, int days) => InTenant(sp => deleted
+            ? sp.GetRequiredService<AppDbContext>().Files.Where(f => f.Id == file).ExecuteUpdateAsync(u => u.SetProperty(f => f.DeletedAtUtc, DateTime.UtcNow.AddDays(-days)))
+            : sp.GetRequiredService<AppDbContext>().Files.Where(f => f.Id == file).ExecuteUpdateAsync(u => u.SetProperty(f => f.CreatedAtUtc, DateTime.UtcNow.AddDays(-days))));
+        Task<string> Key(Guid file) => InTenant(sp => sp.GetRequiredService<AppDbContext>().Files.Where(f => f.Id == file).Select(f => f.StorageKey).SingleAsync());
+
+        // Four days later: the file whose note was never saved is retired; a file just uploaded and a file on a note stay.
+        await Age(abandoned.Id, deleted: false, 4);
+        await Age(kept.Id, deleted: false, 4);
+        await Purge();
+        Assert.Equal(HttpStatusCode.NotFound, await Link(w.Teacher, abandoned.Id));
+        Assert.Equal(HttpStatusCode.OK, await Link(w.Teacher, fresh.Id));
+        Assert.Equal(HttpStatusCode.OK, await Link(w.Teacher, kept.Id));
+
+        // A file taken off its note keeps its bytes for a week, then they are removed; the record stays.
+        var before = await Key(dropped.Id);
+        await Purge();
+        Assert.Equal(before, await Key(dropped.Id));
+        await Age(dropped.Id, deleted: true, 8);
+        await Age(abandoned.Id, deleted: true, 8);
+        await Purge();
+        Assert.StartsWith("purged/", await Key(dropped.Id));
+        Assert.StartsWith("purged/", await Key(abandoned.Id)); // two purged files: their keys stay unique
+        await Assert.ThrowsAnyAsync<Exception>(() => InTenant(async sp => { await using var stream = await sp.GetRequiredService<IFileStorage>().OpenReadAsync(before, CancellationToken.None); return 0; }));
+        Assert.Equal(HttpStatusCode.OK, await Link(w.Teacher, kept.Id));
+        // Running it again finds nothing more to do for these files.
+        await Purge();
+        Assert.StartsWith("purged/", await Key(dropped.Id));
     }
 }

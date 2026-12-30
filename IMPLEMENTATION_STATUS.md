@@ -822,3 +822,29 @@ it beside the address.
 Limits: nothing was tried on a real phone (Android Chrome, iPhone Home Screen app). A video is stored and played as it
 was uploaded (no conversion), so a clip in a format the viewer's browser cannot play will not play. Notes saved for
 offline keep their text only. The student Library lists notes by title and links to the class for the files.
+
+### Second pass (2026-12-30, later the same day)
+
+| Item | Status | Verified by |
+|---|---|---|
+| People ▸ Notifications on devices: who is reached, who is not and why, what to tell them (admin only, no device address) | Done | `DeviceReachTests`, `device-reach.mjs` |
+| Large JPEG/WebP photos are redrawn at most 2400 px before upload (note files) | Done | `note-files.mjs` (8.7 MB became 2.5 MB) |
+| A pasted picture is attached to the note being written | Done | `note-files.mjs` |
+| Previews of chosen pictures in the note form; file count in the student Library | Done | `note-files.mjs` (previews); Library count by build only |
+| Files of a note that was never saved are retired after three days; bytes of retired note files removed after a week | Done | `NoteFilesTests` |
+| Fixed: the video and file icons in the note form's file list were drawn full width | Done | screenshot |
+
+Not done: HEIC photos are not converted (iPhones hand over JPEG when a page asks for pictures); PNG pictures are sent as
+they are; nothing was tried on a real phone.
+
+### After an independent review (2026-12-30)
+
+No way was found for anyone to open a note file or the reach list they should not. Fixed from the review: text pasted
+from a document is pasted as text (it used to upload a picture of itself); note pictures are loaded at once and opened
+at full size through a fresh link (links last five minutes); saving an older copy of a note no longer takes off files
+somebody else added (409); JPEG and PNG note pictures lose their metadata on the server (25 MB a picture); the strip
+stays to say "Notifications are on" after Allow; "blocked" instructions fit an installed app; only JPEG photos are
+redrawn; a failed step in an upload never leaves it "Uploading…"; unsaved files are kept three days, not one.
+Left as is: a video paused for more than 30 minutes needs the page reloaded; location inside a video file is not
+removed; a 48-megapixel photo is decoded at full size in the browser before it is made smaller; the reach list stops
+at 2000 people; the strips for blocked or unsupported devices come back 14 days after "Not now".

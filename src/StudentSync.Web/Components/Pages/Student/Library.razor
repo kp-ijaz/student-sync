@@ -14,7 +14,7 @@
 </div>
 <div class="card">
     <DataView Loading="_loading" Error="_error" OnRetry="Load" IsEmpty="Count == 0" EmptyTitle="Nothing here yet" EmptyIcon="book">
-        @if (_tab == "notes") { <ul class="list">@foreach (var n in _notes) { <li><a href="/sessions/@n.SessionId?tab=notes"><strong>@n.Title</strong></a><div class="caption">@n.AuthorName · <LocalTime Utc="n.PublishedAtUtc ?? n.UpdatedAtUtc" Tz="@Tz" Format="date" />@(n.Source == ContentSource.AiApproved ? " · AI-assisted, teacher approved" : "")</div></li> }</ul> }
+        @if (_tab == "notes") { <ul class="list">@foreach (var n in _notes) { <li><a href="/sessions/@n.SessionId?tab=notes"><strong>@n.Title</strong></a><div class="caption">@n.AuthorName · <LocalTime Utc="n.PublishedAtUtc ?? n.UpdatedAtUtc" Tz="@Tz" Format="date" />@(n.Source == ContentSource.AiApproved ? " · AI-assisted, teacher approved" : "")@(n.Attachments.Count switch { 0 => "", 1 => " · 1 file", var c => $" · {c} files" })</div></li> }</ul> }
         @if (_tab == "recordings") { <ul class="list">@foreach (var r in _recordings) { <li class="row-between"><div><a href="/sessions/@r.SessionId?tab=recordings"><strong>@r.Title</strong></a><div class="caption">@r.SessionTitle</div></div>@if (r.Completed) { <span class="badge green">Watched</span> }</li> }</ul> }
         @if (_tab == "materials") { <ul class="list">@foreach (var m in _materials) { <li class="row-between"><div><strong>@m.Title</strong><div class="caption">@(m.SessionTitle ?? m.SubjectName)</div></div>
             @if (m.Url is not null) { <a class="btn btn-secondary btn-sm" href="@m.Url" target="_blank" rel="noopener noreferrer">Open</a> } else if (m.File is { } f) { <FileButton FileId="f.Id" Label="Download" /> }</li> }</ul> }

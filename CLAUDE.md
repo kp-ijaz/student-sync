@@ -151,12 +151,17 @@ First verify compatibility with the existing repository and the master specifica
   answer to a tap. **The question is the device's own (owner request 2026-12-30):** it is asked on the first tap in the
   app after signing in and on "Turn on"; a closed question is not repeated for a week; whatever the answer (open,
   closed, blocked, iPhone not on the Home Screen, a browser that cannot) the strip and Profile say what happened and
-  what to do, never nothing. Covered by `PushTests`, `WebPushTests` and `push-notifications.mjs`.
+  what to do, never nothing. The admin sees who is reached at People ▸ Notifications on devices (`/admin/devices`,
+  `GET notifications/reach`, `users.manage`): a count and a date per person, never a device's address, deleted people
+  left out. Covered by `DeviceReachTests` and `device-reach.mjs`. Covered by `PushTests`, `WebPushTests` and `push-notifications.mjs`.
 - **Pictures and videos on class notes (owner request 2026-12-30):** a lesson note is words, files or both: up to 10
   pictures, videos or PDFs (200 MB each, `FilePurpose.NoteAttachment`, `SessionNoteAttachment`), uploaded by the browser
   at `/upload/notes`. A file follows its note: read by whoever runs the class, and by the people of the class only once
-  the note is published to participants; removed from the note or deleted with it, its link stops. Covered by
-  `NoteFilesTests` and `note-files.mjs`.
+  the note is published to participants; removed from the note or deleted with it, its link stops. Large photos are
+  made lighter in the browser before sending, a pasted picture is attached, and a JPEG or PNG loses its metadata
+  (where it was taken) on the server, as profile photos do (25 MB a picture). Housekeeping (nightly, with recording
+  retention): a file whose note was never saved is retired after three days; a retired note file's bytes are removed after
+  a week (`PurgeNoteFilesAsync`). Covered by `NoteFilesTests` and `note-files.mjs`.
 - **The class day (owner request 2026-12-29):** times follow the device a person is using: the account's time zone is
   set from the device (`PUT me/time-zone`), there is no zone picker for people, and times inside notifications are written
   in the reader's zone and say which zone (`NotificationTimes`). Each signed-in device shows its own zone (kept in its

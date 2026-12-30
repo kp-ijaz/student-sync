@@ -1,0 +1,76 @@
+@page "/admin/devices"
+@attribute [Authorize(Roles = "InstitutionAdmin")]
+@inherits AppPage
+
+@* People ▸ Notifications on devices (admin only): who receives notifications on a phone or computer, and who still has
+   to turn them on. Only a count and a date per person: a device's address is never shown. *@
+<AppTitle Value="Notifications on devices" />
+<PageHeader Title="Notifications on devices" Subtitle="Class reminders, messages and results reach a person's phone only after they allow notifications on it. This list shows who has, and who still needs to." />
+
+<DataView Loading="_data is null && _error is null" Error="_error" OnRetry="LoadAsync" IsEmpty="_data?.Items.Count == 0" EmptyTitle="Nobody can sign in yet" EmptyText="People appear here once they have an account." EmptyIcon="bell">
+    @if (_data is { } d)
+    {
+        <div class="card" id="reach-summary">
+            <div class="row-between">
+                <div>
+                    <h2 style="margin:0">@d.Reached of @d.People @(d.People == 1 ? "person gets" : "people get") notifications on a device</h2>
+                    <p class="muted small" style="margin:4px 0 0">Counted now, among everyone who can sign in. Deleted students and teachers are not counted. Signing out takes a device off the list until the person signs in again.</p>
+                </div>
+                <div style="min-width:200px"><Choice TValue="string" Label="Show" Options="Filters" @bind-Value="_show" /></div>
+            </div>
+            <div class="progress-bar" role="img" aria-label="@d.Reached of @d.People people reached" style="margin-top:12px"><span style="width:@(d.People == 0 ? 0 : d.Reached * 100 / d.People)%"></span></div>
+        </div>
+        @if (d.Reached < d.People)
+        {
+            <div class="info-panel" id="reach-how">
+                <strong>What to tell someone who is not getting notifications</strong>
+                <ol style="margin:8px 0 0;padding-left:20px">
+                    <li>Open the app and tap anywhere. The phone asks “Allow notifications?”: choose <strong>Allow</strong>.</li>
+                    <li>No question? Open <strong>Profile</strong>, then <strong>This device</strong>, and press <strong>Turn on notifications</strong>. It says what to do if the phone has them blocked.</li>
+                    <li>On an iPhone or iPad, first add the app to the Home Screen (Share, then “Add to Home Screen”) and open it from there.</li>
+                    <li>Press <strong>Send a test</strong> on Profile to see one arrive.</li>
+                </ol>
+            </div>
+        }
+        var rows = Shown(d).ToList();
+        @if (rows.Count == 0) { <p class="muted">Nobody in this group.</p> }
+        else
+        {
+            <div class="table-wrap"><table class="table stack-mobile" id="reach-table">
+                <thead><tr><th>Person</th><th>On a device</th><th>Device last used</th><th>Last sign-in</th></tr></thead>
+                <tbody>
+                    @foreach (var p in rows)
+                    {
+                        var (tone, label, hint) = Status(p);
+                        <tr>
+                            <td data-label="Person"><strong>@p.Name</strong><div class="caption">@StatusStyles.RoleLabel(p.Role)</div></td>
+                            <td data-label="On a device"><span class="badge @tone">@label</span>@if (hint is not null) { <div class="caption">@hint</div> }</td>
+                            <td data-label="Device last used" class="small">@(p.DeviceLastSeenAtUtc is { } seen ? Time.Short(seen, Tz) : "—")</td>
+                            <td data-label="Last sign-in" class="small">@(p.LastLoginAtUtc is { } t ? Time.Short(t, Tz) : "Never")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+    }
+</DataView>
+
+@code {
+    private DeviceReachSummaryDto? _data;
+    private ApiException? _error;
+    private string _show = "all";
+    private static readonly IReadOnlyList<Choice<string>.Option> Filters =
+        [new("all", "Everyone"), new("off", "Not getting notifications"), new("on", "Getting notifications")];
+
+    protected override async Task LoadAsync() => (_data, _error) = await Fetch(() => Api.GetAsync<DeviceReachSummaryDto>("notifications/reach"));
+
+    private IEnumerable<DeviceReachDto> Shown(DeviceReachSummaryDto d) =>
+        _show == "off" ? d.Items.Where(i => !i.Reached) : _show == "on" ? d.Items.Where(i => i.Reached) : d.Items;
+
+    // What the centre can do about it decides the wording: nothing to do, ask them to allow, or they chose it themselves.
+    private static (string Tone, string Label, string? Hint) Status(DeviceReachDto p) =>
+        p.Reached ? ("green", "On", p.Devices > 1 ? $"{p.Devices} devices" : null)
+        : p.SwitchedOff ? ("slate", "Switched off", "Their own choice, in Profile ▸ Notifications.")
+        : p.LastLoginAtUtc is null ? ("slate", "Not yet", "Has not signed in yet.")
+        : ("orange", "Not turned on", "No device is signed in with notifications allowed. Ask them to sign in and allow.");
+}

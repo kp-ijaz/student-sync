@@ -91,6 +91,9 @@ public sealed class ContentService(
     private async Task SetAttachmentsAsync(SessionNote note, IReadOnlyList<Guid>? fileIds, CancellationToken ct)
     {
         if (fileIds is null) return;
+        // The file list is part of the note: a save that changes only the files still moves the note's version, so
+        // somebody saving an older copy is told, and does not quietly take another person's files off.
+        RowVersions.Touch(db, note);
         var wanted = fileIds.Distinct().ToList();
         if (wanted.Count > SessionNoteAttachment.MaxPerNote) throw RequestValidationException.For("attachmentIds", $"A note can hold {SessionNoteAttachment.MaxPerNote} files.");
         var have = await db.NoteAttachments.Where(a => a.NoteId == note.Id).ToListAsync(ct);
@@ -463,6 +466,41 @@ public sealed class ContentService(
             audit.Record("recording.retention_deleted", "ClassRecording", rec.Id, rec.Title);
         }
         await db.SaveChangesAsync(ct);
-        return expired.Count;
+        return expired.Count + await PurgeNoteFilesAsync(storage, ct);
+    }
+
+    /// <summary>How long a file uploaded for a note may wait for the note to be saved.</summary>
+    public static readonly TimeSpan UnattachedNoteFileLife = TimeSpan.FromHours(72);
+    /// <summary>How long the bytes of a file taken off a note (or deleted with it) are kept before they are removed for good.</summary>
+    public static readonly TimeSpan RetiredNoteFileGrace = TimeSpan.FromDays(7);
+    private const string PurgedKey = "purged/";
+
+    /// <summary>
+    /// Housekeeping for note files, so abandoned videos do not fill the disk: a file uploaded for a note that was never
+    /// saved is retired after three days, and the stored bytes of a retired note file are removed a week later (the record
+    /// stays, its storage key marked as purged). Runs per tenant with the nightly retention job.
+    /// </summary>
+    public async Task<int> PurgeNoteFilesAsync(IFileStorage storage, CancellationToken ct)
+    {
+        var now = clock.UtcNow;
+        var waitedSince = now - UnattachedNoteFileLife;
+        var unattached = await db.Files.Where(f => f.Purpose == FilePurpose.NoteAttachment && f.DeletedAtUtc == null && f.CreatedAtUtc < waitedSince
+            && !db.NoteAttachments.Any(a => a.FileId == f.Id)).OrderBy(f => f.CreatedAtUtc).Take(200).ToListAsync(ct);
+        foreach (var f in unattached) f.DeletedAtUtc = now;
+
+        var retiredBefore = now - RetiredNoteFileGrace;
+        var retired = await db.Files.Where(f => f.Purpose == FilePurpose.NoteAttachment && f.DeletedAtUtc != null && f.DeletedAtUtc < retiredBefore && !f.StorageKey.StartsWith(PurgedKey))
+            .OrderBy(f => f.DeletedAtUtc).Take(200).ToListAsync(ct);
+        foreach (var f in retired)
+        {
+            await storage.DeleteAsync(f.StorageKey, ct);
+            f.StorageKey = PurgedKey + f.Id.ToString("N"); // storage keys are unique
+        }
+        if (unattached.Count + retired.Count > 0)
+        {
+            audit.Record("note_files.purged", "StoredFile", null, $"{unattached.Count} never attached, {retired.Count} removed from storage");
+            await db.SaveChangesAsync(ct);
+        }
+        return unattached.Count + retired.Count;
     }
 }

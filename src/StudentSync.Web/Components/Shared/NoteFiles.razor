@@ -1,8 +1,10 @@
 @inject ApiClient Api
 @inject IConfiguration Config
+@inject IJSRuntime JS
+@inject ToastService Toasts
 
 @* The pictures, videos and PDFs added to a lesson note. Every file is private: a short-lived, user-bound link is asked
-   for (a picture's when the note is shown, a video's when Play is pressed, so the link is fresh), and the API refuses
+   for (a picture's when the note is shown and again when it is opened at full size, a video's when Play is pressed), and the API refuses
    it to anyone who may not read the note. *@
 @if (Files.Count > 0)
 {
@@ -11,7 +13,7 @@
         {
             if (IsImage(f))
             {
-                if (_src.TryGetValue(f.Id, out var src)) { <a href="@src" target="_blank" rel="noopener" class="note-file-image" title="Open @f.FileName"><img src="@src" alt="@f.FileName" loading="lazy" /></a> }
+                if (_src.TryGetValue(f.Id, out var src)) { <button type="button" class="note-file-image" title="Open @f.FileName at full size" @onclick="() => Open(f)"><img src="@src" alt="@f.FileName" /></button> }
                 else if (_failed.Contains(f.Id)) { <p class="caption">@f.FileName could not be loaded.</p> }
                 else { <div class="sk note-file-image" style="height:160px" role="img" aria-label="Loading picture"></div> }
             }
@@ -43,11 +45,18 @@
         await Task.WhenAll(Files.Where(f => IsImage(f) && !_src.ContainsKey(f.Id) && !_failed.Contains(f.Id)).Select(Load).ToList());
     }
 
+    // A link lasts a few minutes: the picture on the page was fetched at once, and the full size is asked for afresh.
+    private async Task Open(FileDto f)
+    {
+        try { await JS.InvokeVoidAsync("ss.openUrl", await Api.FileUrlAsync(f.Id, Config["Api:PublicBaseUrl"]!)); }
+        catch (Exception ex) { Toasts.Error(ex); }
+    }
+
     private async Task Load(FileDto f)
     {
         if (!_loading.Add(f.Id)) return;
         try { _src[f.Id] = await Api.FileUrlAsync(f.Id, Config["Api:PublicBaseUrl"]!); }
-        catch (ApiException) { _failed.Add(f.Id); }
+        catch (Exception) { _failed.Add(f.Id); } // also a timeout: the page stays, the file says it could not be loaded
         finally { _loading.Remove(f.Id); }
     }
 }

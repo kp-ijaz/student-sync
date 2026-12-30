@@ -24,6 +24,10 @@
     [Parameter] public long? MaxBytes { get; set; }
     /// <summary>Attachments: how many files one choice may send.</summary>
     [Parameter] public int Files { get; set; } = 1;
+    /// <summary>Attachments: large photos are made smaller in the browser before they are sent (a phone photo is 5 to 12 MB).</summary>
+    [Parameter] public bool ShrinkPhotos { get; set; }
+    /// <summary>Attachments: a picture pasted while the input is on the page is sent too (a screenshot, a copied image).</summary>
+    [Parameter] public bool Paste { get; set; }
 
     /// <summary>True from the start of an upload until it ends, fails or is cancelled.</summary>
     public bool Active { get; private set; }
@@ -42,7 +46,7 @@
     {
         if (!firstRender || For is null || Url is null) return;
         _self ??= DotNetObjectReference.Create(this);
-        await JS.InvokeVoidAsync("ss.upload.attach", new { bar = Id, input = For, url = Url, fields = Fields, max = MaxBytes, files = Files }, _self);
+        await JS.InvokeVoidAsync("ss.upload.attach", new { bar = Id, input = For, url = Url, fields = Fields, max = MaxBytes, files = Files, shrink = ShrinkPhotos, paste = Paste }, _self);
     }
 
     /// <summary>Starts sending the file chosen in the input. Returns what is wrong when it cannot start (no file, too large), else null.</summary>

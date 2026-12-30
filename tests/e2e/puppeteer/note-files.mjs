@@ -42,6 +42,10 @@ const picture = path.join(dir, `board ${tag}.png`), video = path.join(dir, `work
 fs.copyFileSync(path.resolve(here, "../../../src/StudentSync.Web/wwwroot/icons/icon-192.png"), picture);
 fs.writeFileSync(pdf, "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n");
 fs.writeFileSync(words, "not a picture");
+// A photo the size a phone takes (about 12 megapixels of noise, so it does not compress away).
+let bigPhoto = path.join(dir, `phone photo ${tag}.jpg`);
+try { execFileSync(process.env.FFMPEG ?? "ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "nullsrc=s=4000x3000,geq=random(1)*255:128:128", "-frames:v", "1", "-q:v", "2", "-y", bigPhoto]); }
+catch { bigPhoto = null; }
 let playable = true;
 try { execFileSync(process.env.FFMPEG ?? "ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=2:size=320x240:rate=10", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-y", video]); }
 catch { playable = false; fs.writeFileSync(video, Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypisom"), Buffer.alloc(64)])); }
@@ -84,6 +88,39 @@ try {
   check("teacher: each file has a remove button with its name", await t.evaluate(() => [...document.querySelectorAll("#note-file-list button")].every((b) => /^Remove /.test(b.getAttribute("aria-label")))));
   await screenshot(t, "note-files-editor-desktop");
   await axe(t, "note editor");
+
+  // ---- 1b. a large photo is made lighter before it is sent; a pasted picture is attached ----
+  if (bigPhoto) {
+    await input.uploadFile(bigPhoto);
+    await waitListed(t, 4);
+    const light = await t.evaluate(() => { const li = [...document.querySelectorAll("#note-file-list li")].at(-1); return { name: li.querySelector(".note-file-name").textContent.trim(), size: li.querySelector(".caption").textContent.trim() }; });
+    const mb = / MB$/.test(light.size) ? parseFloat(light.size) : parseFloat(light.size) / 1000;
+    check("teacher: a large photo is made lighter before it is sent", light.name.endsWith(".jpg") && mb < fs.statSync(bigPhoto).size / 1e6 / 2, `${(fs.statSync(bigPhoto).size / 1e6).toFixed(1)} MB chosen, ${light.size} stored as ${light.name}`);
+    await t.evaluate(() => [...document.querySelectorAll("#note-file-list button")].at(-1).click());
+    await sleep(300);
+  }
+  else check("(skipped: no ffmpeg here to make a phone-sized photo)", true);
+  // Text copied from a spreadsheet carries a picture of itself: it stays text and nothing is uploaded.
+  const kept = await t.evaluate((bytes) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "x\ty");
+    data.items.add(new File([new Uint8Array(bytes)], "image.png", { type: "image/png" }));
+    return document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, [...fs.readFileSync(picture)]);
+  await sleep(1500);
+  check("teacher: pasted text that carries a picture of itself stays text", kept === true && (await listed(t)).length === 3);
+  await t.evaluate(async (bytes) => {
+    const data = new DataTransfer();
+    data.items.add(new File([new Uint8Array(bytes)], "image.png", { type: "image/png" }));
+    document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, [...fs.readFileSync(picture)]);
+  const pasted = await waitListed(t, 4);
+  check("teacher: a pasted picture is attached with a name of its own", pasted.length === 4 && pasted[3].startsWith("Pasted picture"), JSON.stringify(pasted));
+  for (const end = Date.now() + 8000; Date.now() < end && !(await t.$("#note-file-list img.file-thumb")); await sleep(300));
+  check("teacher: chosen pictures show a small preview", (await t.$$eval("#note-file-list img.file-thumb", (i) => i.filter((e) => e.naturalWidth > 0).length)) >= 1);
+  await screenshot(t, "note-files-editor-desktop");
+  await t.evaluate(() => [...document.querySelectorAll("#note-file-list button")].at(-1).click());
+  await sleep(300);
 
   // ---- 2. a file of another kind is refused ----
   await input.uploadFile(words);

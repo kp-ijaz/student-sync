@@ -27,6 +27,13 @@ public sealed record UnregisterDeviceRequest(string Token);
 public sealed record PushSetupDto(string? PublicKey);
 /// <summary>Devices = this person's devices the test message was accepted for.</summary>
 public sealed record PushTestResult(int Devices);
+/// <summary>One person who can sign in, and whether notifications reach a device of theirs. No device address is ever included.</summary>
+public sealed record DeviceReachDto(Guid UserId, string Name, StudentSync.Domain.Identity.UserRole Role, int Devices, DateTime? DeviceLastSeenAtUtc, bool SwitchedOff, DateTime? LastLoginAtUtc)
+{
+    /// <summary>Notifications arrive on at least one device and the person has not switched them off.</summary>
+    public bool Reached => Devices > 0 && !SwitchedOff;
+}
+public sealed record DeviceReachSummaryDto(int People, int Reached, IReadOnlyList<DeviceReachDto> Items);
 public sealed record UnreadCountsDto(int Notifications, int Messages);
 
 // ---------- Dashboards ----------

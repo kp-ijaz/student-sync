@@ -158,6 +158,24 @@ try {
     await page.waitForFunction(() => (localStorage.getItem("ss-push-saved") || "").includes("|https://"), { timeout: 15000 }).catch(() => {});
     check("and saved for the signed-in person", await page.evaluate(() => (localStorage.getItem("ss-push-saved") || "").includes("|https://")));
 
+    // Allowed after pressing "Turn on" on the strip: the strip stays to say that it worked.
+    await context.clearPermissionOverrides();
+    await fresh();
+    await page.evaluate(() => { window.__answer = "granted"; });
+    await closeInstallOffer();
+    await page.waitForSelector(`${banner}:not([hidden]) [data-push-action="enable"]`, { timeout: 15000 }).catch(() => {});
+    await press(page, `${banner} [data-push-action="enable"]`);
+    await page.waitForFunction((sel) => /Notifications are on for this device/.test(document.querySelector(sel + " [data-push-note]")?.textContent ?? ""), { timeout: 30000 }, banner).catch(() => {});
+    s = await state(page, banner);
+    check("“Turn on” then Allow: the strip stays and says notifications are on", s && !s.hidden && s.note.includes("Notifications are on for this device"), JSON.stringify(s));
+    await screenshot(page, "push-turned-on-mobile");
+    // The permission is taken away again below, which ends this subscription in the browser only: tell the server
+    // too, so the later "forgotten device" step starts from one device.
+    await page.evaluate(async () => {
+      const made = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+      if (made) await fetch("/account/push/off", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: made.endpoint }) });
+    });
+
     // Refused: the strip and Profile say how to allow notifications; there is no button that could only fail.
     // (A browser without a window answers the real question with "no" by itself, which is exactly this case.)
     await context.clearPermissionOverrides();

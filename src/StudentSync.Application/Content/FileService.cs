@@ -41,6 +41,7 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
     };
 
     public const long NoteAttachmentMaxBytes = 200_000_000;
+    public const long NotePhotoMaxBytes = 25_000_000;
 
     /// <summary>Space always left free on the disk that holds the files: the database and the nightly backup live there too.</summary>
     public const long DiskReserveBytes = 3_000_000_000;
@@ -107,7 +108,10 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
                 var read = await fs.ReadAsync(head, ct);
                 if (!SignatureMatches(contentType, head.AsSpan(0, read))) throw RequestValidationException.For("file", "The file contents do not match its type.");
             }
-            if (purpose is FilePurpose.Avatar or FilePurpose.SiteImage or FilePurpose.BrandImage)
+            // A photo on a note is read whole to clean it (below), so it has a limit of its own, far under a video's.
+            var notePhoto = purpose == FilePurpose.NoteAttachment && contentType is "image/jpeg" or "image/png";
+            if (notePhoto && size > NotePhotoMaxBytes) throw RequestValidationException.For("file", $"A picture can be up to {NotePhotoMaxBytes / 1_000_000} MB.");
+            if (purpose is FilePurpose.Avatar or FilePurpose.SiteImage or FilePurpose.BrandImage || notePhoto)
             {
                 // Privacy: phone photos carry GPS position and device details. Drop metadata before the file is stored.
                 byte[] stripped;

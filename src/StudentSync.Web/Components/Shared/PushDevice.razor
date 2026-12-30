@@ -15,7 +15,8 @@
             <strong data-push-mode="off on unavailable">Turn on notifications</strong>
             <span data-push-mode="off on unavailable">Class reminders, messages and results reach this device, even when the app is closed.</span>
             <strong data-push-mode="blocked" hidden>Notifications are blocked on this device</strong>
-            <span data-push-mode="blocked" hidden>To get class reminders and messages here: tap the lock or settings icon beside the address, choose Notifications, then Allow. On a phone, also allow notifications for the browser or the app in the phone’s Settings. Then open this page again.</span>
+            <span data-push-mode="blocked" data-push-in="browser" hidden>To get class reminders and messages here: tap the lock or settings icon beside the address, choose Notifications, then Allow. On a phone, also allow notifications for the browser in the phone’s Settings. Then open this page again.</span>
+            <span data-push-mode="blocked" data-push-in="app" hidden>To get class reminders and messages here: open the phone’s Settings, then Notifications, find this app and allow notifications. Then open the app again.</span>
             <strong data-push-mode="ios" hidden>Get notifications on this iPhone or iPad</strong>
             <span data-push-mode="ios" hidden>Tap the Share button, choose “Add to Home Screen”, then open the app from your Home Screen. It will ask to send notifications.</span>
             <strong data-push-mode="unsupported" hidden>This browser cannot show notifications</strong>
@@ -34,7 +35,8 @@ else
                 <strong>This device</strong>
                 <div class="caption" data-push-mode="on" hidden>Notifications arrive here, even when the app is closed.</div>
                 <div class="caption" data-push-mode="off" hidden>Notifications are off on this device.</div>
-                <div class="caption" data-push-mode="blocked" hidden>Notifications are blocked for this app. Tap the lock or settings icon beside the address, choose Notifications, then Allow. On a phone, also allow notifications for the browser or the app in the phone’s Settings. Then open this page again.</div>
+                <div class="caption" data-push-mode="blocked" data-push-in="browser" hidden>Notifications are blocked for this app. Tap the lock or settings icon beside the address, choose Notifications, then Allow. On a phone, also allow notifications for the browser in the phone’s Settings. Then open this page again.</div>
+                <div class="caption" data-push-mode="blocked" data-push-in="app" hidden>Notifications are blocked for this app. Open the phone’s Settings, then Notifications, find this app and allow notifications. Then open the app again.</div>
                 <div class="caption" data-push-mode="ios" hidden>On iPhone and iPad, first add the app to your Home Screen (Share button, then “Add to Home Screen”) and open it from there.</div>
                 <div class="caption" data-push-mode="unsupported" hidden>This browser cannot show notifications. Try the latest Chrome, Edge, Firefox or Safari.</div>
                 <div class="caption" data-push-mode="unavailable" hidden>Notifications on devices are not available yet.</div>

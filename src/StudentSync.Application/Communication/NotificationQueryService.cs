@@ -17,6 +17,33 @@ public sealed class NotificationQueryService(IAppDbContext db, ICurrentUser user
         return new PagedResult<NotificationDto>(page, q.SafePage, q.SafePageSize, total);
     }
 
+    /// <summary>
+    /// For the admin: everyone who can sign in, and whether notifications reach a device of theirs (owner request
+    /// 2026-12-30: "the notification is not getting for all"). Deleted students and teachers and switched-off accounts
+    /// are left out; only a count and a date are given, never a device's address.
+    /// </summary>
+    public async Task<DeviceReachSummaryDto> ReachAsync(CancellationToken ct)
+    {
+        if (!user.Has(Domain.Identity.Permissions.UsersManage)) throw new ForbiddenException();
+        var archived = Domain.People.PersonStatus.Archived;
+        var people = await db.Users
+            .Where(u => u.TenantId == user.TenantId && u.IsActive
+                && !db.Students.Any(s => s.Id == u.Id && s.Status == archived) && !db.Teachers.Any(t => t.Id == u.Id && t.Status == archived))
+            .OrderBy(u => u.FullName).ThenBy(u => u.Id)
+            .Select(u => new
+            {
+                u.Id,
+                u.FullName,
+                u.Role,
+                u.LastLoginAtUtc,
+                Devices = db.Devices.Count(d => d.UserId == u.Id && d.Platform == "web" && d.P256dh != null && d.Auth != null),
+                LastSeen = db.Devices.Where(d => d.UserId == u.Id && d.Platform == "web" && d.P256dh != null && d.Auth != null).Max(d => (DateTime?)d.LastSeenAtUtc),
+                Off = db.NotificationPreferences.Any(p => p.UserId == u.Id && !p.PushEnabled),
+            }).Take(2000).ToListAsync(ct);
+        var items = people.Select(p => new DeviceReachDto(p.Id, p.FullName, p.Role, p.Devices, p.LastSeen, p.Off, p.LastLoginAtUtc)).ToList();
+        return new DeviceReachSummaryDto(items.Count, items.Count(i => i.Reached), items);
+    }
+
     public async Task<UnreadCountsDto> UnreadAsync(CancellationToken ct)
     {
         var me = user.UserId;

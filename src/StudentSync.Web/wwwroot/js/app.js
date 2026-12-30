@@ -145,7 +145,7 @@ window.ss = {
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const set = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* private mode */ } };
-  let sub = null, busy = false, note = "", synced = null, syncedFor = null;
+  let sub = null, busy = false, note = "", synced = null, syncedFor = null, fromStrip = false;
 
   // The server's public key and the signed-in person, from the element the page rendered.
   // (Blazor sets the attributes one by one: nothing is known until both are there.)
@@ -168,8 +168,10 @@ window.ss = {
     document.querySelectorAll("ss-push").forEach((el) => {
       // The strip offers to turn notifications on, or says why this device cannot have them yet and what to do.
       const offer = m === "off" ? permission() === "default" : m === "blocked" || m === "ios" || m === "unsupported";
-      if (el.dataset.variant === "banner") el.hidden = !(offer && !snoozed() && !installOffer) && !(note && !el.hidden);
-      el.querySelectorAll("[data-push-mode]").forEach((c) => { c.hidden = !c.dataset.pushMode.split(" ").includes(m); });
+      // A line about what a press on the strip just did keeps the strip open, whatever the page has redrawn meanwhile.
+      if (el.dataset.variant === "banner") el.hidden = !(offer && !snoozed() && !installOffer) && !(note && fromStrip);
+      const where = installed() ? "app" : "browser";
+      el.querySelectorAll("[data-push-mode]").forEach((c) => { c.hidden = !c.dataset.pushMode.split(" ").includes(m) || (!!c.dataset.pushIn && c.dataset.pushIn !== where); });
       // On the strip a line about what just happened takes the place of the general description: a phone has no room for both.
       if (el.dataset.variant === "banner" && note) el.querySelectorAll("span[data-push-mode]").forEach((c) => { c.hidden = true; });
       el.querySelectorAll("[data-push-note]").forEach((c) => { if (c.textContent !== note) c.textContent = note; c.hidden = !note; });
@@ -234,7 +236,10 @@ window.ss = {
   };
 
   // What to do when the device said no, or showed no question at all.
-  const HOW = "Tap the lock or settings icon beside the address, choose Notifications, then Allow. On a phone, also allow notifications for the browser or the app in the phone's Settings.";
+  // An installed app has no address bar: there the phone's own Settings are the only place.
+  const HOW = installed()
+    ? "Open the phone's Settings, then Notifications, find this app and allow notifications. Then open the app again."
+    : "Tap the lock or settings icon beside the address, choose Notifications, then Allow. On a phone, also allow notifications for the browser in the phone's Settings.";
   // Shows a line under the buttons for a while: a confirmation briefly, an instruction long enough to read and follow.
   const say = (text) => {
     note = text; update();
@@ -246,7 +251,7 @@ window.ss = {
   const enable = async (quiet) => {
     // The question is already open (or the browser tucked it beside the address): say where to look.
     if (asking) { if (!quiet) say(WAITING); return; }
-    asking = true;
+    asking = true; askedHere = true;
     set(ASKED, String(Date.now()));
     // Asked here, at once, inside the tap: browsers (iOS above all) refuse a permission question that does not answer one.
     // The older form of the call (Safari before 15) answers through a function, not a promise: both are heard.
@@ -260,7 +265,8 @@ window.ss = {
     const slow = quiet ? 0 : setTimeout(() => say(WAITING), 3000);
     const answer = await asked;
     clearTimeout(slow);
-    asking = false; busy = true; note = ""; update();
+    // Said at once: with the answer given the strip has nothing left to offer and would close before the result is told.
+    asking = false; busy = true; note = quiet || answer !== "granted" ? "" : "Turning notifications on…"; update();
     let said = "";
     try {
       // The first read of this device may still be running; it is not waited for without end.
@@ -314,16 +320,18 @@ window.ss = {
 
   // The device's own question on the first tap in the app: no strip to find first. Only where it can be asked (not
   // yet answered, not turned off here, not closed within the last week) and never on a tap that leaves the page.
-  const mayAsk = () => supported && !!conf() && permission() === "default" && get(OFF) !== "1" && Date.now() - Number(get(ASKED) || 0) > ASK_AGAIN_MS;
+  // (Where nothing can be stored, as in private browsing, it is still asked only once on a page.)
+  let askedHere = false;
+  const mayAsk = () => !askedHere && supported && !!conf() && permission() === "default" && get(OFF) !== "1" && Date.now() - Number(get(ASKED) || 0) > ASK_AGAIN_MS;
   document.addEventListener("click", (e) => {
     const t = e.target instanceof Element ? e.target : null;
-    if (!t || !e.isTrusted || t.closest("ss-push, form, a[target], a[download]") || !mayAsk()) return;
+    if (!t || !e.isTrusted || t.closest("ss-push, form, a[target], a[download], input[type=file], label") || !mayAsk()) return;
     act("enable", true);
   }, true);
 
   document.addEventListener("click", (e) => {
     const button = e.target instanceof Element ? e.target.closest("ss-push [data-push-action]") : null;
-    if (button) act(button.dataset.pushAction);
+    if (button) { fromStrip = !!button.closest('ss-push[data-variant="banner"]') && button.dataset.pushAction !== "dismiss"; act(button.dataset.pushAction); }
     // The install strip may have just been closed, which makes room for this one.
     else if (e.target instanceof Element && e.target.closest("[data-install-action]")) setTimeout(update, 0);
   });
@@ -400,6 +408,25 @@ window.ss = {
     : o.max && file.size > o.max ? `${file.name} is larger than ${Math.round(o.max / 1000000)} MB. Choose a smaller file.`
     : file.size > MAX ? `${file.name} is larger than 2 GB. Choose a smaller file.` : null;
 
+  // A phone photo is 5 to 12 MB and far larger than any screen. Where the page asks for it (o.shrink), a JPEG
+  // photo over 1 MB (not PNG or WebP: those may be see-through or moving, which a redrawn JPEG would lose) is redrawn at most 2400 px on its longer side before it is sent: quicker on a weak connection and
+  // lighter to keep. Anything that goes wrong, or a result that is not smaller, sends the original untouched.
+  const SHRINK_OVER = 1000000, SHRINK_SIDE = 2400;
+  const shrink = async (file) => {
+    if (file.type !== "image/jpeg" || file.size <= SHRINK_OVER || !window.createImageBitmap) return file;
+    try {
+      const picture = await createImageBitmap(file, { imageOrientation: "from-image" });
+      const scale = Math.min(1, SHRINK_SIDE / Math.max(picture.width, picture.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(picture.width * scale); canvas.height = Math.round(picture.height * scale);
+      canvas.getContext("2d").drawImage(picture, 0, 0, canvas.width, canvas.height);
+      if (picture.close) picture.close();
+      const blob = await new Promise((yes) => canvas.toBlob(yes, "image/jpeg", 0.85));
+      if (!blob || blob.size >= file.size) return file;
+      return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+    } catch { return file; }
+  };
+
   // Sends the files one after the other. Returns nothing: the page hears through page.Started / page.Ended.
   function run(o, page, bar, files) {
     const name = el("p", "upload-name");
@@ -447,10 +474,15 @@ window.ss = {
       else bar.hidden = true;
       tell("Ended", run, ok, message, done).then(() => { if (!bar._busy) bar.hidden = true; });
     };
-    const send = (index) => {
+    const send = async (index) => {
       if (cancelled) return finish(false, "Upload cancelled.");
       if (index >= files.length) return finish(true, null);
-      const file = files[index];
+      let file = files[index];
+      if (o.shrink) {
+        name.textContent = file.name; status.textContent = "Getting the picture ready…";
+        file = await shrink(file);
+        if (cancelled) return finish(false, "Upload cancelled.");
+      }
       const problem = refuse(o, file);
       if (problem) return finish(false, problem);
       name.textContent = files.length > 1 ? `${file.name} (${index + 1} of ${files.length})` : file.name;
@@ -473,7 +505,7 @@ window.ss = {
       xhr.addEventListener("load", () => {
         // A signed-out session is sent to the sign-in page, which also answers 200: only JSON counts as an answer.
         const json = /json/i.test(xhr.getResponseHeader("Content-Type") || "");
-        if (xhr.status === 204 || (xhr.status === 200 && json)) { done.push(xhr.status === 200 ? xhr.responseText : ""); return send(index + 1); }
+        if (xhr.status === 204 || (xhr.status === 200 && json)) { done.push(xhr.status === 200 ? xhr.responseText : ""); return go(index + 1); }
         let message = null;
         if (json) try { message = JSON.parse(xhr.responseText).message; } catch { /* not JSON after all */ }
         if (!message && (xhr.status === 401 || xhr.status === 200 || /\/login/.test(xhr.responseURL || ""))) message = "Your session has ended. Please sign in again.";
@@ -487,12 +519,14 @@ window.ss = {
       xhr.send(form);
     };
 
+    // send waits for the picture to be made lighter: whatever goes wrong in it ends the upload, never leaves it "busy".
+    const go = (index) => send(index).catch(() => finish(false, "The upload failed. Please try again."));
     stop.addEventListener("click", abort);
     document.addEventListener("visibilitychange", awake);
     window.addEventListener("beforeunload", leaving);
     awake();
     tell("Started");
-    send(0);
+    go(0);
   }
 
   const attached = {};
@@ -504,6 +538,22 @@ window.ss = {
     if (!bar || files.length === 0 || bar._busy) return;
     run(known.o, known.page, bar, files);
     input.value = ""; // the same file can be chosen again
+  });
+
+  // A picture pasted while an input that takes pasted pictures is on the page (o.paste) is sent like a chosen one.
+  document.addEventListener("paste", (e) => {
+    const pictures = Array.from((e.clipboardData && e.clipboardData.files) || []).filter((f) => /^image\//.test(f.type));
+    // Text copied from a document or a spreadsheet also carries a picture of itself: that is text, and is pasted as text.
+    if (pictures.length === 0 || Array.from(e.clipboardData.types || []).includes("text/plain")) return;
+    for (const known of Object.values(attached)) {
+      const input = document.getElementById(known.o.input), bar = document.getElementById(known.o.bar);
+      if (!known.o.paste || !input || input.disabled || !bar || bar._busy) continue;
+      e.preventDefault();
+      // A pasted picture has no name of its own ("image.png"): the time tells two of them apart.
+      const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, ".");
+      run(known.o, known.page, bar, pictures.slice(0, known.o.files || 1).map((f) => new File([f], f.name === "image.png" ? `Pasted picture ${stamp}.png` : f.name, { type: f.type })));
+      return;
+    }
   });
 
   window.ss.upload = {

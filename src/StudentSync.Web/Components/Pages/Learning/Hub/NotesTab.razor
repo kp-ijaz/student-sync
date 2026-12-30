@@ -45,15 +45,15 @@
         <div class="field"><label for="nt">Title</label><input id="nt" class="input" @bind="_title" /></div>
         <div class="field">
             <label for="nfiles">Pictures, videos and PDFs</label>
-            <input type="file" id="nfiles" multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm,application/pdf,.png,.jpg,.jpeg,.webp,.mp4,.mov,.webm,.pdf" aria-describedby="nfiles-help" disabled="@(_files.Count >= SessionNoteAttachment.MaxPerNote)" />
-            <span class="help" id="nfiles-help">Up to @SessionNoteAttachment.MaxPerNote files in a note, 200 MB each. They are sent as soon as you choose them; keep this window open until the bar finishes.</span>
-            <UploadBar @ref="_bar" Id="nup" For="nfiles" Url="/upload/notes" Fields="NoFields" MaxBytes="200_000_000" Files="SessionNoteAttachment.MaxPerNote" OnChanged="StateHasChanged" OnEnded="Uploaded" />
+            <input type="file" id="nfiles" multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm,application/pdf,.png,.jpg,.jpeg,.webp,.mp4,.mov,.webm,.pdf" aria-describedby="nfiles-help" disabled="@(_files.Count >= SessionNoteAttachment.MaxPerNote || _bar?.Active == true)" />
+            <span class="help" id="nfiles-help">Up to @SessionNoteAttachment.MaxPerNote files in a note, 200 MB each. They are sent as soon as you choose them; keep this window open until the bar finishes. You can also paste a picture, and large photos are made lighter first.</span>
+            <UploadBar @ref="_bar" Id="nup" For="nfiles" Url="/upload/notes" Fields="NoFields" MaxBytes="200_000_000" Files="SessionNoteAttachment.MaxPerNote" ShrinkPhotos="true" Paste="true" OnChanged="StateHasChanged" OnEnded="Uploaded" />
             @if (_files.Count > 0)
             {
                 <ul class="note-file-list" id="note-file-list">
                     @foreach (var f in _files)
                     {
-                        <li><Icon Name="@(NoteFiles.IsVideo(f) ? "video" : NoteFiles.IsImage(f) ? "image" : "file")" /><span class="note-file-name">@f.FileName</span><span class="caption">@NoteFiles.Size(f.SizeBytes)</span>
+                        <li>@if (NoteFiles.IsImage(f)) { <FileThumb FileId="f.Id" /> } else { <span class="file-thumb" aria-hidden="true"><Icon Name="@(NoteFiles.IsVideo(f) ? "video" : "file")" /></span> }<span class="note-file-name">@f.FileName</span><span class="caption">@NoteFiles.Size(f.SizeBytes)</span>
                             <button type="button" class="icon-btn" aria-label="Remove @f.FileName" title="Remove" @onclick="() => _files.Remove(f)"><Icon Name="x" /></button></li>
                     }
                 </ul>
