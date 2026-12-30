@@ -80,7 +80,7 @@ public sealed class ReportService(IAppDbContext db, ICurrentUser user, AccessPol
             var taught = completed.Where(c => c.TeacherId == tr.Id).ToList();
             var rates = allRates.Where(r => r.TeacherId == tr.Id).Select(r => new Domain.Fees.TeacherPayRules.Rate(r.EffectiveFrom, r.HourlyRate)).ToList();
             teachers.Add(new TeacherReportRowDto(tr.Id, tr.FullName, delivered, cancelled, att.AttendanceRatePercent, resolved.Count,
-                resolved.Count == 0 ? null : Math.Round(resolved.Average(r => (r.ResolvedAtUtc!.Value - r.CreatedAtUtc).TotalHours), 1), gradedCount,
+                resolved.Count == 0 ? null : Math.Round(resolved.Average(r => Math.Max(0, (r.ResolvedAtUtc!.Value - r.CreatedAtUtc).TotalHours)), 1), gradedCount,
                 taught.Sum(c => c.Hours), teacherMissed.Where(m => m.TeacherId == tr.Id).Sum(m => m.Hours),
                 seeMoney ? Domain.Fees.TeacherPayRules.Earned(taught.Select(c => new Domain.Fees.TeacherPayRules.TaughtClass(c.Day, c.Hours)), rates) : null));
         }
@@ -97,7 +97,7 @@ public sealed class ReportService(IAppDbContext db, ICurrentUser user, AccessPol
         var raised = await db.Doubts.CountAsync(d => d.CreatedAtUtc >= fromUtc && d.CreatedAtUtc < toUtc, ct);
         var resolvedAll = await db.Doubts.Where(d => d.ResolvedAtUtc >= fromUtc && d.ResolvedAtUtc < toUtc).Select(d => new { d.CreatedAtUtc, d.ResolvedAtUtc }).ToListAsync(ct);
         var open = await db.Doubts.CountAsync(d => d.Status != DoubtStatus.Resolved && !db.Students.Any(s => s.Id == d.StudentId && s.Status == PersonStatus.Archived), ct);
-        var doubts = new DoubtReportDto(raised, resolvedAll.Count, open, resolvedAll.Count == 0 ? null : Math.Round(resolvedAll.Average(r => (r.ResolvedAtUtc!.Value - r.CreatedAtUtc).TotalHours), 1));
+        var doubts = new DoubtReportDto(raised, resolvedAll.Count, open, resolvedAll.Count == 0 ? null : Math.Round(resolvedAll.Average(r => Math.Max(0, (r.ResolvedAtUtc!.Value - r.CreatedAtUtc).TotalHours)), 1));
 
         var published = db.Assignments.Where(a => a.Status != AssignmentStatus.Draft && a.DueAtUtc >= fromUtc && a.DueAtUtc < toUtc);
         // Deleted students' work is not counted (expected, submitted, graded or late).

@@ -49,13 +49,23 @@ public sealed class AttendanceService(IAppDbContext db, ICurrentUser user, Acces
 
         var existing = await db.Attendance.Where(a => a.SessionId == s.Id).ToDictionaryAsync(a => a.StudentId, ct);
         var absentees = new List<Guid>();
+        var names = await db.Users.Where(u => active.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
         foreach (var e in r.Entries)
         {
-            if (!existing.TryGetValue(e.StudentId, out var rec))
-                db.Attendance.Add(rec = new AttendanceRecord { SessionId = s.Id, StudentId = e.StudentId });
-            if (e.Status == AttendanceStatus.Absent && rec.Status != AttendanceStatus.Absent) absentees.Add(e.StudentId);
-            rec.Status = e.Status;
-            rec.Note = Text.Optional(e.Note, "note", 500);
+            var isNew = !existing.TryGetValue(e.StudentId, out var rec);
+            if (isNew) db.Attendance.Add(rec = new AttendanceRecord { SessionId = s.Id, StudentId = e.StudentId });
+            // A new record's Status is the enum's default (Present), so "newly absent" must look at isNew too.
+            if (e.Status == AttendanceStatus.Absent && (isNew || rec!.Status != AttendanceStatus.Absent)) absentees.Add(e.StudentId);
+            var note = Text.Optional(e.Note, "note", 500);
+            // Attendance decides hours and pay, so each first mark and each correction is kept: who, what before, what after.
+            // The note's words stay out of the audit trail (they can be personal); only that it changed is recorded.
+            if (isNew)
+                audit.Record("attendance.recorded", "Student", e.StudentId, $"{names.GetValueOrDefault(e.StudentId)} · {s.Title} · {e.Status}");
+            else if (rec!.Status != e.Status || rec.Note != note)
+                audit.Record("attendance.corrected", "Student", e.StudentId,
+                    $"{names.GetValueOrDefault(e.StudentId)} · {s.Title} · {(rec.Status == e.Status ? $"{e.Status}, note changed" : $"{rec.Status} → {e.Status}")}");
+            rec!.Status = e.Status;
+            rec.Note = note;
             rec.MarkedAtUtc = clock.UtcNow;
             rec.MarkedByUserId = user.UserId;
         }

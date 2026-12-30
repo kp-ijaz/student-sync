@@ -72,8 +72,12 @@
                                 <Avatar Name="@s.Name" Size="sm" Decorative="true" /><span><strong>@s.Name</strong>@if (s.Detail is not null) { <span class="caption">@s.Detail</span> }</span>
                             </label>
                         }
-                        @if (!FilteredStudents.Any()) { <p class="muted small">No student matches “@_search”.</p> }
+                        @if (!FilteredStudents.Any())
+                        {
+                            <p class="muted small">@(_students.Count == 0 && !IsAdmin ? "You have no students yet." : $"No student matches “{_search}”.")</p>
+                        }
                     </div>
+                    @if (!IsAdmin) { <p class="hint">These are your own students. The admin books the first class with a new student.</p> }
                 </div>
             }
         </section>

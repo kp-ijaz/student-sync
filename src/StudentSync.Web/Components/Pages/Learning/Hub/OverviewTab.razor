@@ -42,8 +42,9 @@
         @if (Session.CanManage && Session.Status is SessionStatus.Scheduled or SessionStatus.Live)
         {
             <div class="btn-group" style="margin-top:16px">
-                @if (Session.Status == SessionStatus.Scheduled) { <button class="btn btn-secondary btn-sm" @onclick='() => SetStatus(SessionStatus.Live)'>Mark as live</button> }
-                <button class="btn btn-secondary btn-sm" @onclick='() => SetStatus(SessionStatus.Completed)'>Mark as completed</button>
+                @* The server refuses both before the class: offer them only when they will work. *@
+                @if (Session.Status == SessionStatus.Scheduled && Session.StartUtc <= DateTime.UtcNow.AddMinutes(15) && Session.EndUtc > DateTime.UtcNow) { <button class="btn btn-secondary btn-sm" @onclick='() => SetStatus(SessionStatus.Live)'>Mark as live</button> }
+                @if (Session.StartUtc <= DateTime.UtcNow) { <button class="btn btn-secondary btn-sm" @onclick='() => SetStatus(SessionStatus.Completed)'>Mark as completed</button> }
             </div>
         }
     </div>

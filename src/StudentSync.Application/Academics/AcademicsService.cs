@@ -581,6 +581,8 @@ public sealed class AcademicsService(IAppDbContext db, ICurrentUser user, Access
         var studentIds = r.StudentIds.Distinct().ToList();
         if (await db.Students.CountAsync(s => studentIds.Contains(s.Id) && s.Status == PersonStatus.Active, ct) != studentIds.Count)
             throw RequestValidationException.For("studentIds", "One or more active students were not found.");
+        // An arrangement makes its students the teacher's: a teacher forms one with their own students only.
+        await access.EnsureMayBookAsync(studentIds, "studentIds", ct);
 
         var a = id is { } aid ? await db.Arrangements.Include(x => x.Students).FirstOrDefaultAsync(x => x.Id == aid, ct) ?? throw new NotFoundException("Arrangement")
             : db.Arrangements.Add(new TeachingArrangement()).Entity;

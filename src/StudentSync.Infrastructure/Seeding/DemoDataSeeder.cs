@@ -562,6 +562,8 @@ public sealed partial class DemoDataSeeder(AppDbContext db, IUserAccountService 
         var nextChem = futureO2o.First();
         unresolved.FollowUpSessionId = nextChem.Id;
         var resolved = NewDoubt(students[1], "Velocity vs speed", "Is velocity just speed with a sign?", physics.Id, privatePast.Id, teachers["daniel"], DoubtStatus.Resolved);
+        // Asked before it was resolved, so "hours to resolve" in Reports is a real figure.
+        resolved.CreatedAtUtc = now.AddDays(-3);
         resolved.ResolvedAtUtc = now.AddDays(-2);
         var pending = NewDoubt(students[2], "Units of acceleration", "Why is it m/s²?", physics.Id, privatePast.Id, teachers["daniel"], DoubtStatus.PendingConfirmation);
         pending.DiscussedAtUtc = now.AddDays(-1);

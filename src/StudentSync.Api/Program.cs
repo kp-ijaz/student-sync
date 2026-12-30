@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.HttpOverrides;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Hangfire;
@@ -85,8 +86,14 @@ builder.Services.AddScoped<IAuthorizationHandler, PermissionHandler>();
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = 429;
+    // Sign-in attempts, per visitor: the address is the visitor's own (forwarded headers below), so one person's wrong
+    // passwords never use up everybody's attempts.
     o.AddPolicy("auth", http => RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("RateLimits:AuthPerMinute", 20), Window = TimeSpan.FromMinutes(1) }));
+    // Keeping a session alive and signing out are done by the web server for everybody who is signed in, from its one
+    // address. They get a bucket of their own, so a burst of sign-in attempts can never sign people out.
+    o.AddPolicy("session", http => RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("RateLimits:SessionPerMinute", 1200), Window = TimeSpan.FromMinutes(1) }));
     // Gateway webhooks: their own bucket, so sign-in traffic never throttles payment confirmations (and vice versa).
     o.AddPolicy("webhooks", http => RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
@@ -113,6 +120,14 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => o.MultipartBodyLengthLimit = 2_000_000_000);
 
 var app = builder.Build();
+
+// The API is reached only through the web server (its reverse proxy, or the web app itself over the private network),
+// which passes the visitor's address in X-Forwarded-For. Trust that header from private addresses only, one hop, so
+// sign-in limits and the audit log see the visitor and not the web server.
+var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor, ForwardLimit = 1 };
+foreach (var (prefix, length) in new[] { ("10.0.0.0", 8), ("172.16.0.0", 12), ("192.168.0.0", 16), ("fc00::", 7) })
+    forwarded.KnownIPNetworks.Add(new System.Net.IPNetwork(System.Net.IPAddress.Parse(prefix), length));
+app.UseForwardedHeaders(forwarded);
 
 // ---------- Command-line maintenance commands ----------
 // push-keys: prints a new key pair for push notifications (Push__Vapid__PublicKey / PrivateKey). Needs no database.

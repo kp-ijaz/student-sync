@@ -177,7 +177,8 @@ public sealed class TeachingModeTests(ApiFixture api)
     {
         var teacher = await api.LoginAsync(Accounts.Priya);
         var hiro = await StudentId("Hiro");
-        var created = await teacher.Post<CreateSessionResponse>("sessions", TenantIsolationTests.NewSession(SessionType.OneToOne, null, [hiro], Future(45), time: new TimeOnly(6, 0)));
+        // The admin books a student's first class with a teacher; teachers book only students they already teach.
+        var created = await (await api.LoginAsync(Accounts.Admin)).Post<CreateSessionResponse>("sessions", TenantIsolationTests.NewSession(SessionType.OneToOne, teacher.UserId, [hiro], Future(45), time: new TimeOnly(6, 0)));
         var id = created.SessionIds.Single();
 
         var detail = await teacher.Get<SessionDetailDto>($"sessions/{id}");
@@ -281,9 +282,9 @@ public sealed class TeachingModeTests(ApiFixture api)
         var teacher = await api.LoginAsync(Accounts.Priya);
         var gabriel = await StudentId("Gabriel");
         // Saturdays 08:00 London either side of the BST change on Sunday 28 March 2027 (GMT, GMT, then BST).
-        var req = TenantIsolationTests.NewSession(SessionType.OneToOne, null, [gabriel], new DateOnly(2027, 3, 20),
+        var req = TenantIsolationTests.NewSession(SessionType.OneToOne, teacher.UserId, [gabriel], new DateOnly(2027, 3, 20),
             rec: new RecurrenceRequest(RecurrenceFrequency.Weekly, 1, WeekDays.Saturday, null, 3), tz: "Europe/London", time: new TimeOnly(8, 0));
-        var created = await teacher.Post<CreateSessionResponse>("sessions", req);
+        var created = await (await api.LoginAsync(Accounts.Admin)).Post<CreateSessionResponse>("sessions", req);
         Assert.Equal(3, created.SessionIds.Count);
         Assert.NotNull(created.SeriesId);
         var starts = new List<DateTime>();

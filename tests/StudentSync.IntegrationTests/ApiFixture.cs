@@ -74,6 +74,9 @@ public sealed class ApiFixture : IAsyncLifetime
 
         using var scope = Factory.Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<DemoDataSeeder>().SeedAsync(new DemoOptions { Password = Password, ForcePasswordChange = false }, CancellationToken.None);
+        // Each test makes its own people, and together they pass the demo plan's 40 teachers: the cap is lifted here only.
+        await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ExecuteUpdateAsync(
+            scope.ServiceProvider.GetRequiredService<StudentSync.Infrastructure.Persistence.AppDbContext>().Plans, u => u.SetProperty(p => p.MaxTeachers, 100_000));
     }
 
     public async ValueTask DisposeAsync()

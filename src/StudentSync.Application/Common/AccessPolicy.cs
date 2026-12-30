@@ -8,7 +8,7 @@ namespace StudentSync.Application.Common;
 /// Resource-level authorization shared by all modules. Tenant isolation is already applied by query filters;
 /// these rules restrict access further to the records a user is entitled to within their institution.
 /// </summary>
-public sealed class AccessPolicy(IAppDbContext db, ICurrentUser user)
+public sealed class AccessPolicy(IAppDbContext db, ICurrentUser user, IClock clock)
 {
     private HashSet<Guid>? _children;
 
@@ -100,8 +100,23 @@ public sealed class AccessPolicy(IAppDbContext db, ICurrentUser user)
         return db.Students.Where(s => s.Status != Domain.People.PersonStatus.Archived && taught.Contains(s.Id)).Select(s => s.Id);
     }
 
-    private IQueryable<Guid> EverTaughtBy(Guid teacherId) =>
-        db.SessionParticipants.Where(p => p.Session!.TeacherId == teacherId && p.Status == ParticipantStatus.Active).Select(p => p.StudentId)
+    /// <summary>How long after their last class together a teacher still opens a student's record (reports, marking, hand-over).</summary>
+    public const int TeachingWindowDays = 90;
+
+    /// <remarks>
+    /// A class counts while it is coming up or ended within <see cref="TeachingWindowDays"/>; a cancelled class never
+    /// counts. So booking and cancelling a class opens nothing, and a teacher who no longer teaches a student loses the
+    /// record after the window instead of keeping it for good.
+    /// </remarks>
+    private IQueryable<Guid> EverTaughtBy(Guid teacherId)
+    {
+        var since = clock.UtcNow.AddDays(-TeachingWindowDays);
+        return TaughtSince(teacherId, since);
+    }
+
+    private IQueryable<Guid> TaughtSince(Guid teacherId, DateTime since) =>
+        db.SessionParticipants.Where(p => p.Session!.TeacherId == teacherId && p.Status == ParticipantStatus.Active
+                                          && p.Session.Status != SessionStatus.Cancelled && p.Session.EndUtc >= since).Select(p => p.StudentId)
             .Union(db.ExamRecipients.Where(r => db.Exams.Any(e => e.Id == r.ExamId && e.TeacherId == teacherId && e.Status != Domain.Assessments.ExamStatus.Draft)).Select(r => r.StudentId))
             .Union(db.BatchEnrolments.Where(e => e.Batch!.TeacherId == teacherId && e.Status == Domain.Academics.EnrolmentStatus.Active).Select(e => e.StudentId))
             .Union(db.ArrangementStudents.Where(a => db.Arrangements.Any(x => x.Id == a.ArrangementId && x.TeacherId == teacherId)
@@ -129,4 +144,16 @@ public sealed class AccessPolicy(IAppDbContext db, ICurrentUser user)
 
     public async Task<bool> TeacherTeachesStudentAsync(Guid teacherId, Guid studentId, CancellationToken ct)
         => await StudentsTaughtBy(teacherId).AnyAsync(id => id == studentId, ct);
+
+    /// <summary>
+    /// A teacher books classes only with students they already teach; the admin books a student's first class with a
+    /// teacher. Otherwise booking a class would be a way to open any student's record.
+    /// </summary>
+    public async Task EnsureMayBookAsync(IReadOnlyCollection<Guid> studentIds, string field, CancellationToken ct)
+    {
+        if (!IsTeacher || studentIds.Count == 0) return;
+        var own = await StudentsTaughtBy(user.UserId).Where(id => studentIds.Contains(id)).CountAsync(ct);
+        if (own != studentIds.Distinct().Count())
+            throw RequestValidationException.For(field, "You can book classes with your own students only. Ask the admin to book the first class with a new student.");
+    }
 }

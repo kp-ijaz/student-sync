@@ -289,6 +289,8 @@ public sealed class FeeService(IAppDbContext db, ICurrentUser user, AccessPolicy
         if (r.Amount > balance) throw RequestValidationException.For("amount", balance <= 0 ? "This package is already fully paid." : $"Only {balance:0.##} is due on this package.");
 
         var payment = NewPayment(studentId, r.Amount, paidOn, r.Method, r.Reference);
+        // Two requests at once (a double tap, two people) both read the same balance: only the first is saved.
+        RowVersions.Touch(db, package);
         package.Payments.Add(payment);
         // The id is set up front (receipt link), so EF must be told this is a new row, not an existing one.
         db.FeePayments.Add(payment);
@@ -319,6 +321,7 @@ public sealed class FeeService(IAppDbContext db, ICurrentUser user, AccessPolicy
         if (r.Amount > room) throw RequestValidationException.For("amount", $"At most {room:0.##} can be paid on this package with this payment.");
 
         var before = $"{payment.Amount:0.##} on {payment.PaidOn:yyyy-MM-dd} ({payment.Method})";
+        RowVersions.Touch(db, package);
         (payment.Amount, payment.PaidOn, payment.Method, payment.Reference) = (decimal.Round(r.Amount, 2), paidOn, r.Method, Text.Optional(r.Reference, "reference", 100));
         audit.Record("fees.payment_edited", "Student", studentId, $"{before} → {payment.Amount:0.##} on {payment.PaidOn:yyyy-MM-dd} ({payment.Method}) · {package.Name}");
         await db.SaveChangesAsync(ct);

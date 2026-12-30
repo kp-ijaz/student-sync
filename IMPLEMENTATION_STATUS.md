@@ -2,6 +2,23 @@
 
 Last updated: 2026-11-04. "Verified" means exercised by an automated test that was run and passed, or checked in a real browser. Anything not listed as verified has only been built/compiled.
 
+## Hardening: the eight serious audit findings (2026-12-30, owner request)
+
+| Finding | What changed | Where |
+|---|---|---|
+| A teacher could mark a future class completed (pay) | Completed only after the start, Live only from 15 min before until the end; refused for admins too; status changes audited; buttons hidden until then | `SchedulingService.SetStatusAsync`, `OverviewTab.razor` |
+| A teacher could reach any student | Picker and booking limited to the teacher's own students (the admin books the first class); a cancelled class grants nothing; access ends 90 days after the last class | `AccessPolicy`, `PeopleService.StudentLookupAsync`, `SchedulingService` |
+| Sign-in could be blocked for everyone | Limit per visitor (web app forwards the visitor's address, API trusts it from private addresses only); session renewal has its own allowance (`RateLimits:SessionPerMinute`, default 1200); a 429/5xx on renewal no longer signs the person out | `Api/Program.cs`, `CoreEndpoints.cs`, `Web/Program.cs`, `ApiClient.cs` |
+| Uploads could fill the disk | Upload refused (`storage_full`) when it would leave under 3 GB free; nightly backup keeps the 3 newest file archives (14 days of database copies) and skips the archive, loudly, when it would not fit | `FileService.HasRoomFor`, `IFileStorage.FreeBytes`, `deploy/oracle/backup.sh` |
+| A double tap could record a payment twice | The package row is version-checked when a payment is added or changed (second writer gets 409); the idempotency key is claimed before the command runs | `RowVersions.Touch`, `FeeService`, `IdempotencyFilter` |
+| Attendance edits left no trace | `attendance.recorded` / `attendance.corrected` audit entries per student, before → after, never the note's words | `AttendanceService.MarkAsync` |
+| The asker could not open a file on a doubt reply | The student who asked reads every file on their doubt | `FileService` |
+| Reports showed "-48 h to resolve" | Demo doubt is now asked before it is resolved; the average never goes below zero | `DemoDataSeeder`, `ReportService` |
+
+Tests: `HardeningTests` (7), `UploadRoomTests` (6), `tests/e2e/puppeteer/hardening.mjs`. Older tests that had a teacher
+book a brand-new student now have the admin book that first class. Not changed: the online-payment confirmation path
+(it records money that arrived and already checks the gateway's payment id).
+
 ## The class day: Join, times where you are, doubts by whose turn (2026-12-29, owner request)
 
 Built:

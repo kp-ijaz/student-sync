@@ -234,11 +234,19 @@ public sealed class PeopleService(
     private StudentDto HideContactUnlessAdmin(StudentDto d) =>
         user.Has(Permissions.UsersManage) ? d : d with { Phone = null, GuardianName = null, GuardianPhone = null };
 
-    /// <summary>Minimal directory (name and code only) so staff can pick any active student when scheduling.</summary>
+    /// <summary>
+    /// Minimal directory (name and code only) for pickers: every active student for the admin, a teacher's own students
+    /// for a teacher (the centre's full student list is not a teacher's to read).
+    /// </summary>
     public async Task<IReadOnlyList<LookupItem>> StudentLookupAsync(string? search, CancellationToken ct)
     {
         if (!user.Has(Permissions.SessionsManageOwn)) throw new ForbiddenException();
         var q = db.Students.Where(s => s.Status == PersonStatus.Active);
+        if (access.IsTeacher)
+        {
+            var own = access.StudentsTaughtBy(user.UserId);
+            q = q.Where(s => own.Contains(s.Id));
+        }
         if (!string.IsNullOrWhiteSpace(search)) q = q.Where(s => s.User!.FullName.Contains(search) || s.StudentCode.Contains(search));
         return await q.OrderBy(s => s.User!.FullName).Take(200).Select(s => new LookupItem(s.Id, s.User!.FullName, s.StudentCode)).ToListAsync(ct);
     }

@@ -173,7 +173,7 @@ public sealed class DeletedPeopleTests(ApiFixture api)
         foreach (var student in new[] { gone.Id, kept.Id })
             await admin.Post<IdResponse>($"students/{student}/packages", new SavePackageRequest(10, 3000, Today.AddDays(-200), PaidNow: 3000));
 
-        var day = Today.AddDays(-Random.Shared.Next(20, 150));
+        var day = Today.AddDays(-Random.Shared.Next(20, 80));
         async Task<Guid> Class(Guid teacher, Guid student, int hour)
         {
             var id = (await admin.Post<CreateSessionResponse>("sessions", new CreateSessionRequest($"Learn class {tag}", SessionType.OneToOne, teacher, null, null, null, subject, null, [student],

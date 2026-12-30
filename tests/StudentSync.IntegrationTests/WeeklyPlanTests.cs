@@ -168,7 +168,8 @@ public sealed class WeeklyPlanTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.BadRequest, mixed.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostRaw("sessions/batch", new CreateSessionBatchRequest([]))).StatusCode);
 
-        // Teachers schedule only themselves, also inside a weekly plan.
+        // Teachers schedule only themselves, also inside a weekly plan (Amira already teaches this student).
+        await admin.Post<CreateSessionResponse>("sessions", Part("First class", amira, maths, student, start, WeekDays.Friday, new TimeOnly(6, 0), weeks: 1));
         var asAmira = await (await api.LoginAsync(Accounts.Amira)).PostRaw("sessions/batch", new CreateSessionBatchRequest([
             Part("Mine", amira, maths, student, start, WeekDays.Wednesday, new TimeOnly(6, 0)),
             Part("Daniel's", daniel, science, student, start, WeekDays.Thursday, new TimeOnly(6, 0)),

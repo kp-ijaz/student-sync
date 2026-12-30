@@ -168,6 +168,8 @@ public interface IFileStorage
     Task SaveAsync(string key, Stream content, CancellationToken ct);
     Task<Stream> OpenReadAsync(string key, CancellationToken ct);
     Task DeleteAsync(string key, CancellationToken ct);
+    /// <summary>Free space where files are kept, or null when the store has no such limit (object storage).</summary>
+    long? FreeBytes => null;
 }
 
 /// <summary>Issues and validates short-lived, user-bound download tokens for private files.</summary>

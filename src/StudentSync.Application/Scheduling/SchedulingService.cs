@@ -448,6 +448,7 @@ public sealed class SchedulingService(
         if (students.Count != studentIds.Count) throw RequestValidationException.For("studentIds", "One or more selected students were not found.");
         if (students.Any(s => s.Status == PersonStatus.OnHold)) throw RequestValidationException.For("studentIds", "This student is on hold. Set them Active again (People ▸ Students ▸ Edit) to book classes.");
         if (students.Any(s => s.Status != PersonStatus.Active)) throw RequestValidationException.For("studentIds", "Inactive students cannot be scheduled.");
+        await access.EnsureMayBookAsync(studentIds, "studentIds", ct);
 
         LearningSession.ValidateShape(r.SessionType, batch?.Id, students.Count);
 
@@ -1069,11 +1070,19 @@ public sealed class SchedulingService(
         return new RestoreSessionResponse(targets.Count);
     }
 
+    private static readonly TimeSpan LiveOpensBefore = TimeSpan.FromMinutes(15);
+
     public async Task SetStatusAsync(Guid id, SetSessionStatusRequest r, CancellationToken ct)
     {
         var s = await access.GetManageableSessionAsync(id, ct);
+        // A class that has not begun cannot be finished: completed classes are what teachers are paid for.
+        if (r.Status == SessionStatus.Completed && s.StartUtc > clock.UtcNow)
+            throw new DomainException("This class has not started yet. It can be marked as completed once it has begun.", "class_not_started");
+        if (r.Status == SessionStatus.Live && (s.StartUtc > clock.UtcNow.Add(LiveOpensBefore) || s.EndUtc <= clock.UtcNow))
+            throw new DomainException("A class can be marked as live from 15 minutes before it starts until it ends.", "class_not_on_now");
+        var before = s.Status;
         s.SetStatus(r.Status);
-        audit.Record("session.status", "LearningSession", s.Id, r.Status.ToString());
+        audit.Record("session.status", "LearningSession", s.Id, $"{before} → {r.Status}");
         await db.SaveChangesAsync(ct);
     }
 
@@ -1084,6 +1093,7 @@ public sealed class SchedulingService(
         var student = await db.Students.Include(x => x.User).FirstOrDefaultAsync(x => x.Id == r.StudentId, ct) ?? throw RequestValidationException.For("studentId", "Student not found.");
         if (student.Status == PersonStatus.OnHold) throw RequestValidationException.For("studentId", "This student is on hold. Set them Active again to add them to classes.");
         if (student.Status != PersonStatus.Active) throw RequestValidationException.For("studentId", "This student is not active.");
+        await access.EnsureMayBookAsync([student.Id], "studentId", ct);
         var existing = s.Participants.FirstOrDefault(p => p.StudentId == student.Id);
         if (existing?.Status == ParticipantStatus.Active) throw new ConflictException("The student is already a participant.", "duplicate_participant");
         var activeAfter = s.Participants.Count(p => p.Status == ParticipantStatus.Active) + 1;

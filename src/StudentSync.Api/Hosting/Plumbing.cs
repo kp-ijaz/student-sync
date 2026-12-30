@@ -164,7 +164,8 @@ public sealed class InlineBackgroundJobs(IServiceScopeFactory scopes, ILogger<In
 
 /// <summary>
 /// Honours an "Idempotency-Key" header on retried commands: the first result is stored per (user, key) and replayed.
-/// Reusing a key with a different request body is rejected.
+/// Reusing a key with a different request body is rejected. The key is claimed before the command runs, so two
+/// requests with the same key at the same moment (a double tap) run it once: the other is told to wait (409).
 /// </summary>
 public sealed class IdempotencyFilter : IEndpointFilter
 {
@@ -179,13 +180,38 @@ public sealed class IdempotencyFilter : IEndpointFilter
         var db = http.RequestServices.GetRequiredService<AppDbContext>();
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(http.Request.Path + "|" + JsonSerializer.Serialize(ctx.Arguments.Where(a => a is not CancellationToken)))));
         var existing = await db.IdempotencyRecords.AsNoTracking().FirstOrDefaultAsync(r => r.UserId == user.UserId && r.Key == key);
+        // A claim whose request died without an answer is given up after ten minutes (longer than any command runs),
+        // so a retry is not refused forever.
+        if (existing is { StatusCode: InProgress } && existing.CreatedAtUtc < DateTime.UtcNow.AddMinutes(-10))
+        {
+            await db.IdempotencyRecords.Where(r => r.Id == existing.Id && r.StatusCode == InProgress).ExecuteDeleteAsync();
+            existing = null;
+        }
         if (existing is not null)
         {
             if (existing.RequestHash != hash) return Results.Problem("This Idempotency-Key was already used for a different request.", statusCode: 422);
+            if (existing.StatusCode == InProgress) return Busy();
             return Results.Content(existing.ResponseBody, "application/json", Encoding.UTF8, existing.StatusCode);
         }
 
-        var result = await next(ctx);
+        // The claim is its own small transaction (the unique index on user + key decides who is first).
+        var claimId = Guid.NewGuid();
+        try
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "IdempotencyRecords" ("Id", "UserId", "Key", "RequestHash", "StatusCode", "ResponseBody", "CreatedAtUtc")
+                VALUES ({claimId}, {user.UserId}, {key}, {hash}, {InProgress}, '', {DateTime.UtcNow})
+                """);
+        }
+        catch (Exception e) when (e is DbUpdateException or Npgsql.PostgresException { SqlState: "23505" }) { return Busy(); }
+
+        object? result;
+        try { result = await next(ctx); }
+        catch
+        {
+            await ReleaseAsync(http, claimId);
+            throw;
+        }
         var (status, body) = result switch
         {
             IStatusCodeHttpResult { StatusCode: { } sc } r and IValueHttpResult v => (sc, JsonSerializer.Serialize(v.Value, JsonSerializerOptions.Web)),
@@ -193,13 +219,33 @@ public sealed class IdempotencyFilter : IEndpointFilter
             null => (204, "null"),
             _ => (200, JsonSerializer.Serialize(result, JsonSerializerOptions.Web)),
         };
+        // Only a success is replayed; a refused command frees the key so the corrected request can be sent again.
         if (status < 300)
         {
-            db.ChangeTracker.Clear();
-            db.IdempotencyRecords.Add(new IdempotencyRecord { UserId = user.UserId, Key = key, RequestHash = hash, StatusCode = status, ResponseBody = body, CreatedAtUtc = DateTime.UtcNow });
-            try { await db.SaveChangesAsync(); } catch (DbUpdateException) { /* concurrent duplicate: first writer wins */ }
+            // The command is saved. If its answer cannot be stored the claim stays "in progress", so a retry is refused
+            // (409) instead of running the command a second time.
+            try { await db.IdempotencyRecords.Where(r => r.Id == claimId).ExecuteUpdateAsync(u => u.SetProperty(r => r.StatusCode, status).SetProperty(r => r.ResponseBody, body)); }
+            catch (Exception e) when (e is DbUpdateException or System.Data.Common.DbException)
+            {
+                http.RequestServices.GetRequiredService<ILogger<IdempotencyFilter>>().LogWarning(e, "The answer for an idempotency key could not be stored");
+            }
         }
+        else
+            await ReleaseAsync(http, claimId);
         return result;
+    }
+
+    /// <summary>Marks a key whose command is still running; never a real HTTP status.</summary>
+    private const int InProgress = 0;
+
+    private static IResult Busy() => Results.Problem("This was already sent and is still being saved. Please wait a moment.", statusCode: 409, title: "Conflict",
+        extensions: new Dictionary<string, object?> { ["code"] = "request_in_progress" });
+
+    /// <summary>Frees a claimed key. Uses its own scope: the request's context may hold a failed save.</summary>
+    private static async Task ReleaseAsync(HttpContext http, Guid claimId)
+    {
+        await using var scope = http.RequestServices.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().IdempotencyRecords.Where(r => r.Id == claimId).ExecuteDeleteAsync(CancellationToken.None);
     }
 }
 

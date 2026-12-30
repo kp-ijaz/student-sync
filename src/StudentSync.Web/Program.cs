@@ -235,7 +235,10 @@ app.MapPost("/account/login", async ([FromForm] string email, [FromForm] string 
     HttpResponseMessage response;
     try
     {
-        response = await client.PostAsJsonAsync("api/v1/auth/login", new LoginRequest(email, password, institutionCode, "web"), ApiClient.Json);
+        // The API limits sign-in attempts per visitor and records the address in the audit log: pass the visitor's on.
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/v1/auth/login") { Content = JsonContent.Create(new LoginRequest(email, password, institutionCode, "web"), options: ApiClient.Json) };
+        if (http.Connection.RemoteIpAddress is { } visitor) request.Headers.TryAddWithoutValidation("X-Forwarded-For", visitor.ToString());
+        response = await client.SendAsync(request);
     }
     catch (HttpRequestException)
     {

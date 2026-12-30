@@ -42,6 +42,15 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
 
     public const long NoteAttachmentMaxBytes = 200_000_000;
 
+    /// <summary>Space always left free on the disk that holds the files: the database and the nightly backup live there too.</summary>
+    public const long DiskReserveBytes = 3_000_000_000;
+
+    /// <summary>
+    /// Whether an upload of <paramref name="length"/> bytes fits. It is written twice for a moment (checked copy, then
+    /// the stored file), and <see cref="DiskReserveBytes"/> must stay free afterwards. Unknown free space never blocks.
+    /// </summary>
+    public static bool HasRoomFor(long length, long? freeBytes) => freeBytes is not { } free || free - 2 * length >= DiskReserveBytes;
+
     // Magic numbers for formats where a mismatched declared type is a realistic attack vector.
     private static bool SignatureMatches(string contentType, ReadOnlySpan<byte> head) => contentType switch
     {
@@ -74,6 +83,9 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
             if (used + length > maxMb * 1_000_000L)
                 throw new Domain.Common.DomainException("Your institution has reached its storage limit. Remove old files or upgrade the plan.", "storage_limit");
         }
+        // A full disk stops the database, so an upload that would not leave room is refused before a byte is written.
+        if (!HasRoomFor(length, storage.FreeBytes))
+            throw new Domain.Common.DomainException("The server is short of space for files. Please tell the centre's admin; nothing was uploaded.", "storage_full");
         var safeName = Path.GetFileName(fileName).Trim();
         if (safeName.Length is 0 or > 200) safeName = "file";
 
@@ -223,7 +235,8 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
                 {
                     var doubt = await db.DoubtAttachments.Where(a => a.FileId == id).Join(db.Doubts, a => a.DoubtId, d => d.Id, (a, d) => d).FirstOrDefaultAsync(ct);
                     if (doubt is null) return false;
-                    if (access.IsAdmin || doubt.AssignedTeacherId == user.UserId) return true;
+                    // The student who asked reads every file on their own doubt, including what the teacher attached to a reply.
+                    if (access.IsAdmin || doubt.AssignedTeacherId == user.UserId || doubt.StudentId == user.UserId) return true;
                     if (access.IsTeacher) return doubt.AssignedTeacherId is null && await access.TeacherTeachesStudentAsync(user.UserId, doubt.StudentId, ct);
                     return access.IsParent && (await access.ChildIdsAsync(ct)).Contains(doubt.StudentId);
                 }

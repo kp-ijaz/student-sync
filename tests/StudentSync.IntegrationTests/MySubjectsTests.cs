@@ -177,8 +177,8 @@ public sealed class MySubjectsTests(ApiFixture api)
             [.. current.Additional.Select(a => a.Id), physicsId]));
 
         // New classes are one-to-one only (owner decision 2026-11-12).
-        var request = TenantIsolationTests.NewSession(SessionType.OneToOne, null, [hiroId], date, time: new TimeOnly(6, 0)) with { SubjectId = physicsId };
-        var sessionId = (await daniel.Post<CreateSessionResponse>("sessions", request)).SessionIds.Single();
+        var request = TenantIsolationTests.NewSession(SessionType.OneToOne, null, [hiroId], date, time: new TimeOnly(6, 0)) with { SubjectId = physicsId, TeacherId = daniel.UserId };
+        var sessionId = (await admin.Post<CreateSessionResponse>("sessions", request)).SessionIds.Single();
 
         var syllabus = await hiro.Get<SubjectSyllabusDto>($"my/subjects/{physicsId}");
         Assert.Equal("additional", syllabus.Kind);

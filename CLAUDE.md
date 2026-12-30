@@ -172,6 +172,18 @@ First verify compatibility with the existing repository and the master specifica
   covered, how it went, homework, what comes next; one per class, a draft until shared, never deleted, hidden from the student if the class is
   cancelled, "how it went" only for a class with one student and only shown about that student); shared class reports are listed on the monthly report. Covered by
   `ProgressReportPageTests`, `ClassReportTests`, `progress-report.mjs` and `class-report.mjs`.
+- **Hardening after the 2026-12-30 audit (owner request "fix all the serious issues"):** a class is marked completed
+  only once it has started and live only from 15 minutes before until it ends (admins included; status changes are
+  audited). A teacher's students are those with a class that is coming up or ended within 90 days
+  (`AccessPolicy.TeachingWindowDays`), a batch, an arrangement or a published exam; a cancelled class counts for
+  nothing. A teacher books classes and sees the student picker for their own students only: **the admin books a
+  student's first class with a teacher**. Sign-in attempts are limited per visitor (the web app passes the visitor's
+  address; the API trusts `X-Forwarded-For` from private addresses only); renewing a session has its own allowance and
+  a busy server never signs anyone out. An upload is refused when it would leave less than 3 GB free on the files disk.
+  A fee payment is saved once however often it is sent (`RowVersions.Touch` on the package; `IdempotencyFilter` claims
+  the key before the command runs). Each attendance mark and correction is audited before → after, without the note's
+  words. The student who asked a doubt reads the files on its replies. Covered by `HardeningTests`, `UploadRoomTests`
+  and `hardening.mjs`.
 - **Student status "On hold" (owner decision 2026-11-24):** a paused student keeps their sign-in and stays on the fee
   lists, but cannot be booked into new classes until set Active again.
 - **Deleted students and teachers (owner decision 2026-11-24):** deleting someone with records sets them to "Deleted"

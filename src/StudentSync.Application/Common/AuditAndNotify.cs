@@ -97,6 +97,13 @@ public static class RowVersions
             throw new ConflictException("This record was changed by someone else. Reload and try again.", "concurrency_conflict");
         ((DbContext)db).Entry(entity).Property(e => e.RowVersion).OriginalValue = version;
     }
+
+    /// <summary>
+    /// Makes this save depend on the row being unchanged since it was read, even though only its child rows change
+    /// (a payment added to a package): of two requests that read the same state, the second is refused (409).
+    /// </summary>
+    public static void Touch(IAppDbContext db, AuditableEntity entity) =>
+        ((DbContext)db).Entry(entity).Property(e => e.UpdatedAtUtc).IsModified = true;
 }
 
 public static class Text

@@ -17,10 +17,10 @@ public static class CoreEndpoints
 {
     public static void MapAuth(this RouteGroupBuilder api)
     {
-        var auth = api.MapGroup("/auth").WithTags("Authentication").RequireRateLimiting("auth");
-        auth.MapPost("/login", (LoginRequest r, AuthService s, HttpContext http, CancellationToken ct) => s.LoginAsync(r, http.Connection.RemoteIpAddress?.ToString(), ct)).AllowAnonymous();
-        auth.MapPost("/refresh", (RefreshRequest r, AuthService s, HttpContext http, CancellationToken ct) => s.RefreshAsync(r, http.Connection.RemoteIpAddress?.ToString(), ct)).AllowAnonymous();
-        auth.MapPost("/logout", async (LogoutRequest r, AuthService s, CancellationToken ct) => { await s.LogoutAsync(r, ct); return Results.NoContent(); }).AllowAnonymous();
+        var auth = api.MapGroup("/auth").WithTags("Authentication");
+        auth.MapPost("/login", (LoginRequest r, AuthService s, HttpContext http, CancellationToken ct) => s.LoginAsync(r, http.Connection.RemoteIpAddress?.ToString(), ct)).AllowAnonymous().RequireRateLimiting("auth");
+        auth.MapPost("/refresh", (RefreshRequest r, AuthService s, HttpContext http, CancellationToken ct) => s.RefreshAsync(r, http.Connection.RemoteIpAddress?.ToString(), ct)).AllowAnonymous().RequireRateLimiting("session");
+        auth.MapPost("/logout", async (LogoutRequest r, AuthService s, CancellationToken ct) => { await s.LogoutAsync(r, ct); return Results.NoContent(); }).AllowAnonymous().RequireRateLimiting("session");
 
         var me = api.MapGroup("/me").WithTags("Authentication");
         me.MapGet("/", (AuthService s, ICurrentUser u, CancellationToken ct) => s.MeAsync(u.UserId, ct));

@@ -39,8 +39,8 @@ public sealed class FeesTests(ApiFixture api)
         var amira = await api.LoginAsync(Accounts.Amira);
         var maths = (await admin.Post<IdResponse>("academics/centre-subjects", new CentreSubjectRequest("Maths"))).Id;
         await admin.Post($"academics/subjects/{maths}/teachers", new AssignTeacherRequest(amira.UserId)); // teachers book only their own subjects
-        async Task<Guid> PastClass(int daysAgo, int minutes) => (await amira.Post<CreateSessionResponse>("sessions", new CreateSessionRequest(
-            "Maths · Rafna", SessionType.OneToOne, null, null, null, null, maths, null, [id], "Asia/Dubai",
+        async Task<Guid> PastClass(int daysAgo, int minutes) => (await admin.Post<CreateSessionResponse>("sessions", new CreateSessionRequest(
+            "Maths · Rafna", SessionType.OneToOne, amira.UserId, null, null, null, maths, null, [id], "Asia/Dubai",
             today.AddDays(-daysAgo), new TimeOnly(Random.Shared.Next(1, 22), 5 * Random.Shared.Next(0, 6)), minutes, DeliveryMode.InPerson, null, null, null, null))).SessionIds.Single();
         var attended = await PastClass(Random.Shared.Next(20, 120), 90);
         // Classes must fit the hours added (2 h): 1.5 h booked leaves room for one 30-minute class.

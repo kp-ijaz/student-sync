@@ -32,6 +32,20 @@ public sealed class LocalFileStorage(IOptions<StorageOptions> options) : IFileSt
         return full;
     }
 
+    public long? FreeBytes
+    {
+        get
+        {
+            try
+            {
+                var root = Path.GetFullPath(options.Value.LocalRootPath);
+                Directory.CreateDirectory(root);
+                return new DriveInfo(root).AvailableFreeSpace;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+        }
+    }
+
     public async Task SaveAsync(string key, Stream content, CancellationToken ct)
     {
         var path = PathFor(key);

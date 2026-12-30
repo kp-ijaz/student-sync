@@ -67,7 +67,7 @@ public sealed class StudentAdmissionTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.NotFound, (await amira.GetRaw($"files/{file.Id}/link")).StatusCode);
         var day = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(400 + Random.Shared.Next(200)));
         await admin.Post<IdResponse>($"students/{id}/packages", new SavePackageRequest(10, 5000)); // classes must fit the hours added
-        await amira.Post<CreateSessionResponse>("sessions", new CreateSessionRequest("Maths · Hafiz", SessionType.OneToOne, null, null, null, null, maths, null, [id],
+        await admin.Post<CreateSessionResponse>("sessions", new CreateSessionRequest("Maths · Hafiz", SessionType.OneToOne, amira.UserId, null, null, null, maths, null, [id],
             // 22:15: the weekly-plan tests book this teacher at 03:00–05:30 on days in the same months.
             "Asia/Dubai", day, new TimeOnly(22, 15), 45, DeliveryMode.InPerson, null, null, null, null));
         Assert.Single(await amira.Get<List<SchoolReportDto>>($"students/{id}/school-reports"));
