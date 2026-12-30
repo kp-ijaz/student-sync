@@ -130,6 +130,10 @@ First verify compatibility with the existing repository and the master specifica
   teachers, classes, subjects and counts are read live. A teacher appears only if the admin chooses them, never with
   phone or email; students appear only as a total. Only published pictures are served publicly. The site has its own
   header (the one exception to "never top navigation"). It accepts no data: enquiries still go through `/enquire/{code}`.
+  A list page with nothing on it (no classes, no teachers) is left out of menus and the sitemap; a headline count is
+  shown from two upwards; the home page names only classes that are published; the website has one address (Caddy
+  sends `/tuition/{code}`, the sitemap and `llms.txt` of the app and admin hosts to the landing host). Browser checks:
+  `landing.mjs` (it rewrites the website, so it refuses any address but this machine).
   Covered by `WebsiteTests`.
   **Blog (owner request 2026-12-27):** the admin writes articles under Admin ▸ Website ▸ Blog so families find the
   institute in search results. A post is a draft until published and is public only while the website is published

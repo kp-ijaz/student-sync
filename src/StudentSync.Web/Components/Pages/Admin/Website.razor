@@ -25,6 +25,17 @@
             <button class="btn @(_editor.Published ? "btn-danger-outline" : "btn-primary")" @onclick="() => Save(!_editor.Published)" disabled="@Busy">@(_editor.Published ? "Unpublish" : "Save and publish")</button>
         </div>
 
+        @if (StillEmpty.Count > 0)
+        {
+            <details class="card site-missing" open="@(!_editor.Published)">
+                <summary><Icon Name="alert" /> <strong>@StillEmpty.Count @(StillEmpty.Count == 1 ? "thing" : "things") families look for @(StillEmpty.Count == 1 ? "is" : "are") not on the website yet</strong></summary>
+                <ul>
+                    @foreach (var (what, where, tab) in StillEmpty) { <li><strong>@what</strong> <button type="button" class="link-btn" @onclick="() => Switch(tab)">@where</button></li> }
+                </ul>
+                <p class="caption">This list reads what was last saved.</p>
+            </details>
+        }
+
         <div class="tabs" role="tablist">
             @foreach (var (key, label) in new[] { ("content", "Text and pictures"), ("teachers", "Teachers and numbers"), ("sections", "Sections"), ("blog", "Blog"), ("preview", "Preview") })
             { <button role="tab" aria-selected="@Aria.Bool(_tab == key)" @onclick="() => Switch(key)">@label</button> }
@@ -44,7 +55,9 @@
                         <div class="field"><label for="w-d">Address</label><input id="w-d" class="input" maxlength="300" @bind="_address" /></div>
                         <div class="field"><label for="w-y">Year the institute started</label><input id="w-y" class="input" type="number" min="1950" @bind="_year" /></div>
                         <div class="field"><label for="w-o">Opening hours</label><input id="w-o" class="input" maxlength="200" @bind="_hours" /></div>
-                        <div class="field full"><label for="w-pr">Privacy statement</label><textarea id="w-pr" class="textarea" rows="4" maxlength="6000" @bind="_privacy"></textarea><span class="help">Say what you collect and why. The privacy page appears only when this has text.</span></div>
+                        <div class="field full"><label for="w-f">Fees</label><input id="w-f" class="input" maxlength="200" @bind="_fees" /><span class="help">One line families can read before they call, e.g. "From ₹400 an hour, paid as hour packages". Leave empty to say nothing about fees.</span></div>
+                        <div class="field full"><label for="w-pr">Privacy statement</label><textarea id="w-pr" class="textarea" rows="4" maxlength="6000" @bind="_privacy"></textarea><span class="help">Say what you collect and why. The privacy page appears only when this has text.
+                            @if (string.IsNullOrWhiteSpace(_privacy)) { <button type="button" class="link-btn" @onclick="UseStarterPrivacy">Start from a sample text</button> }</span></div>
                         <div class="field full"><label for="w-st">Title in search results</label><input id="w-st" class="input" maxlength="70" @bind="_searchTitle" /><span class="help">For example: Online maths and science tuition in Kochi. Empty uses the headline.</span></div>
                         <div class="field full"><label for="w-sd">Description in search results</label><textarea id="w-sd" class="textarea" rows="2" maxlength="170" @bind="_searchDescription"></textarea><span class="help">One or two sentences. Empty uses the introduction.</span></div>
                     </div>
@@ -82,7 +95,7 @@
                 </fieldset>
                 <fieldset class="card site-list">
                     <legend>Numbers to show</legend>
-                    <p class="caption">Counted from your records each time the page opens. A number that is zero is left out.</p>
+                    <p class="caption">Counted from your records each time the page opens. A number below two is left out.</p>
                     <label class="check"><input type="checkbox" @bind="_showTeachers" /> Teachers</label>
                     <label class="check"><input type="checkbox" @bind="_showSubjects" /> Subjects</label>
                     <label class="check"><input type="checkbox" @bind="_showStudents" /> Students (a total only, never names)</label>
@@ -127,13 +140,57 @@
     private string _tab = "content";
     private bool _published, _showStudents, _showTeachers, _showSubjects, _showClasses, _showComparison, _showPlatformTour, _showPortal, _showSyllabus;
     private int? _year;
-    private string? _hours, _privacy, _searchTitle, _searchDescription;
+    private string? _hours, _fees, _privacy, _searchTitle, _searchDescription;
     private string? _headline, _intro, _about, _phone, _whatsApp, _email, _address, _heroUrl, _aboutUrl;
     private Guid? _heroId, _aboutId;
     private List<Guid> _teacherIds = [];
     private List<SiteListEditorItem> _highlights = [], _steps = [], _faqs = [], _results = [], _testimonials = [];
 
     private string Address => $"/tuition/{_editor?.Code}";
+
+    // A sample that says only what the website's forms really do. The admin reads it, changes it and saves it:
+    // nothing is published until then.
+    private void UseStarterPrivacy()
+    {
+        var name = PublicSiteReader.DisplayName(Me?.TenantName ?? "our centre");
+        _privacy = $"""
+            What we collect
+            When you send a form on this website, {name} receives what you type: the student's name, a phone number and, if you add them, a parent's name, the class and subject, the best time to call and your message.
+
+            Why
+            We use these details only to contact you about tuition and to arrange a demo class or admission.
+
+            Who sees it
+            The people at the centre who answer enquiries. We do not sell these details or use them for advertising.
+
+            How long
+            [Say how long you keep an enquiry, and that people can ask you to delete it.]
+
+            Students and parents
+            Accounts are created by the centre only. A student's classes, marks and reports are seen by the student, their parent, their teachers and the centre's office. Fees are seen by the student, their parent and the office.
+
+            Contact
+            To see, correct or delete your details, contact us using the details on this website.
+            """;
+    }
+
+    /// <summary>What a family expects to find and the saved website does not have yet, with where to add it.</summary>
+    private List<(string What, string Where, string Tab)> StillEmpty
+    {
+        get
+        {
+            var list = new List<(string, string, string)>();
+            if (_editor?.Content is not { } c) return list;
+            if (c.Phone is null && c.WhatsApp is null) list.Add(("A phone or WhatsApp number.", "Text and pictures", "content"));
+            if (c.Address is null) list.Add(("An address, or the town you teach from.", "Text and pictures", "content"));
+            if (c.Fees is null) list.Add(("What tuition costs.", "Text and pictures ▸ Fees", "content"));
+            if (c.OpeningHours is null) list.Add(("When classes run or when to call.", "Text and pictures ▸ Opening hours", "content"));
+            if (c.Privacy is null) list.Add(("A privacy statement: the forms ask for a phone number.", "Text and pictures", "content"));
+            if (c.TeacherIds.Count == 0) list.Add(("Teachers. Until one is chosen there are no teacher or class pages.", "Teachers and numbers", "teachers"));
+            if (c.Results.Count == 0 && c.Testimonials.Count == 0) list.Add(("Results or what parents say.", "Sections", "sections"));
+            return list;
+        }
+    }
 
     protected override async Task LoadAsync()
     {
@@ -145,7 +202,7 @@
         (_showStudents, _showTeachers, _showSubjects, _showClasses) = (c.ShowStudentCount, c.ShowTeacherCount, c.ShowSubjectCount, c.ShowClassCount);
         _showPlatformTour = c.ShowPlatformTour;
         (_showComparison, _showPortal) = (c.ShowComparison, c.ShowPortal);
-        (_showSyllabus, _year, _hours) = (c.ShowSyllabus, c.EstablishedYear, c.OpeningHours);
+        (_showSyllabus, _year, _hours, _fees) = (c.ShowSyllabus, c.EstablishedYear, c.OpeningHours, c.Fees);
         (_privacy, _searchTitle, _searchDescription) = (c.Privacy, c.SearchTitle, c.SearchDescription);
         _teacherIds = c.TeacherIds.ToList();
         (_highlights, _steps, _faqs) = (SiteListEditorItem.From(c.Highlights), SiteListEditorItem.From(c.Steps), SiteListEditorItem.From(c.Faqs));
@@ -213,7 +270,7 @@
             HeroImageId = _heroId, AboutImageId = _aboutId, TeacherIds = _teacherIds,
             ShowStudentCount = _showStudents, ShowTeacherCount = _showTeachers, ShowSubjectCount = _showSubjects, ShowClassCount = _showClasses,
             ShowComparison = _showComparison, ShowPlatformTour = _showPlatformTour, ShowPortal = _showPortal, ShowSyllabus = _showSyllabus,
-            EstablishedYear = _year, OpeningHours = _hours, Privacy = _privacy, SearchTitle = _searchTitle, SearchDescription = _searchDescription,
+            EstablishedYear = _year, OpeningHours = _hours, Fees = _fees, Privacy = _privacy, SearchTitle = _searchTitle, SearchDescription = _searchDescription,
             Highlights = SiteListEditorItem.To(_highlights), Steps = SiteListEditorItem.To(_steps), Faqs = SiteListEditorItem.To(_faqs),
             Results = SiteListEditorItem.To(_results), Testimonials = SiteListEditorItem.To(_testimonials),
         };

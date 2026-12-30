@@ -1,9 +1,11 @@
 @inherits LayoutComponentBase
 @inject BrandState Brands
+@inject NavigationManager Nav
 @* Sign-in: a dark brand panel with the logo, the brand's tagline and the double arch (desktop), or a compact dark
    header that the form card overlaps (phones/tablets). Every word and picture of the brand comes from Admin ▸ Branding. *@
 <div class="auth">
-    <InstallBanner />
+    @* A visitor filling in the public enquiry form has nothing to install yet. *@
+    @if (!new Uri(Nav.Uri).AbsolutePath.StartsWith("/enquire/", StringComparison.OrdinalIgnoreCase)) { <InstallBanner /> }
     <section class="auth-hero" aria-label="About @_brand.Name">
         <div class="auth-brand">
             <BrandLockup OnDark="true" Class="auth-lockup" />

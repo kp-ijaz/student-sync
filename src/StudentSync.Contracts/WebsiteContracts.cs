@@ -40,6 +40,8 @@ public record SiteContentDto
     public bool ShowSyllabus { get; init; } = true;
     public int? EstablishedYear { get; init; }
     public string? OpeningHours { get; init; }
+    /// <summary>What tuition costs, in the admin's own words (e.g. "From ₹400 an hour, paid as hour packages"). Shown as written.</summary>
+    public string? Fees { get; init; }
     /// <summary>The privacy page is published only when this has text.</summary>
     public string? Privacy { get; init; }
     /// <summary>Title and description for search engines; the headline and introduction are used when empty.</summary>

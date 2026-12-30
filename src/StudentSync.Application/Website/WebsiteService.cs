@@ -187,14 +187,14 @@ public sealed class WebsiteService(IAppDbContext db, ICurrentUser user, ITenantC
             .ToList();
 
         var stats = new List<SiteStatDto>();
-        void Stat(bool show, int count, string one, string many)
+        void Stat(bool show, int count, string many)
         {
-            if (show && count > 0) stats.Add(new SiteStatDto(count.ToString(System.Globalization.CultureInfo.InvariantCulture), count == 1 ? one : many));
+            if (show && IsHeadlineCount(count)) stats.Add(new SiteStatDto(count.ToString(System.Globalization.CultureInfo.InvariantCulture), many));
         }
-        if (content.ShowStudentCount) Stat(true, await db.Students.CountAsync(s => s.Status == PersonStatus.Active || s.Status == PersonStatus.OnHold, ct), "student learning with us", "students learning with us");
-        if (content.ShowTeacherCount) Stat(true, await db.Teachers.CountAsync(x => x.Status == PersonStatus.Active, ct), "teacher", "teachers");
-        Stat(content.ShowSubjectCount, offerings.Select(o => o.SubjectSlug).Distinct().Count(), "subject", "subjects");
-        if (content.ShowClassCount) Stat(true, await db.Sessions.CountAsync(s => s.Status == SessionStatus.Completed, ct), "class completed", "classes completed");
+        if (content.ShowStudentCount) Stat(true, await db.Students.CountAsync(s => s.Status == PersonStatus.Active || s.Status == PersonStatus.OnHold, ct), "students learning with us");
+        if (content.ShowTeacherCount) Stat(true, await db.Teachers.CountAsync(x => x.Status == PersonStatus.Active, ct), "teachers");
+        Stat(content.ShowSubjectCount, offerings.Select(o => o.SubjectSlug).Distinct().Count(), "subjects");
+        if (content.ShowClassCount) Stat(true, await db.Sessions.CountAsync(s => s.Status == SessionStatus.Completed, ct), "classes completed");
 
         return new PublicSiteDto(t.Slug, t.Name, content with { TeacherIds = [] }, imageUrl(content.HeroImageId), imageUrl(content.AboutImageId),
             stats, teachers, offerings, t.PublicEnquiryEnabled)
@@ -206,6 +206,9 @@ public sealed class WebsiteService(IAppDbContext db, ICurrentUser user, ITenantC
             TimeZoneId = ZonedTime.TryFind(t.DefaultTimeZoneId, out _) ? t.DefaultTimeZoneId : "UTC",
         };
     }
+
+    /// <summary>A figure of none or one ("1 teacher") says nothing good about a centre: a count is a headline from two upwards.</summary>
+    public static bool IsHeadlineCount(int count) => count > 1;
 
     /// <summary>"Class 11" → "class-11". Letters of any script are kept.</summary>
     public static string Slug(string value)
@@ -234,6 +237,7 @@ public sealed class WebsiteService(IAppDbContext db, ICurrentUser user, ITenantC
         return c with
         {
             OpeningHours = Text.Optional(c.OpeningHours, "openingHours", 200),
+            Fees = Text.Optional(c.Fees, "fees", 200),
             Privacy = Text.Optional(c.Privacy, "privacy", 6000),
             SearchTitle = Text.Optional(c.SearchTitle, "searchTitle", 70),
             SearchDescription = Text.Optional(c.SearchDescription, "searchDescription", 170),

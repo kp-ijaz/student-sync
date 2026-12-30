@@ -10,7 +10,10 @@
             </g>
             <path d="M51 227v22m-11-11h22m390 144v18m-9-9h18" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
         </svg>
+        @* The stock picture comes in two sizes so a phone does not fetch the desktop one. *@
         <img class="bm-student @(Photo is null ? "" : "custom")" src="@(Photo ?? "images/welcome/online-lesson.webp")"
+             srcset="@(Photo is null ? "images/welcome/online-lesson-640.webp 640w, images/welcome/online-lesson.webp 1254w" : null)"
+             sizes="@(Photo is null ? "(max-width: 600px) 85vw, (max-width: 1023px) 400px, 540px" : null)"
              fetchpriority="high" width="1254" height="1254" alt="" />
         <img class="bm-poster" src="images/welcome/lesson-models.webp" alt="" width="1188" height="1100" />
         <canvas class="bm-models" hidden></canvas>

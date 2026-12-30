@@ -1,8 +1,16 @@
 # HTTPS entry point for the demo environment. Certificates are issued and renewed automatically.
 # APP_HOST, API_HOST and API_UPSTREAM come from web.env.
 
+# The public website has one address, the landing host: the same pages on this host are sent there, and so are its
+# sitemap and llms.txt (they would otherwise list addresses that only redirect), so search engines find the site once.
+(website_lives_on_landing) {
+	@website path /tuition/{$LANDING_CODE} /tuition/{$LANDING_CODE}/* /sitemap.xml /llms.txt
+	redir @website https://{$LANDING_HOST}{uri} permanent
+}
+
 {$APP_HOST} {
 	encode zstd gzip
+	import website_lives_on_landing
 	reverse_proxy web:8080
 }
 
@@ -40,5 +48,6 @@
 # Admin address: the same application and sign-in as the app host (admins sign in here).
 {$ADMIN_HOST} {
 	encode zstd gzip
+	import website_lives_on_landing
 	reverse_proxy web:8080
 }

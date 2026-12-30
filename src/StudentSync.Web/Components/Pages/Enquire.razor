@@ -7,7 +7,7 @@
    what they need; it becomes a lead for the marketing team. No sign-in. A plain form post (works without scripts); the
    hidden "website" field is left empty by people and filled by spam bots, whose posts are dropped by the API. Shown
    only while the admin has the form switched on (Marketing ▸ Team). *@
-@if (_info is null) { <AppTitle Value="Enquiry" /> } else { <PageTitle>Enquiry · @PublicSiteReader.DisplayName(_info.InstituteName)</PageTitle> }
+@if (_info is null) { <AppTitle Value="Enquiry" /> } else { <PageTitle>@(IsDemo ? "Book a free demo" : "Enquiry") · @PublicSiteReader.DisplayName(_info.InstituteName)</PageTitle> }
 @if (_info is null)
 {
     <StateView Page="true" Illustration="@Illustrations.NotFound" Title="This enquiry form is not available" Message="Please contact the centre directly." />
@@ -23,10 +23,20 @@ else
     <form method="post" action="/enquire/@Code/send" data-enhance="false">
         <AntiforgeryToken />
         @if (EnquiryFields.PostSlug(From) is { } post) { <input type="hidden" name="post" value="@post" /> }
+        @if (IsDemo) { <input type="hidden" name="topic" value="Free demo" /> }
         <div class="stack">
         <div>
-            <h1>@PublicSiteReader.DisplayName(_info.InstituteName)</h1>
-            <p class="muted" style="margin:4px 0 0">Tell us who needs tuition and how to reach you. We will call you back.</p>
+            @if (IsDemo)
+            {
+                <p class="caption" style="margin:0">@PublicSiteReader.DisplayName(_info.InstituteName)</p>
+                <h1>Book a free demo</h1>
+                <p class="muted" style="margin:4px 0 0">One free class with a teacher, online. Tell us who it is for and we will call you to arrange a time. No payment needed.</p>
+            }
+            else
+            {
+                <h1>@PublicSiteReader.DisplayName(_info.InstituteName)</h1>
+                <p class="muted" style="margin:4px 0 0">Tell us who needs tuition and how to reach you. We will call you back.</p>
+            }
         </div>
         @if (Error is not null) { <div class="error-panel" role="alert">@ErrorText</div> }
         <div class="field"><label for="eq-n">Student's name *</label><input id="eq-n" name="studentName" class="input" maxlength="150" required autocomplete="name" /></div>
@@ -37,7 +47,7 @@ else
             <select id="eq-t" name="preferredTime" class="select"><option value="">Any time</option>@foreach (var t in MarketingRules.PreferredTimes) { <option value="@t">@t</option> }</select></div>
         <div class="field"><label for="eq-i">What else should we know?</label><input id="eq-i" name="interest" class="input" maxlength="@EnquiryFields.MessageLimit([])" placeholder="Other subjects, or anything we should know" /></div>
         <div class="hp-field" aria-hidden="true"><label for="eq-w">Leave this empty</label><input id="eq-w" name="website" tabindex="-1" autocomplete="off" /></div>
-        <button type="submit" class="btn btn-primary btn-pill btn-block">Send enquiry</button>
+        <button type="submit" class="btn btn-primary btn-pill btn-block">@(IsDemo ? "Book a free demo" : "Send enquiry")</button>
         <p class="caption" style="margin:0">We use these details only to contact you about tuition.</p>
         </div>
     </form>
@@ -49,6 +59,9 @@ else
     [SupplyParameterFromQuery] public string? Error { get; set; }
     /// <summary>The blog post the visitor came from, kept with the enquiry.</summary>
     [SupplyParameterFromQuery] public string? From { get; set; }
+    /// <summary>Set by the website's "Book a free demo" buttons, so the page says what the visitor asked for.</summary>
+    [SupplyParameterFromQuery] public string? Demo { get; set; }
+    private bool IsDemo => Demo == "1";
     private PublicEnquiryInfoDto? _info;
 
     private string ErrorText => Error switch

@@ -78,6 +78,8 @@ A zero-cost, publicly reachable environment on two Oracle Always Free micro VMs.
 | Web (Blazor Server) + Caddy | Oracle `VM.Standard.E2.1.Micro` (x64, 1 GB) | Caddy terminates HTTPS for the app and API host names (automatic Let's Encrypt certificates) and proxies the API host to the API VM |
 | API + PostgreSQL 18 | second `VM.Standard.E2.1.Micro` | `compose.api.yml`. Port 8080 is open to the VCN only; PostgreSQL listens on the VM's loopback only (SSH tunnel for maintenance). Uploads, Data Protection keys and the database live in Docker volumes on the boot disk |
 
+**One address for the public website.** On the app and admin host names, `/tuition/{LANDING_CODE}` and everything below it redirect permanently to the landing host, so search engines find the site once. `deploy.sh` checks a changed `Caddyfile` in a throwaway Caddy container first and installs it only if it is valid; a refused file is not installed and the deploy stops with the reason. Every deploy then asks Caddy to load the file on disk without dropping connections; if Caddy refuses, the previous file is put back. The same redirect covers `sitemap.xml` and `llms.txt` of those hosts.
+
 **Why two micro VMs.** A tenancy's Always Free ARM allowance may already be used; the AMD micro shape is separate. Memory limits on the API VM: API 600 MB, PostgreSQL 256 MB (`shared_buffers=64MB`, `max_connections=40`), plus 2 GB swap from `cloud-init.yaml`.
 
 **Database logins.** `postgres-init.sh` runs when the data volume is first created: it makes the `studentsync` login (no superuser, no create-role/database) and the `StudentSync` database owned by it. The API uses only that login (`api.env`); the `postgres` superuser (`postgres.env`) is for maintenance and backups.

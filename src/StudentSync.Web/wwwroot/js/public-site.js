@@ -494,6 +494,19 @@
     }
   }
 
+  // Phones: the bottom action bar appears once the first buttons are out of view and steps aside for the forms.
+  const stick = site.querySelector('[data-bm-stick]');
+  const firstActions = site.querySelector('.bm-home .site-actions');
+  if (stick && firstActions && 'IntersectionObserver' in window) {
+    const inView = new Set();
+    const watched = [firstActions, ...site.querySelectorAll('#callback-form, .site-footer')];
+    const watcher = new IntersectionObserver(entries => {
+      for (const entry of entries) entry.isIntersecting ? inView.add(entry.target) : inView.delete(entry.target);
+      stick.hidden = inView.size > 0;
+    });
+    watched.forEach(el => watcher.observe(el));
+  }
+
   const dialog = document.getElementById('bm-demo');
   const messages = {
     studentName: 'Please enter the student’s name.',

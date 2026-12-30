@@ -21,7 +21,7 @@ else
 <section class="site-section">
 <div class="site-wrap site-info-layout">
     <aside class="site-info-nav"><p class="site-eyebrow">EXPLORE THE CENTRE</p><nav aria-label="Helpful information">
-        @foreach (var item in PublicSitePages.All)
+        @foreach (var item in PublicSitePages.For(Site))
         { <a href="@Link(Home + "/" + item.Slug)" aria-current="@(item.Slug == Info.Slug ? "page" : null)">@item.Label <span aria-hidden="true">↗</span></a> }
     </nav></aside>
     <div class="site-info-body" id="page-content" tabindex="-1">

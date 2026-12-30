@@ -34,11 +34,46 @@ ship() { # ship <name> <Project> <host> <extra files to copy next to the compose
     && docker compose -f compose.$name.yml ps --format '{{.Service}}: {{.Status}}'"
 }
 
+# The web VM's Caddy reads its Caddyfile once, at start. On a new VM the file is put in place before the first start
+# (compose mounts it). Afterwards a changed file is checked in a throwaway container first (a broken one would take
+# the whole site down at the next restart), then installed and loaded without dropping connections. Caddy is asked
+# to load the file on every deploy, changed or not, so what runs is always what is on disk; if it refuses, the
+# previous file is put back and the deploy stops with Caddy's own words.
+seed_caddyfile() {
+  if ! ssh -F "$cfg" ss-web 'test -f /opt/studentsync/Caddyfile'; then
+    ssh -F "$cfg" ss-web 'mkdir -p /opt/studentsync && rmdir /opt/studentsync/Caddyfile 2>/dev/null || true'
+    scp -q -F "$cfg" "$root/deploy/oracle/Caddyfile" "ss-web:/opt/studentsync/Caddyfile"
+  fi
+}
+
+caddy() {
+  echo "==> caddy: checking the Caddyfile"
+  scp -q -F "$cfg" "$root/deploy/oracle/Caddyfile" "ss-web:/opt/studentsync/Caddyfile.new"
+  ssh -F "$cfg" ss-web 'set -u; cd /opt/studentsync || { echo "caddy: /opt/studentsync is missing"; exit 1; }
+    installed=no
+    if ! cmp -s Caddyfile.new Caddyfile; then
+      if ! docker run --rm --env-file web.env -v /opt/studentsync/Caddyfile.new:/etc/caddy/Caddyfile:ro caddy:2-alpine \
+             caddy validate --config /etc/caddy/Caddyfile >caddy-check.log 2>&1; then
+        echo "caddy: the new Caddyfile was refused and NOT installed:"; tail -5 caddy-check.log; rm -f Caddyfile.new; exit 1
+      fi
+      cp Caddyfile Caddyfile.prev && cat Caddyfile.new > Caddyfile && installed=yes
+      echo "caddy: new Caddyfile installed"
+    fi
+    rm -f Caddyfile.new
+    if docker compose -f compose.web.yml exec -T caddy caddy reload --config /etc/caddy/Caddyfile >caddy-check.log 2>&1; then
+      rm -f caddy-check.log; echo "caddy: running the Caddyfile on disk"
+    else
+      echo "caddy: reload FAILED:"; tail -5 caddy-check.log
+      if [ "$installed" = yes ]; then cat Caddyfile.prev > Caddyfile; echo "caddy: the previous Caddyfile was put back (Caddy kept running it)"; fi
+      exit 1
+    fi'
+}
+
 api_files=("$root/deploy/oracle/postgres-init.sh" "$root/deploy/oracle/backup.sh" "$root/deploy/oracle/restore-check.sh")
 
 case "$target" in
   api) ship api Api ss-api "${api_files[@]}" ;;
-  web) ship web Web ss-web "$root/deploy/oracle/Caddyfile" ;;
-  all) ship api Api ss-api "${api_files[@]}"; ship web Web ss-web "$root/deploy/oracle/Caddyfile" ;;
+  web) seed_caddyfile; ship web Web ss-web; caddy ;;
+  all) ship api Api ss-api "${api_files[@]}"; seed_caddyfile; ship web Web ss-web; caddy ;;
   *) echo "usage: $0 [api|web|all]" >&2; exit 2 ;;
 esac

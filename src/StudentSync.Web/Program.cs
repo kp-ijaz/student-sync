@@ -122,7 +122,7 @@ app.MapGet("/sitemap.xml", async (HttpContext http, PublicSiteReader reader, Can
         if (site is null) continue;
         var home = $"{origin}/tuition/{site.Code}";
         pages.Add((home, null));
-        pages.AddRange(PublicSitePages.All.Select(p => ($"{home}/{p.Slug}", (DateTime?)null)));
+        pages.AddRange(PublicSitePages.For(site).Select(p => ($"{home}/{p.Slug}", (DateTime?)null)));
         pages.AddRange(site.Offerings.Select(o => ($"{home}/{o.GradeSlug}/{o.SubjectSlug}", (DateTime?)null)));
         pages.AddRange(site.Teachers.Select(t => ($"{home}/teachers/{t.Slug}", (DateTime?)null)));
         if (site.Content.Privacy is not null) pages.Add(($"{home}/privacy", null));
@@ -158,7 +158,7 @@ app.MapGet("/llms.txt", async (HttpContext http, PublicSiteReader reader, Cancel
         if (Line(string.IsNullOrWhiteSpace(c.SearchDescription) ? c.Intro : c.SearchDescription) is { Length: > 0 } about) text.Append("> ").Append(about).Append("\n\n");
         text.Append("One-to-one online tuition for school students. Classes are live, with one teacher and one student.\n\n## Pages\n\n");
         text.Append($"- [Home]({home})\n");
-        foreach (var p in PublicSitePages.All) text.Append($"- [{p.Label}]({home}/{p.Slug}): {p.Description}\n");
+        foreach (var p in PublicSitePages.For(site)) text.Append($"- [{p.Label}]({home}/{p.Slug}): {p.Description}\n");
         if (site.Offerings.Count > 0)
         {
             text.Append("\n## Classes and subjects\n\n");
@@ -210,7 +210,7 @@ app.MapPost("/enquire/{code}/send", async (string code, [FromForm] string? stude
     // class alongside the subject and message in the lead's "Asked about" field.
     interest = EnquiryFields.Interest(topic, gradeLevelId, subject, interest, post);
     var fromPost = EnquiryFields.PostSlug(post);
-    var from = fromPost is null ? "" : $"&from={fromPost}";
+    var from = (topic == "Free demo" ? "&demo=1" : "") + (fromPost is null ? "" : $"&from={fromPost}");
     var request = new PublicEnquiryRequest(studentName ?? "", phone ?? "", guardianName, Guid.TryParse(gradeLevelId, out var g) ? g : null, interest, website, fromPost, MarketingRules.PreferredTime(preferredTime));
     try
     {

@@ -23,13 +23,13 @@ else
                     @foreach (var (label, href) in Menu.Where(m => m.Label != "Study planner")) { <a href="@Link(href)" aria-current="@(href == Page ? "page" : null)">@label</a> }
                 </nav>
                 <a class="site-login" href="@Link("/login")"><Icon Name="user" /> Student login</a>
-                @if (hasCallback) { <a class="btn btn-primary btn-pill btn-sm site-head-cta" href="@Link(Page + "#callback-form")" data-callback-link>Request a call <Icon Name="phone" /></a> }
+                @if (hasCallback) { <a class="btn btn-primary btn-pill btn-sm site-head-cta" href="@Link(Page + "#callback-form")" data-callback-link>Request a callback <Icon Name="phone" /></a> }
                 else if (CallToAction is { } cta) { <a class="btn btn-primary btn-pill btn-sm site-head-cta" href="@Link(cta.Href)" data-bm-demo="@(Site.EnquiryOpen ? "" : null)">@cta.Short <Icon Name="arrow-up-right" /></a> }
                 <details class="site-menu">
                     <summary><Icon Name="menu" /><span class="sr-only">Menu</span></summary>
                     <nav aria-label="Website menu">
                         @foreach (var (label, href) in Menu) { <a href="@Link(href)" aria-current="@(href == Page ? "page" : null)">@label <span aria-hidden="true">↗</span></a> }
-                        @foreach (var extra in PublicSitePages.All.Where(p => p.Slug is "parents" or "trust" or "resources" or "faq")) { <a href="@Link(Home + "/" + extra.Slug)">@extra.Label <span aria-hidden="true">↗</span></a> }
+                        @foreach (var extra in PublicSitePages.For(Site).Where(p => p.Slug is "parents" or "trust" or "resources" or "faq")) { <a href="@Link(Home + "/" + extra.Slug)">@extra.Label <span aria-hidden="true">↗</span></a> }
                         <a href="@Link("/login")">Student login <span aria-hidden="true">↗</span></a>
                         @if (Site.EnquiryOpen && C.Phone is not null) { <a href="@Link(PhoneHref)">Call us <Icon Name="phone" /></a> }
                         @if (WhatsAppHref is not null) { <a href="@Link(WhatsAppHref)" rel="noopener">WhatsApp <Icon Name="message" /></a> }
@@ -135,10 +135,22 @@ else
                                 else if (WhatsAppHref is not null) { <a class="btn btn-secondary" href="@Link(WhatsAppHref)" rel="noopener"><Icon Name="message" /> WhatsApp us</a> }
                                 else { <a class="btn btn-secondary" href="@Link(Home + "/how-it-works")">How it works</a> }
                             </div>
-                            @if (boards.Length > 0)
+                            @* Who it is for, when and how much, straight under the first button. Classes are the published
+                               ones only: a few are named, more are counted with the first and the last (never "X to Y" alone,
+                               which would promise the classes in between). *@
+                            @{
+                                var classNames = grades.Select(g => g.Key.Grade).ToList();
+                                var classRange = classNames.Count == 0 ? null : classNames.Count <= 4 ? string.Join(", ", classNames)
+                                    : $"{classNames.Count} classes, from {classNames[0]} to {classNames[^1]}";
+                                var hoursLine = C.OpeningHours;
+                            }
+                            @if (boards.Length > 0 || classRange is not null || hoursLine is not null || C.Fees is not null)
                             {
-                                <ul class="bm-boards" aria-label="Syllabi covered">
+                                <ul class="bm-boards" aria-label="What we teach and when">
                                     @foreach (var board in boards) { <li><Icon Name="check-circle" /> @board</li> }
+                                    @if (classRange is not null) { <li><Icon Name="book-open" /> @classRange</li> }
+                                    @if (hoursLine is not null) { <li><Icon Name="clock" /> @hoursLine</li> }
+                                    @if (C.Fees is not null) { <li><Icon Name="wallet" /> @C.Fees</li> }
                                 </ul>
                             }
                         </div>
@@ -429,6 +441,7 @@ else
                                 @if (C.Phone is not null) { <li><Icon Name="phone" /><a href="@Link(PhoneHref)">@C.Phone</a></li> }
                                 @if (C.Email is not null) { <li><Icon Name="mail" /><a href="@Link("mailto:" + C.Email)">@C.Email</a></li> }
                                 @if (C.OpeningHours is not null) { <li><Icon Name="clock" /><span class="site-pre">@C.OpeningHours</span></li> }
+                                @if (C.Fees is not null) { <li><Icon Name="wallet" /><span>@C.Fees</span></li> }
                                 @if (C.Address is not null) { <li><Icon Name="map-pin" /><a href="@Link("https://www.google.com/maps/search/?api=1&query=" + Uri.EscapeDataString(C.Address))" rel="noopener">@C.Address</a></li> }
                             </ul>
                         }
@@ -444,7 +457,7 @@ else
         {
             <section class="site-section site-discover"><div class="site-wrap">
                 <div class="site-heading"><p class="site-eyebrow">Explore</p><h2>Plan your <em>learning.</em></h2><p>Explore how lessons work, what to ask before joining and how to support learning at home.</p></div>
-                <div class="site-info-grid">@foreach (var info in PublicSitePages.All.Where(p => p.Slug is "classes" or "teachers" or "study-planner"))
+                <div class="site-info-grid">@foreach (var info in PublicSitePages.For(Site).Where(p => p.Slug is "classes" or "teachers" or "study-planner"))
                 { <a class="site-info-card" href="@Link(Home + "/" + info.Slug)"><img class="site-discover-image" src="@(info.Slug == "classes" ? "/images/covers/study.jpg" : info.Slug == "teachers" ? "/images/welcome/live.jpg" : "/images/welcome/anywhere.jpg")" alt="" width="480" height="300" loading="lazy" /><span class="site-eyebrow">@info.Eyebrow</span><h3>@info.Label</h3><p>@info.Description</p><span class="site-info-arrow">Explore <span aria-hidden="true">↗</span></span></a> }</div>
             </div></section>
         }
@@ -485,7 +498,7 @@ else
                     <AntiforgeryToken />
                     <button type="button" class="bm-modal-x" data-bm-close aria-label="Close"><Icon Name="x" /></button>
                     <Icon Name="calendar-plus" Class="bm-modal-icon" />
-                    <h2 id="bm-demo-h">Book a free demo class</h2>
+                    <h2 id="bm-demo-h">Book a free demo</h2>
                     <p class="bm-modal-lead">We’ll call you to arrange a time. No payment needed.</p>
                     <div class="bm-modal-fields">
                         <label>Student's name<input name="studentName" maxlength="150" required autocomplete="name" /></label>
@@ -494,7 +507,7 @@ else
                         <div class="hp-field" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off" /></label></div>
                     </div>
                     <p class="bm-modal-status" role="status" aria-live="polite" hidden></p>
-                    <button type="submit" class="btn btn-accent btn-pill bm-modal-submit">Book my free class <span aria-hidden="true">↗</span></button>
+                    <button type="submit" class="btn btn-accent btn-pill bm-modal-submit">Book a free demo <span aria-hidden="true">↗</span></button>
                     <p class="bm-modal-fine">We only use your number to contact you about this class.</p>
                 </form>
             </dialog>
@@ -508,7 +521,7 @@ else
             <div class="site-wrap">
                 <div class="site-footer-intro"><a class="site-brand" href="@Link(Home)" aria-label="@BrandLabel"><SiteBrand Name="@Site.InstituteName" OnDark="true" /></a><p>One-to-one online tuition.</p></div>
                 <div><h2>Explore</h2><ul>@foreach (var (label, href) in Menu) { <li><a href="@Link(href)" aria-current="@(href == Page ? "page" : null)">@label</a></li> }</ul></div>
-                <div><h2>Helpful information</h2><ul>@foreach (var info in PublicSitePages.All.Where(p => p.Slug is "parents" or "trust" or "resources" or "faq" or "study-planner")) { <li><a href="@Link(Home + "/" + info.Slug)">@info.Label</a></li> }</ul></div>
+                <div><h2>Helpful information</h2><ul>@foreach (var info in PublicSitePages.For(Site).Where(p => p.Slug is "parents" or "trust" or "resources" or "faq" or "study-planner")) { <li><a href="@Link(Home + "/" + info.Slug)">@info.Label</a></li> }</ul></div>
                 <div><h2>Your next step</h2><ul>
                     @if (hasCallback) { <li><a href="@Link(Page + "#callback-form")" data-callback-link>Request a callback</a></li> }
                     @if (C.ShowPlatformTour) { <li><a href="@Link(Home + "#platform")">Student portal tour</a></li> }
@@ -525,6 +538,16 @@ else
                 </div>
             </div>
         </footer>
+        @* Phones: once the first buttons have scrolled away, the main action stays one tap away at the bottom
+           (shown by public-site.js; without scripts the page is as before). It is the last thing in the page and
+           sticks to the bottom of the screen, which works in every browser a fixed bar inside this container does not. *@
+        @if (!Preview && isHome && CallToAction is { } stick)
+        {
+            <div class="bm-stick" data-bm-stick hidden>
+                <a class="btn btn-accent" href="@stick.Href" data-bm-demo="@(Site.EnquiryOpen ? "" : null)">@stick.Label</a>
+                @if (WhatsAppHref is not null) { <a class="bm-stick-chat" href="@WhatsAppHref" rel="noopener" aria-label="Chat with us on WhatsApp"><Icon Name="message" /></a> }
+            </div>
+        }
     </div>
 }
 
@@ -579,9 +602,16 @@ else
         ("Study planner", Home + "/study-planner"),
         ("Blog", Home + "/blog"),
         ("Contact", Home + "/contact"),
-    }.Where(m => m.Item1 != "Blog" || Site.Posts.Count > 0);
+    }.Where(m => m.Item1 switch
+    {
+        // A page with nothing on it yet is not offered in the menu.
+        "Classes" => Site.Offerings.Count > 0,
+        "Teachers" => Site.Teachers.Count > 0,
+        "Blog" => Site.Posts.Count > 0,
+        _ => true,
+    });
     private bool HasContact => HasContactDetails || WhatsAppHref is not null;
-    private bool HasContactDetails => C.Phone is not null || C.Email is not null || C.Address is not null || C.OpeningHours is not null;
+    private bool HasContactDetails => C.Phone is not null || C.Email is not null || C.Address is not null || C.OpeningHours is not null || C.Fees is not null;
     private string Home => $"/tuition/{Site.Code}";
     private string Page => Post is not null ? $"{Home}/blog/{Post.Slug}" : Blog ? Home + "/blog" + (Topic is null ? "" : "/topic/" + Topic) : Section is not null ? Home + "/" + Section : _teacher is not null ? TeacherUrl(_teacher) : Privacy ? Home + "/privacy" : _offering is null ? Home : Url(_offering);
     private string Url(SiteOfferingDto o) => $"{Home}/{o.GradeSlug}/{o.SubjectSlug}";
@@ -594,7 +624,7 @@ else
 
     // The enquiry form when it is switched on; otherwise a phone call; otherwise no button at all.
     private (string Href, string Label, string Short)? CallToAction =>
-        Site.EnquiryOpen ? ($"/enquire/{Site.Code}{(Post is null ? "" : "?from=" + Post.Slug)}", "Book a free demo", "Free demo")
+        Site.EnquiryOpen ? ($"/enquire/{Site.Code}?demo=1{(Post is null ? "" : "&from=" + Post.Slug)}", "Book a free demo", "Free demo")
         : C.Phone is not null ? ($"tel:{Digits(C.Phone, keepPlus: true)}", "Call us", "Call us")
         : null;
 

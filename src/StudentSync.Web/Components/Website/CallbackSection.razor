@@ -26,13 +26,14 @@
                     <h2 id="contact-h">Let’s find the <br /><em>right tutor.</em></h2>
                 }
                 <p>Tell us what your child needs help with. Our team will call you to discuss subjects, fees and lesson times.</p>
-                @if (Content.Phone is not null || Content.WhatsApp is not null || Content.Email is not null || Content.OpeningHours is not null || Content.Address is not null)
+                @if (Content.Phone is not null || Content.WhatsApp is not null || Content.Email is not null || Content.OpeningHours is not null || Content.Fees is not null || Content.Address is not null)
                 {
                     <ul class="bm-call-contacts">
                         @if (Content.Phone is { } phone) { <li><Icon Name="phone" /><a href="@Link("tel:" + Digits(phone, true))">@phone</a></li> }
                         @if (Content.WhatsApp is { } chat) { <li><Icon Name="message" /><a href="@Link("https://wa.me/" + Digits(chat))" rel="noopener">WhatsApp us</a></li> }
                         @if (Content.Email is { } email) { <li><Icon Name="mail" /><a href="@Link("mailto:" + email)">@email</a></li> }
                         @if (Content.OpeningHours is { } hours) { <li><Icon Name="clock" /><span class="site-pre">@hours</span></li> }
+                        @if (Content.Fees is { } fees) { <li><Icon Name="wallet" /><span>@fees</span></li> }
                         @if (Content.Address is { } address) { <li><Icon Name="map-pin" /><a href="@Link("https://www.google.com/maps/search/?api=1&query=" + Uri.EscapeDataString(address))" rel="noopener">@address</a></li> }
                     </ul>
                 }

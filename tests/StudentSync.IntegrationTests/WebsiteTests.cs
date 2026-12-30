@@ -37,7 +37,7 @@ public sealed class WebsiteTests(ApiFixture api)
         var unusedImage = await UploadAsync(admin);
         var teacher = editor.Teachers.First(t => t.SubjectCount > 0);
         var content = editor.Content with { Headline = "Learn with us", HeroImageId = shownImage.Id, TeacherIds = [teacher.Id], ShowStudentCount = true };
-        content = content with { Privacy = "What we collect and why.", EstablishedYear = 2020 };
+        content = content with { Privacy = "What we collect and why.", EstablishedYear = 2020, Fees = "  From 400 an hour, paid as hour packages " };
 
         // Saved but not published: invisible from outside, but the admin can preview it.
         await admin.Put("institution/website", new SaveSiteRequest(false, content, editor.RowVersion));
@@ -55,6 +55,9 @@ public sealed class WebsiteTests(ApiFixture api)
         Assert.Equal(teacher.Name, Assert.Single(site.Teachers).Name);
         Assert.NotEmpty(site.Offerings);
         Assert.Contains(site.Stats, s => s.Label.Contains("students"));
+        // The fee line is shown as written, and a count of one ("1 teacher") is not a headline figure.
+        Assert.Equal("From 400 an hour, paid as hour packages", site.Content.Fees);
+        Assert.DoesNotContain(site.Stats, s => s.Value is "0" or "1");
         // No ids of teachers, no addresses, nobody else's name.
         Assert.DoesNotContain(teacher.Id.ToString(), json);
         Assert.DoesNotContain("@horizon.example.test", json);

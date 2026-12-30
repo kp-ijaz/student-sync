@@ -24,7 +24,7 @@
             </div>
         </header>
         <div class="site-wrap site-post-wrap">
-            <img class="site-post-cover" src="@Cover(Post.CoverUrl, Post.Title, Post.Topics)" alt="" width="960" height="540" fetchpriority="high" />
+            <img class="site-post-cover" src="@Cover(Post.CoverUrl, Post.Title, Post.Topics, Post.Slug)" alt="" width="960" height="540" fetchpriority="high" />
             @if (contents.Count >= 3)
             {
                 <nav class="site-post-contents" aria-labelledby="post-contents-h">
@@ -67,7 +67,7 @@
                         </div>
                         <p class="bm-modal-status" role="alert" hidden></p>
                         <div class="site-post-form-actions">
-                            <button type="submit" class="btn btn-accent btn-pill bm-modal-submit" disabled="@Preview">Book my free class <span aria-hidden="true">↗</span></button>
+                            <button type="submit" class="btn btn-accent btn-pill bm-modal-submit" disabled="@Preview">Book a free demo <span aria-hidden="true">↗</span></button>
                             @if (C.WhatsApp is not null) { <a class="btn btn-secondary btn-pill" href="@Link("https://wa.me/" + Digits(C.WhatsApp, false))" rel="noopener"><Icon Name="message" /> WhatsApp us</a> }
                         </div>
                         <p class="bm-modal-fine">We only use your number to contact you about tuition.@if (C.Privacy is not null) { <span> <a href="@Link(Home + "/privacy")">Privacy policy</a></span> }</p>
@@ -201,14 +201,14 @@ else
     private static string Digits(string phone, bool keepPlus) => new(phone.Where(c => char.IsDigit(c) || (keepPlus && c == '+')).ToArray());
 
     // The admin's picture, or a stock cover that suits the subject the post talks about.
-    private string Cover(string? url, string title, IReadOnlyList<string> topics) =>
-        url is not null ? ApiClient.PublicUrl(url, Config["Api:PublicBaseUrl"])! : "/" + ClassCovers.For(title, string.Join(' ', topics));
+    private string Cover(string? url, string title, IReadOnlyList<string> topics, string slug) =>
+        url is not null ? ApiClient.PublicUrl(url, Config["Api:PublicBaseUrl"])! : "/" + ClassCovers.ForPost(title, topics, slug);
 
     private RenderFragment Card(SitePostSummaryDto p, string heading) => __builder =>
     {
         <article class="site-course-card site-post-card">
             <a href="@Link($"{Home}/blog/{p.Slug}")">
-                <div class="site-card-image"><img src="@Cover(p.CoverUrl, p.Title, p.Topics)" alt="" loading="lazy" width="480" height="300" />@if (p.Topics.Count > 0) { <span>@p.Topics[0]</span> }</div>
+                <div class="site-card-image"><img src="@Cover(p.CoverUrl, p.Title, p.Topics, p.Slug)" alt="" loading="lazy" width="480" height="300" />@if (p.Topics.Count > 0) { <span>@p.Topics[0]</span> }</div>
                 <div class="site-card-copy">
                     <p class="site-post-meta"><time datetime="@Stamp(p.PublishedAtUtc)">@Day(p.PublishedAtUtc)</time><span>@p.ReadMinutes min read</span></p>
                     @if (heading == "h2") { <h2>@p.Title</h2> } else { <h3>@p.Title</h3> }

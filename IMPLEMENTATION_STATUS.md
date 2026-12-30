@@ -2,6 +2,48 @@
 
 Last updated: 2026-11-04. "Verified" means exercised by an automated test that was run and passed, or checked in a real browser. Anything not listed as verified has only been built/compiled.
 
+## Landing page issues from the audit (2026-12-30, owner request)
+
+- **Empty pages are not offered.** "Classes" and "Teachers" leave the menus, the side list, the sitemap and `llms.txt`
+  while there is nothing on them (`PublicSitePages.For`); the addresses still open.
+- **No "1 teacher".** A headline count is shown from two upwards (`WebsiteService` `Stat`).
+- **One label per form.** Callback: "Request a callback". Demo: "Book a free demo" (button, dialog heading and
+  submit). The enquiry page reached from a demo button (`/enquire/{code}?demo=1`) says it books a free demo and tags
+  the lead "Free demo"; the plain enquiry link is unchanged. No new field was added to any form.
+- **Who, when and how much under the first button.** Syllabi, the published classes (up to four by name, more as a
+  count with the first and last; nothing until classes are published), the opening hours and the new **Fees** line (Admin ▸ Website, 200
+  characters, shown as written; also beside the contact details).
+- **What is still empty.** Admin ▸ Website lists what families look for and the saved site lacks (phone or WhatsApp,
+  address, fees, hours, privacy statement, teachers, results or quotes) and where to add each.
+- **One address for the website.** On the app and admin hosts `/tuition/{LANDING_CODE}` and below redirect
+  permanently to the landing host, and so do their `sitemap.xml` and `llms.txt` (`deploy/oracle/Caddyfile`).
+- **Lighter first load.** The hero picture comes in two sizes (`srcset`); the hero and two tour pictures were
+  re-encoded (about 850 KB → 300 KB together; a phone at 2× now fetches a 63 KB hero).
+- **Blog covers.** A post without its own picture and without a subject in its title gets one of the nine stock
+  covers by its address (`ClassCovers.ForPost`), not the same one every time.
+
+- **Phones: the main action stays within reach.** Once the first buttons scroll away, a bottom bar offers "Book a
+  free demo" (and WhatsApp when a number is set); it steps aside at the callback form and the footer. Shown by
+  `public-site.js`; without scripts the page is as before.
+- **Checklist rows open their tab; sample privacy text.** "Start from a sample text" fills the privacy statement with
+  wording that says only what the forms collect; nothing is published until the admin reads and saves it.
+- **No "install the app" strip on the public enquiry form.**
+- **Deploys load a changed Caddyfile safely.** `deploy.sh` validates it in a throwaway container, installs it only if
+  valid, asks Caddy to load the file on every deploy and puts the previous file back if Caddy refuses (it used to
+  copy the file and never load it). A new VM gets the file before the first start.
+- Covered by `WebsiteTests` (fee line), `SitePostTests` (count rule) and `tests/e2e/puppeteer/landing.mjs` (phone and
+  desktop; menus, sitemap, labels, the bar, the demo form, the admin list). The redirect has no automated check.
+- After an independent review: the home page no longer claims classes from the catalogue or the ones "between" two
+  published classes; the fee line shows even when it is the only fact; the sample privacy text no longer says
+  teachers see fees or enquiries and leaves retention for the admin to write; the bar sticks instead of being fixed
+  (a fixed element inside this container is misplaced in older Safari and Chrome).
+  Left: the admin page still shows the app address of the website (it redirects); the bar was run in current Chrome
+  only.
+
+Not done here: the content itself (contact details, fees, privacy text, results, teachers chosen) is the admin's to
+enter; publishing dates of posts are the admin's; the redirect and the new Caddy step of `deploy.sh` were not run locally (no Caddy or Docker here); the nine
+stock covers were left as they are (900×600, 33–127 KB).
+
 ## Weak parts from the audit (2026-12-30, owner request)
 
 - **Shorter pages on phones:** Academic structure folds chapters (and, under "Other courses", each course's subjects) until opened; Classes and Play & learn questions list 15 at a time with "Show more"; a student's page has a jump row (About, Subjects, Fees & hours, Chapters, Classes).

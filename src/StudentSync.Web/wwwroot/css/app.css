@@ -2649,6 +2649,12 @@ html:has(.site:not(.preview)), html:has(.site:not(.preview)) body { overflow-x: 
 .site-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); margin-bottom: var(--sp-4); }
 .site-status code { overflow-wrap: anywhere; }
 .site-status p { margin: var(--sp-2) 0 0; }
+/* Admin ▸ Website: what the saved website still lacks. */
+.site-missing { margin-bottom: var(--sp-4); }
+.site-missing summary { cursor: pointer; display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; }
+.site-missing summary svg { flex: none; width: 20px; height: 20px; color: var(--ss-warn-deep); }
+.site-missing ul { margin: var(--sp-2) 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-1); }
+.site-missing .caption { margin: 0; }
 .site-list { border: 1px solid var(--ss-hairline); margin: 0 0 var(--sp-4); display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); }
 .site-list legend { float: inline-start; width: 100%; font: 700 17px/24px var(--font-head); color: var(--ss-ink); }
 .site-list legend + * { clear: both; }

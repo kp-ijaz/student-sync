@@ -19,4 +19,13 @@ public static class PublicSitePages
         new("contact", "Contact", "Let's talk about learning", "Every learning journey starts with a conversation.", "Contact the tuition centre to discuss subjects, teacher availability, lesson schedules and enrolment.")
     ];
     public static PublicSitePage? Find(string? slug) => All.FirstOrDefault(p => p.Slug == slug);
+
+    /// <summary>The pages worth linking to for this site: a list page with nothing on it (no classes or no teachers
+    /// published yet) is left out of menus and the sitemap. The address itself still opens.</summary>
+    public static IEnumerable<PublicSitePage> For(StudentSync.Contracts.PublicSiteDto site) => All.Where(p => p.Slug switch
+    {
+        "classes" => site.Offerings.Count > 0,
+        "teachers" => site.Teachers.Count > 0,
+        _ => true,
+    });
 }

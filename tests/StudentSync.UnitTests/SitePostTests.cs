@@ -193,4 +193,12 @@ public class SitePostTests
     [InlineData("Line one\n## Line two", "Line one ## Line two")]
     [InlineData(null, "")]
     public void A_guide_line_cannot_start_a_heading_or_a_link(string? typed, string line) => Assert.Equal(line, PostMarkup.GuideLine(typed));
+
+    // The website's headline figures: "1 teacher" is not a headline, nor is nothing at all.
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    [InlineData(40, true)]
+    public void A_count_is_a_headline_from_two_upwards(int count, bool shown) => Assert.Equal(shown, WebsiteService.IsHeadlineCount(count));
 }

@@ -665,6 +665,16 @@ public static class ClassCovers
     /// <summary>The subject decides first; the title (or course name) only when the subject gives no hint.</summary>
     public static string For(string? subject, string? title) => Match(subject) ?? Match(title) ?? Default;
 
+    /// <summary>A cover for a blog post without its own picture: the subject it talks about, otherwise one of the
+    /// stock covers chosen by the post's address, so a page of general articles is not one picture repeated.
+    /// The same post always gets the same cover.</summary>
+    public static string ForPost(string title, IEnumerable<string> topics, string slug)
+    {
+        if ((Match(title) ?? Match(string.Join(' ', topics))) is { } bySubject) return bySubject;
+        var files = ByKeyword.Select(k => k.File).Append("study").ToArray();
+        return $"images/covers/{files[slug.Sum(c => c) % files.Length]}.jpg";
+    }
+
     private static string? Match(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;

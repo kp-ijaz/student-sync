@@ -809,6 +809,9 @@ html:has(.site dialog[open]) { overflow:hidden; }
 .bm-modal .hp-field { position:absolute; left:-9999px; }
 .bm-float { position:fixed; right:22px; bottom:22px; z-index:19; display:flex; align-items:center; gap:10px; background:#126e48; color:white; font-weight:600; padding:12px 18px; border-radius:40px; box-shadow:var(--bm-shadow); }
 .bm-float svg { width:22px; height:22px; }
+/* Phones only: the main action, kept within reach while reading. */
+.bm-stick { display:none; }
+html:has(.bm-stick:not([hidden])) { scroll-padding-bottom:84px; }
 .bm-float:hover { background:#095839; color:white; text-decoration:none; }
 
 @container site (max-width:1100px) {
@@ -852,6 +855,15 @@ html:has(.site dialog[open]) { overflow:hidden; }
 }
 @container site (max-width:767px) {
     .bm-float { display:none; }
+    .bm-stick:not([hidden]) {
+        display:flex; gap:10px; position:sticky; bottom:0; z-index:19;
+        padding:10px 14px calc(10px + env(safe-area-inset-bottom));
+        background:#fffffff5; backdrop-filter:blur(8px); border-top:1px solid var(--site-line);
+        box-shadow:0 -6px 24px rgb(var(--ss-ink-rgb) / .08);
+    }
+    .bm-stick .btn { flex:1; min-height:48px; justify-content:center; }
+    .bm-stick-chat { flex:none; width:48px; height:48px; display:grid; place-items:center; border-radius:50%; background:#126e48; color:white; }
+    .bm-stick-chat svg { width:22px; height:22px; }
     .site-faq-layout { gap:24px; }
 }
 @container site (max-width:639px) {
