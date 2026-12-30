@@ -19,6 +19,8 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
     {
         [FilePurpose.Material] = (50_000_000, ["application/pdf", "image/png", "image/jpeg", "image/webp", "text/plain", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"]),
         [FilePurpose.NoteImage] = (10_000_000, ["image/png", "image/jpeg", "image/webp"]),
+        // Pictures, short videos and PDFs added to a lesson note (a photo of the board, a clip of a worked example).
+        [FilePurpose.NoteAttachment] = (NoteAttachmentMaxBytes, ["image/png", "image/jpeg", "image/webp", "video/mp4", "video/quicktime", "video/webm", "application/pdf"]),
         [FilePurpose.QuestionImage] = (10_000_000, ["image/png", "image/jpeg", "image/webp"]),
         [FilePurpose.Recording] = (2_000_000_000, ["video/mp4", "video/quicktime", "video/webm", "audio/mpeg", "audio/mp4", "audio/webm", "audio/wav"]),
         // video/quicktime: iPhone camera-roll videos are QuickTime .mov files.
@@ -37,6 +39,8 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
         // A school progress report: a PDF or a phone photo of the printed report.
         [FilePurpose.SchoolReport] = (15_000_000, ["application/pdf", "image/png", "image/jpeg", "image/webp"]),
     };
+
+    public const long NoteAttachmentMaxBytes = 200_000_000;
 
     // Magic numbers for formats where a mismatched declared type is a realistic attack vector.
     private static bool SignatureMatches(string contentType, ReadOnlySpan<byte> head) => contentType switch
@@ -140,7 +144,8 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
         if (!await CanAccessAsync(file, ct)) throw new NotFoundException("File");
         if (file.Purpose is FilePurpose.Recording or FilePurpose.PrerecordedVideo) audit.Record("recording.access", "StoredFile", file.Id, null);
         await db.SaveChangesAsync(ct);
-        var lifetime = TimeSpan.FromMinutes(file.Purpose is FilePurpose.Recording or FilePurpose.PrerecordedVideo ? 30 : 5);
+        // A video is fetched piece by piece while it plays, so its link lasts as long as a lesson clip might.
+        var lifetime = TimeSpan.FromMinutes(file.Purpose is FilePurpose.Recording or FilePurpose.PrerecordedVideo || file.ContentType.StartsWith("video/", StringComparison.Ordinal) ? 30 : 5);
         var token = tokens.Create(file.Id, user.UserId, file.TenantId, lifetime);
         return new FileLinkDto($"/api/v1/files/download?token={Uri.EscapeDataString(token)}", clock.UtcNow.Add(lifetime));
     }
@@ -238,6 +243,13 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
                         UserRole.Student => access.IsAdmin || (access.IsTeacher && await access.TeacherTeachesStudentAsync(user.UserId, owner.Id, ct)),
                         _ => false,
                     };
+                }
+            case FilePurpose.NoteAttachment:
+                {
+                    // Follows the note: whoever runs the class, or the people of the class once the note is published to them.
+                    var note = await db.NoteAttachments.Where(a => a.FileId == id).Join(db.Notes, a => a.NoteId, n => n.Id, (a, n) => n).FirstOrDefaultAsync(ct);
+                    var session = note is null ? null : await sessions.FirstOrDefaultAsync(s => s.Id == note.SessionId, ct);
+                    return session is not null && (access.CanManageSession(session) || (note!.Status == PublicationStatus.Published && note.Visibility == NoteVisibility.Participants));
                 }
             case FilePurpose.NoteImage:
                 {

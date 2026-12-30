@@ -431,6 +431,19 @@ a.teacher-card:hover { box-shadow: var(--shadow-2); }
 .video-icon.open { background: var(--ss-main-50); color: var(--ss-main); }
 .video-icon svg { width: 20px; height: 20px; }
 .video-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; justify-content: flex-end; }
+/* Pictures, videos and PDFs of a lesson note (NoteFiles.razor) and the list in the note editor. */
+.note-files { display:grid; gap:var(--sp-3); margin-top:var(--sp-3); }
+.note-file-image { display:block; max-width:100%; border-radius:var(--r-card); overflow:hidden; }
+.note-file-image img { display:block; max-width:100%; max-height:520px; border-radius:var(--r-card); }
+.note-file-play, .note-file-doc { display:flex; align-items:center; gap:var(--sp-3); padding:var(--sp-3) var(--sp-4); border:1px solid var(--ss-main-100); border-radius:var(--r-card); background:var(--ss-main-50); text-align:left; min-height:56px; }
+.note-file-play { width:100%; cursor:pointer; font:inherit; color:inherit; }
+.note-file-play > span:last-child { display:grid; min-width:0; overflow-wrap:anywhere; }
+.note-file-doc > span:first-child { min-width:0; overflow-wrap:anywhere; }
+.note-file-doc { justify-content:space-between; }
+.note-file-play-icon { display:grid; place-items:center; width:40px; height:40px; flex:none; border-radius:50%; background:var(--ss-main); color:var(--ss-white); }
+.note-file-list { list-style:none; margin:var(--sp-2) 0 0; padding:0; display:grid; gap:var(--sp-2); }
+.note-file-list li { display:flex; align-items:center; gap:var(--sp-2); padding:var(--sp-2) var(--sp-3); border:1px solid var(--ss-main-100); border-radius:var(--r-control); }
+.note-file-name { flex:1; min-width:0; overflow-wrap:anywhere; }
 .video-player { width: 100%; max-height: 520px; border-radius: var(--r-card); background: #000; }
 .select.select-sm { min-height: 36px; height: 36px; width: auto; padding-top: 0; padding-bottom: 0; font-size: 13px; border-radius: 12px; }
 @media (max-width: 767px) { .video-row { flex-wrap: wrap; } .video-actions { width: 100%; justify-content: flex-start; padding-inline-start: 52px; } }

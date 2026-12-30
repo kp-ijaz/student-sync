@@ -130,12 +130,16 @@ window.ss = {
 // Notifications on this device (PushDevice.razor), with the open Web Push standard: Android, iPhone/iPad (installed
 // to the Home Screen, iOS 16.4+) and desktop browsers. The browser gives this device a subscription (an address at its
 // own push service plus two keys); the server keeps it for the signed-in person and sends there. Rules:
-//  - permission is asked only in answer to a tap on "Turn on";
+//  - the question is the device's own ("Allow notifications?"), asked in answer to a tap: the first tap anywhere in
+//    the app after signing in, and again on "Turn on". Browsers refuse a question that answers no tap (iPhone, Firefox),
+//    and one that was closed is not repeated for a week (browsers block a site that keeps asking);
+//  - whatever the answer, the person is told what happened and what to do next: nothing is ever silent;
 //  - once allowed, the device follows whoever is signed in: it is saved again after every sign-in and removed on
 //    sign-out, so nobody receives the previous person's notifications;
 //  - "Turn off" on Profile is remembered on this device until the person turns it on again.
 (function () {
   const OFF = "ss-push-off", SAVED = "ss-push-saved", SNOOZE = "ss-push-dismissed", SNOOZE_MS = 14 * 24 * 60 * 60 * 1000;
+  const ASKED = "ss-push-asked", ASK_AGAIN_MS = 7 * 24 * 60 * 60 * 1000, WORKER_WAIT_MS = 10000;
   const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   const installed = () => window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -162,8 +166,12 @@ window.ss = {
     // One strip at a time: the offer to install the app comes first.
     const installOffer = !!document.querySelector("ss-install-banner:not([hidden])");
     document.querySelectorAll("ss-push").forEach((el) => {
-      if (el.dataset.variant === "banner") el.hidden = !(m === "off" && permission() === "default" && !snoozed() && !installOffer) && !(note && !el.hidden);
+      // The strip offers to turn notifications on, or says why this device cannot have them yet and what to do.
+      const offer = m === "off" ? permission() === "default" : m === "blocked" || m === "ios" || m === "unsupported";
+      if (el.dataset.variant === "banner") el.hidden = !(offer && !snoozed() && !installOffer) && !(note && !el.hidden);
       el.querySelectorAll("[data-push-mode]").forEach((c) => { c.hidden = !c.dataset.pushMode.split(" ").includes(m); });
+      // On the strip a line about what just happened takes the place of the general description: a phone has no room for both.
+      if (el.dataset.variant === "banner" && note) el.querySelectorAll("span[data-push-mode]").forEach((c) => { c.hidden = true; });
       el.querySelectorAll("[data-push-note]").forEach((c) => { if (c.textContent !== note) c.textContent = note; c.hidden = !note; });
       el.querySelectorAll("[data-push-action]").forEach((b) => { b.disabled = busy; });
     });
@@ -190,9 +198,15 @@ window.ss = {
   // One at a time: two subscriptions made at once could leave the server holding one the browser has dropped.
   let queue = Promise.resolve();
   const subscribe = () => (queue = queue.catch(() => {}).then(subscribeNow));
+  // The service worker is registered when a page finishes loading; a tap can come before that, or the registration
+  // can have failed. Register it here if it is missing, and never wait for it without end.
+  const worker = async () => {
+    if (!(await navigator.serviceWorker.getRegistration())) await navigator.serviceWorker.register("/service-worker.js");
+    return Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error("worker")), WORKER_WAIT_MS))]);
+  };
   const subscribeNow = async () => {
     const c = conf();
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await worker();
     let s = await reg.pushManager.getSubscription();
     if (s && !sameKey(s, c.key)) { await s.unsubscribe(); s = null; }
     if (!s) s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(c.key) });
@@ -212,30 +226,66 @@ window.ss = {
   };
   const read = async (c) => {
     if (!supported || !c) return;
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await worker();
     sub = await reg.pushManager.getSubscription();
     if (permission() !== "granted" || get(OFF) === "1") return;
     if (sub && sameKey(sub, c.key) && get(SAVED) === c.user + "|" + sub.endpoint) return;
     try { await subscribe(); } catch { sub = await reg.pushManager.getSubscription().catch(() => null); /* tried again on the next page */ }
   };
 
-  const act = async (action) => {
+  // What to do when the device said no, or showed no question at all.
+  const HOW = "Tap the lock or settings icon beside the address, choose Notifications, then Allow. On a phone, also allow notifications for the browser or the app in the phone's Settings.";
+  // Shows a line under the buttons for a while: a confirmation briefly, an instruction long enough to read and follow.
+  const say = (text) => {
+    note = text; update();
+    if (text) setTimeout(() => { if (note === text) { note = ""; update(); } }, text.length > 80 ? 20000 : 8000);
+  };
+  const WAITING = "Your device is asking whether to allow notifications: choose Allow. If you see no question, tap the bell or lock icon beside the address.";
+  // Asks the device's own question and acts on the answer. quiet: asked by the app on the first tap, not by a button.
+  let asking = false;
+  const enable = async (quiet) => {
+    // The question is already open (or the browser tucked it beside the address): say where to look.
+    if (asking) { if (!quiet) say(WAITING); return; }
+    asking = true;
+    set(ASKED, String(Date.now()));
+    // Asked here, at once, inside the tap: browsers (iOS above all) refuse a permission question that does not answer one.
+    // The older form of the call (Safari before 15) answers through a function, not a promise: both are heard.
+    const asked = new Promise((yes) => {
+      try { const p = Notification.requestPermission(yes); if (p && p.then) p.then(yes, () => yes("default")); }
+      catch { yes(permission()); }
+    });
+    if (!quiet) { note = ""; update(); }
+    // Some browsers show the question as a small icon beside the address instead of a popup, and wait there for as
+    // long as it takes. A tap on "Turn on" must never seem to do nothing: after a moment, say where the question is.
+    const slow = quiet ? 0 : setTimeout(() => say(WAITING), 3000);
+    const answer = await asked;
+    clearTimeout(slow);
+    asking = false; busy = true; note = ""; update();
+    let said = "";
+    try {
+      // The first read of this device may still be running; it is not waited for without end.
+      await Promise.race([synced || Promise.resolve(), new Promise((go) => setTimeout(go, WORKER_WAIT_MS))]);
+      if (answer === "granted") {
+        set(OFF, null);
+        try { await subscribe(); said = "Notifications are on for this device."; }
+        catch { said = "Notifications could not be turned on. Check your connection and try again."; }
+      }
+      // Said no, here or earlier: the strip and Profile now say how to allow them. Asked by the app itself on the
+      // first tap (quiet), a closed question needs no remark; after "Turn on" it does, or the tap seems to do nothing.
+      else if (answer === "denied") said = quiet ? "" : "Notifications are blocked for this app. " + HOW;
+      else if (!quiet) said = "Your device did not ask, or the question was closed. " + HOW;
+    } catch { said = quiet ? "" : "Something went wrong. Try again."; }
+    busy = false; say(said);
+  };
+  const act = async (action, quiet) => {
     if (action === "dismiss") { set(SNOOZE, String(Date.now())); note = ""; update(); return; }
     if (busy) return;
+    if (action === "enable") return enable(quiet);
     busy = true; note = ""; update();
-    // Asked here, at once, inside the tap: browsers (iOS above all) refuse a permission question that does not answer one.
-    let asked = null;
-    if (action === "enable") { try { asked = Promise.resolve(Notification.requestPermission()); } catch { asked = Promise.resolve("denied"); } }
     try {
-      await (synced || Promise.resolve()); // let the first read of this device finish
-      if (action === "enable") {
-        const answer = await asked;
-        if (answer === "granted") {
-          set(OFF, null);
-          try { await subscribe(); note = "Notifications are on for this device."; }
-          catch { note = "Notifications could not be turned on. Check your connection and try again."; }
-        }
-      } else if (action === "disable") {
+      // The first read of this device may still be running; it is not waited for without end.
+      await Promise.race([synced || Promise.resolve(), new Promise((go) => setTimeout(go, WORKER_WAIT_MS))]);
+      if (action === "disable") {
         set(OFF, "1");
         if (sub) {
           const s = sub;
@@ -259,11 +309,17 @@ window.ss = {
         }
       }
     } catch { note = "Something went wrong. Try again."; }
-    busy = false; update();
-    // The line under the buttons is a passing confirmation, not a lasting state.
-    const shown = note;
-    if (shown) setTimeout(() => { if (note === shown) { note = ""; update(); } }, 8000);
+    busy = false; say(note);
   };
+
+  // The device's own question on the first tap in the app: no strip to find first. Only where it can be asked (not
+  // yet answered, not turned off here, not closed within the last week) and never on a tap that leaves the page.
+  const mayAsk = () => supported && !!conf() && permission() === "default" && get(OFF) !== "1" && Date.now() - Number(get(ASKED) || 0) > ASK_AGAIN_MS;
+  document.addEventListener("click", (e) => {
+    const t = e.target instanceof Element ? e.target : null;
+    if (!t || !e.isTrusted || t.closest("ss-push, form, a[target], a[download]") || !mayAsk()) return;
+    act("enable", true);
+  }, true);
 
   document.addEventListener("click", (e) => {
     const button = e.target instanceof Element ? e.target.closest("ss-push [data-push-action]") : null;

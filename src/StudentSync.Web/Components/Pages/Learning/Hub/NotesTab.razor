@@ -6,7 +6,7 @@
     @if (Session.CanManage)
     {
         var ended = JoinRules.HasEnded(Session.Status, Session.EndUtc, DateTime.UtcNow);
-        <div class="row-between"><p class="muted small" style="margin:0">Notes support Markdown: headings, lists, tables, links and formulas in $…$.</p>
+        <div class="row-between"><p class="muted small" style="margin:0">Type the note, add pictures and videos, or both. The text supports Markdown: headings, lists, tables, links and formulas in $…$.</p>
             <button class="btn btn-primary" @onclick="New" disabled="@(!ended)" aria-describedby="@(ended ? null : "notes-locked")"><Icon Name="plus" /> New note</button></div>
         @if (!ended) { <p id="notes-locked" class="info-panel small" style="margin:0">Notes and assignments open once the class has ended.</p> }
     }
@@ -33,7 +33,8 @@
                         }
                     </div>
                 </div>
-                <MarkdownView Markdown="@n.BodyMarkdown" />
+                @if (n.BodyMarkdown.Length > 0) { <MarkdownView Markdown="@n.BodyMarkdown" /> }
+                <NoteFiles Files="n.Attachments" />
             </article>
         }
     </DataView>
@@ -42,8 +43,24 @@
 <Modal @bind-Open="_editorOpen" Title="@(_editing is null ? "New note" : "Edit note")" Wide="true">
     <div class="stack">
         <div class="field"><label for="nt">Title</label><input id="nt" class="input" @bind="_title" /></div>
+        <div class="field">
+            <label for="nfiles">Pictures, videos and PDFs</label>
+            <input type="file" id="nfiles" multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm,application/pdf,.png,.jpg,.jpeg,.webp,.mp4,.mov,.webm,.pdf" aria-describedby="nfiles-help" disabled="@(_files.Count >= SessionNoteAttachment.MaxPerNote)" />
+            <span class="help" id="nfiles-help">Up to @SessionNoteAttachment.MaxPerNote files in a note, 200 MB each. They are sent as soon as you choose them; keep this window open until the bar finishes.</span>
+            <UploadBar @ref="_bar" Id="nup" For="nfiles" Url="/upload/notes" Fields="NoFields" MaxBytes="200_000_000" Files="SessionNoteAttachment.MaxPerNote" OnChanged="StateHasChanged" OnEnded="Uploaded" />
+            @if (_files.Count > 0)
+            {
+                <ul class="note-file-list" id="note-file-list">
+                    @foreach (var f in _files)
+                    {
+                        <li><Icon Name="@(NoteFiles.IsVideo(f) ? "video" : NoteFiles.IsImage(f) ? "image" : "file")" /><span class="note-file-name">@f.FileName</span><span class="caption">@NoteFiles.Size(f.SizeBytes)</span>
+                            <button type="button" class="icon-btn" aria-label="Remove @f.FileName" title="Remove" @onclick="() => _files.Remove(f)"><Icon Name="x" /></button></li>
+                    }
+                </ul>
+            }
+        </div>
         <div class="grid grid-2">
-            <div class="field"><label for="nb">Content (Markdown)</label><textarea id="nb" class="textarea" style="min-height:320px;font-family:ui-monospace,monospace" @bind="_body" @bind:event="oninput"></textarea></div>
+            <div class="field"><label for="nb">Text (Markdown; may stay empty when the note has files)</label><textarea id="nb" class="textarea" style="min-height:320px;font-family:ui-monospace,monospace" @bind="_body" @bind:event="oninput"></textarea></div>
             <div class="field"><span class="label">Preview</span><div class="card tight" style="min-height:320px;overflow:auto"><MarkdownView Markdown="@_body" /></div></div>
         </div>
         <div class="row">
@@ -51,7 +68,7 @@
             <label class="check"><input type="radio" name="vis" checked="@(_visibility == NoteVisibility.TeacherOnly)" @onchange="() => _visibility = NoteVisibility.TeacherOnly" /> Teacher only</label>
             <label class="check"><input type="checkbox" @bind="_offline" /> Students may save offline</label>
         </div>
-        <div class="form-actions"><button class="btn btn-secondary" @onclick="() => _editorOpen = false">Cancel</button><button class="btn btn-primary" @onclick="Save" disabled="@Busy">Save draft</button></div>
+        <div class="form-actions"><button class="btn btn-secondary" @onclick="() => _editorOpen = false">Cancel</button><button class="btn btn-primary" id="note-save" @onclick="Save" disabled="@(Busy || _bar?.Active == true)">@(_bar?.Active == true ? "Uploading…" : _editing is null ? "Save draft" : "Save")</button></div>
     </div>
 </Modal>
 
@@ -67,12 +84,26 @@
     protected override Task OnInitializedAsync() => Load();
     private async Task Load() { var (v, e) = await Fetch(() => Api.GetAsync<List<NoteDto>>($"sessions/{Session.Id}/notes")); _notes = v; _error = e; }
 
-    private void New() { _editing = null; _title = ""; _body = ""; _visibility = NoteVisibility.Participants; _offline = false; _editorOpen = true; }
-    private void Edit(NoteDto n) { _editing = n; _title = n.Title; _body = n.BodyMarkdown; _visibility = n.Visibility; _offline = n.AvailableOffline; _editorOpen = true; }
+    // Files go as soon as they are chosen, sent by the browser itself (UploadBar); the note keeps them when it is saved.
+    private static readonly Dictionary<string, string> NoFields = [];
+    private readonly List<FileDto> _files = [];
+    private UploadBar? _bar;
+
+    private void New() { _editing = null; _title = ""; _body = ""; _visibility = NoteVisibility.Participants; _offline = false; _files.Clear(); _editorOpen = true; }
+    private void Edit(NoteDto n) { _editing = n; _title = n.Title; _body = n.BodyMarkdown; _visibility = n.Visibility; _offline = n.AvailableOffline; _files.Clear(); _files.AddRange(n.Attachments); _editorOpen = true; }
+
+    private void Uploaded(UploadBar.Result r)
+    {
+        var arrived = r.Read<FileDto>().ToList();
+        var room = SessionNoteAttachment.MaxPerNote - _files.Count;
+        _files.AddRange(arrived.Take(room));
+        if (!r.Ok) Toasts.Show(r.Message ?? "The upload failed. Please try again.", ToastKind.Error);
+        else if (arrived.Count > room) Toasts.Show($"A note can hold {SessionNoteAttachment.MaxPerNote} files. The rest were left out.", ToastKind.Error);
+    }
 
     private async Task Save()
     {
-        var req = new SaveNoteRequest(_title, _body, _visibility, _offline, _editing?.RowVersion);
+        var req = new SaveNoteRequest(_title, _body, _visibility, _offline, _editing?.RowVersion, _files.Select(f => f.Id).ToList());
         if (await Run(() => _editing is null ? Api.PostAsync($"sessions/{Session.Id}/notes", req) : Api.PutAsync($"notes/{_editing.Id}", req), "Note saved."))
         { _editorOpen = false; await Load(); }
     }

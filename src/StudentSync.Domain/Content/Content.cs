@@ -3,7 +3,7 @@ using StudentSync.Domain.Scheduling;
 
 namespace StudentSync.Domain.Content;
 
-public enum FilePurpose { Material, NoteImage, Recording, Transcript, AssignmentAttachment, Submission, DoubtAttachment, MessageAttachment, Avatar, PrerecordedVideo, QuestionImage, SchoolReport, SiteImage, BrandImage }
+public enum FilePurpose { Material, NoteImage, Recording, Transcript, AssignmentAttachment, Submission, DoubtAttachment, MessageAttachment, Avatar, PrerecordedVideo, QuestionImage, SchoolReport, SiteImage, BrandImage, NoteAttachment }
 
 /// <summary>Metadata for a file held in private object storage. Bytes never live in the database.
 /// Access is always decided by the owning record (session, assignment, doubt…), never by the file id alone.</summary>
@@ -37,6 +37,19 @@ public class SessionNote : TenantEntity
     /// <summary>Set when this note was published from an approved AI draft.</summary>
     public Guid? AiDraftId { get; set; }
     public bool AvailableOffline { get; set; }
+}
+
+/// <summary>
+/// A picture, video or PDF added to a lesson note (owner request 2026-12-30): a photo of the board, a worked example,
+/// a short clip. It is read by whoever may read the note, and leaves with it.
+/// </summary>
+public class SessionNoteAttachment : TenantEntity
+{
+    public const int MaxPerNote = 10;
+    public Guid NoteId { get; set; }
+    public Guid FileId { get; set; }
+    /// <summary>The order the teacher added them in.</summary>
+    public int SortOrder { get; set; }
 }
 
 /// <summary>How well the student followed the class, in the teacher's view. Only for a class with one student.</summary>

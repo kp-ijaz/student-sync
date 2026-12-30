@@ -20,12 +20,23 @@ public sealed class ContentService(
         var s = await access.GetVisibleSessionAsync(sessionId, ct);
         var q = db.Notes.Where(n => n.SessionId == s.Id);
         if (!access.CanManageSession(s)) q = q.Where(n => n.Status == PublicationStatus.Published && n.Visibility == NoteVisibility.Participants);
-        return await ProjectNotes(q.OrderBy(n => n.CreatedAtUtc)).ToListAsync(ct);
+        return await WithAttachmentsAsync(await ProjectNotes(q.OrderBy(n => n.CreatedAtUtc)).ToListAsync(ct), ct);
     }
 
     private IQueryable<NoteDto> ProjectNotes(IQueryable<SessionNote> q) => q.Select(n => new NoteDto(
         n.Id, n.SessionId, n.Title, n.BodyMarkdown, n.Visibility, n.Status, n.Source, n.PublishedAtUtc, n.UpdatedAtUtc ?? n.CreatedAtUtc,
         db.Users.Where(u => u.Id == n.AuthorUserId).Select(u => u.FullName).FirstOrDefault() ?? "", n.AvailableOffline, RowVersions.Encode(n.RowVersion)));
+
+    /// <summary>Adds each note's pictures, videos and PDFs (one query for the whole list).</summary>
+    private async Task<List<NoteDto>> WithAttachmentsAsync(List<NoteDto> notes, CancellationToken ct)
+    {
+        if (notes.Count == 0) return notes;
+        var ids = notes.Select(n => n.Id).ToList();
+        var files = await db.NoteAttachments.Where(a => ids.Contains(a.NoteId))
+            .Join(db.Files.Where(f => f.DeletedAtUtc == null), a => a.FileId, f => f.Id, (a, f) => new { a.NoteId, a.SortOrder, f.Id, f.FileName, f.ContentType, f.SizeBytes })
+            .OrderBy(x => x.SortOrder).ToListAsync(ct);
+        return notes.Select(n => n with { Attachments = files.Where(f => f.NoteId == n.Id).Select(f => new FileDto(f.Id, f.FileName, f.ContentType, f.SizeBytes)).ToList() }).ToList();
+    }
 
     public async Task<Guid> CreateNoteAsync(Guid sessionId, SaveNoteRequest r, CancellationToken ct)
     {
@@ -36,11 +47,12 @@ public sealed class ContentService(
             SessionId = s.Id,
             AuthorUserId = user.UserId,
             Title = Text.Required(r.Title, "title", 200),
-            BodyMarkdown = Text.Required(r.BodyMarkdown, "bodyMarkdown", 200_000),
+            BodyMarkdown = Body(r),
             Visibility = r.Visibility,
             AvailableOffline = r.AvailableOffline,
         };
         db.Notes.Add(note);
+        await SetAttachmentsAsync(note, r.AttachmentIds, ct);
         audit.Record("note.created", "SessionNote", note.Id, note.Title);
         await db.SaveChangesAsync(ct);
         return note.Id;
@@ -52,11 +64,52 @@ public sealed class ContentService(
         await access.GetManageableSessionAsync(note.SessionId, ct);
         RowVersions.Apply(db, note, r.RowVersion);
         note.Title = Text.Required(r.Title, "title", 200);
-        note.BodyMarkdown = Text.Required(r.BodyMarkdown, "bodyMarkdown", 200_000);
+        // The text may be empty only while the note holds files, whether these are being set now or were there before.
+        note.BodyMarkdown = Body(r, r.AttachmentIds is null && await db.NoteAttachments.AnyAsync(a => a.NoteId == note.Id, ct));
         note.Visibility = r.Visibility;
         note.AvailableOffline = r.AvailableOffline;
+        await SetAttachmentsAsync(note, r.AttachmentIds, ct);
         audit.Record("note.updated", "SessionNote", note.Id, note.Title);
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Stores a file for a note the caller is writing. Only people who may write notes.</summary>
+    public Task<FileDto> UploadNoteAttachmentAsync(Stream content, string fileName, string contentType, long length, CancellationToken ct)
+    {
+        access.Require(Permissions.ContentManage);
+        return files.UploadAsync(content, fileName, contentType, length, FilePurpose.NoteAttachment, ct);
+    }
+
+    // A note is words, pictures or both: the text is required only when there is nothing else.
+    private static string Body(SaveNoteRequest r, bool hasFiles = false) =>
+        hasFiles || r.AttachmentIds is { Count: > 0 } ? Text.Optional(r.BodyMarkdown, "bodyMarkdown", 200_000) ?? "" : Text.Required(r.BodyMarkdown, "bodyMarkdown", 200_000);
+
+    /// <summary>
+    /// Makes the note hold exactly these files, in this order. A file already on the note stays; a new one must have
+    /// been uploaded by the caller for a note and not be on another; one that is dropped is retired, so its link stops.
+    /// </summary>
+    private async Task SetAttachmentsAsync(SessionNote note, IReadOnlyList<Guid>? fileIds, CancellationToken ct)
+    {
+        if (fileIds is null) return;
+        var wanted = fileIds.Distinct().ToList();
+        if (wanted.Count > SessionNoteAttachment.MaxPerNote) throw RequestValidationException.For("attachmentIds", $"A note can hold {SessionNoteAttachment.MaxPerNote} files.");
+        var have = await db.NoteAttachments.Where(a => a.NoteId == note.Id).ToListAsync(ct);
+        var added = wanted.Where(id => have.All(a => a.FileId != id)).ToList();
+        await files.ClaimAsync(added, FilePurpose.NoteAttachment, ct);
+        if (added.Count > 0 && await db.NoteAttachments.AnyAsync(a => added.Contains(a.FileId), ct)) throw RequestValidationException.For("attachmentIds", "One or more attachments are invalid.");
+
+        var dropped = have.Where(a => !wanted.Contains(a.FileId)).ToList();
+        await RetireFilesAsync(dropped, ct);
+        foreach (var a in have.Except(dropped)) a.SortOrder = wanted.IndexOf(a.FileId);
+        foreach (var id in added) db.NoteAttachments.Add(new SessionNoteAttachment { NoteId = note.Id, FileId = id, SortOrder = wanted.IndexOf(id) });
+    }
+
+    private async Task RetireFilesAsync(List<SessionNoteAttachment> attachments, CancellationToken ct)
+    {
+        if (attachments.Count == 0) return;
+        var ids = attachments.Select(a => a.FileId).ToList();
+        foreach (var file in await db.Files.Where(f => ids.Contains(f.Id) && f.DeletedAtUtc == null).ToListAsync(ct)) file.DeletedAtUtc = clock.UtcNow;
+        db.NoteAttachments.RemoveRange(attachments);
     }
 
     public async Task PublishNoteAsync(Guid noteId, bool publish, CancellationToken ct)
@@ -80,6 +133,7 @@ public sealed class ContentService(
         await access.GetManageableSessionAsync(note.SessionId, ct);
         if (note.AiDraftId is not null && note.Status == PublicationStatus.Published)
             throw new DomainException("Unpublish this AI-derived note before deleting it.", "unpublish_first");
+        await RetireFilesAsync(await db.NoteAttachments.Where(a => a.NoteId == note.Id).ToListAsync(ct), ct);
         db.Notes.Remove(note);
         audit.Record("note.deleted", "SessionNote", note.Id, note.Title);
         await db.SaveChangesAsync(ct);
@@ -389,7 +443,7 @@ public sealed class ContentService(
         var notes = db.Notes.Where(n => n.Status == PublicationStatus.Published && n.Visibility == NoteVisibility.Participants && sessions.Any(s => s.Id == n.SessionId));
         if (!string.IsNullOrWhiteSpace(q.Search)) notes = notes.Where(n => n.Title.ToLower().Contains(q.Search.ToLowerInvariant()) || n.BodyMarkdown.ToLower().Contains(q.Search.ToLowerInvariant()));
         var total = await notes.CountAsync(ct);
-        var items = await ProjectNotes(notes.OrderByDescending(n => n.PublishedAtUtc)).Skip((q.SafePage - 1) * q.SafePageSize).Take(q.SafePageSize).ToListAsync(ct);
+        var items = await WithAttachmentsAsync(await ProjectNotes(notes.OrderByDescending(n => n.PublishedAtUtc)).Skip((q.SafePage - 1) * q.SafePageSize).Take(q.SafePageSize).ToListAsync(ct), ct);
         return new PagedResult<NoteDto>(items, q.SafePage, q.SafePageSize, total);
     }
 

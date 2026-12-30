@@ -111,7 +111,8 @@ else
                         </div>
                         @if (n.Source == ContentSource.AiApproved) { <div style="margin-top:8px"><TagPill Label="AI-assisted · reviewed by your teacher" Icon="check-circle" /></div> }
                         <hr class="st-rule" />
-                        <MarkdownView Markdown="@n.BodyMarkdown" />
+                        @if (n.BodyMarkdown.Length > 0) { <MarkdownView Markdown="@n.BodyMarkdown" /> }
+                        <NoteFiles Files="n.Attachments" />
                     </article>
                 }
             </div>

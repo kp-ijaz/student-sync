@@ -93,6 +93,7 @@ public sealed class AppDbContext(
     public DbSet<TeacherAvailability> TeacherAvailability => Set<TeacherAvailability>();
     public DbSet<StoredFile> Files => Set<StoredFile>();
     public DbSet<SessionNote> Notes => Set<SessionNote>();
+    public DbSet<SessionNoteAttachment> NoteAttachments => Set<SessionNoteAttachment>();
     public DbSet<SessionClassReport> ClassReports => Set<SessionClassReport>();
     public DbSet<LearningMaterial> Materials => Set<LearningMaterial>();
     public DbSet<ClassRecording> Recordings => Set<ClassRecording>();

@@ -97,6 +97,13 @@ public static class LearningEndpoints
     public static void MapContent(this RouteGroupBuilder api)
     {
         var n = api.MapGroup("/notes").WithTags("Notes & materials");
+        // A picture, video or PDF for a note, before the note is saved with it (SaveNoteRequest.AttachmentIds). Only
+        // people who write notes; a little more than the limit is let through so the rule itself can answer.
+        n.MapPost("/attachments", async (IFormFile file, ContentService s, CancellationToken ct) =>
+        {
+            var (stream, name, type, length) = await Read(file);
+            await using (stream) return await s.UploadNoteAttachmentAsync(stream, name, type, length, ct);
+        }).DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(FileService.NoteAttachmentMaxBytes + 10_000_000));
         n.MapPut("/{id:guid}", async (Guid id, SaveNoteRequest r, ContentService s, CancellationToken ct) => { await s.UpdateNoteAsync(id, r, ct); return Results.NoContent(); });
         n.MapPost("/{id:guid}/publish", async (Guid id, ContentService s, CancellationToken ct) => { await s.PublishNoteAsync(id, true, ct); return Results.NoContent(); });
         n.MapPost("/{id:guid}/unpublish", async (Guid id, ContentService s, CancellationToken ct) => { await s.PublishNoteAsync(id, false, ct); return Results.NoContent(); });
@@ -131,7 +138,7 @@ public static class LearningEndpoints
         var f = api.MapGroup("/files").WithTags("Files");
         f.MapPost("/", async (IFormFile file, [FromForm] FilePurpose purpose, FileService s, CancellationToken ct) =>
         {
-            if (purpose is FilePurpose.Recording or FilePurpose.PrerecordedVideo or FilePurpose.Material or FilePurpose.AssignmentAttachment or FilePurpose.Avatar or FilePurpose.SiteImage or FilePurpose.BrandImage)
+            if (purpose is FilePurpose.Recording or FilePurpose.PrerecordedVideo or FilePurpose.Material or FilePurpose.AssignmentAttachment or FilePurpose.Avatar or FilePurpose.SiteImage or FilePurpose.BrandImage or FilePurpose.NoteAttachment)
                 throw RequestValidationException.For("purpose", "Use the dedicated upload endpoint for this file type.");
             var (stream, name, type, length) = await Read(file);
             await using (stream) return await s.UploadAsync(stream, name, type, length, purpose, ct);

@@ -2,7 +2,8 @@
    itself, also while the app is closed. Two forms: the strip at the top of the page that offers to turn them on
    (Banner), and the "This device" block on Profile. Everything is rendered hidden; wwwroot/js/app.js shows the part
    that fits what this browser reports (on, off, blocked, iPhone not yet on the Home Screen, not supported). The
-   browser only asks for permission in answer to a tap, so the buttons are handled there, not over the live connection. *@
+   device's own question ("Allow notifications?") is asked in answer to a tap: the first tap in the app, and "Turn on".
+   The buttons are handled in the script, not over the live connection, because the question must answer the tap. *@
 @inject ApiClient Api
 @inject PushKeyReader Keys
 
@@ -11,11 +12,17 @@
     <ss-push class="install-banner" data-variant="banner" data-key="@_key" data-user="@_user" role="region" aria-label="Notifications on this device" hidden>
         <IconTile Icon="bell" Tone="orange" Size="sm" />
         <div class="install-text">
-            <strong>Turn on notifications</strong>
-            <span>Class reminders, messages and results reach this device, even when the app is closed.</span>
+            <strong data-push-mode="off on unavailable">Turn on notifications</strong>
+            <span data-push-mode="off on unavailable">Class reminders, messages and results reach this device, even when the app is closed.</span>
+            <strong data-push-mode="blocked" hidden>Notifications are blocked on this device</strong>
+            <span data-push-mode="blocked" hidden>To get class reminders and messages here: tap the lock or settings icon beside the address, choose Notifications, then Allow. On a phone, also allow notifications for the browser or the app in the phone’s Settings. Then open this page again.</span>
+            <strong data-push-mode="ios" hidden>Get notifications on this iPhone or iPad</strong>
+            <span data-push-mode="ios" hidden>Tap the Share button, choose “Add to Home Screen”, then open the app from your Home Screen. It will ask to send notifications.</span>
+            <strong data-push-mode="unsupported" hidden>This browser cannot show notifications</strong>
+            <span data-push-mode="unsupported" hidden>Open the app in Chrome, Edge, Firefox or Safari (not inside another app such as WhatsApp) to get class reminders and messages.</span>
             <span data-push-note role="status" hidden></span>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" data-push-action="enable">Turn on</button>
+        <button type="button" class="btn btn-primary btn-sm" data-push-mode="off" data-push-action="enable">Turn on</button>
         <button type="button" class="icon-btn" data-push-action="dismiss" aria-label="Not now"><Icon Name="x" /></button>
     </ss-push>
 }
@@ -27,7 +34,7 @@ else
                 <strong>This device</strong>
                 <div class="caption" data-push-mode="on" hidden>Notifications arrive here, even when the app is closed.</div>
                 <div class="caption" data-push-mode="off" hidden>Notifications are off on this device.</div>
-                <div class="caption" data-push-mode="blocked" hidden>Notifications are blocked for this app. Allow them in your device or browser settings, then open this page again.</div>
+                <div class="caption" data-push-mode="blocked" hidden>Notifications are blocked for this app. Tap the lock or settings icon beside the address, choose Notifications, then Allow. On a phone, also allow notifications for the browser or the app in the phone’s Settings. Then open this page again.</div>
                 <div class="caption" data-push-mode="ios" hidden>On iPhone and iPad, first add the app to your Home Screen (Share button, then “Add to Home Screen”) and open it from there.</div>
                 <div class="caption" data-push-mode="unsupported" hidden>This browser cannot show notifications. Try the latest Chrome, Edge, Firefox or Safari.</div>
                 <div class="caption" data-push-mode="unavailable" hidden>Notifications on devices are not available yet.</div>

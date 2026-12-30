@@ -15,7 +15,11 @@ public sealed record FileLinkDto(string Url, DateTime ExpiresAtUtc);
 
 public sealed record NoteDto(
     Guid Id, Guid SessionId, string Title, string BodyMarkdown, NoteVisibility Visibility, PublicationStatus Status,
-    ContentSource Source, DateTime? PublishedAtUtc, DateTime UpdatedAtUtc, string AuthorName, bool AvailableOffline, string RowVersion);
+    ContentSource Source, DateTime? PublishedAtUtc, DateTime UpdatedAtUtc, string AuthorName, bool AvailableOffline, string RowVersion)
+{
+    /// <summary>Pictures, videos and PDFs added to the note, in the order they were added.</summary>
+    public IReadOnlyList<FileDto> Attachments { get; init; } = [];
+}
 /// <summary>The teacher's report after a class. <c>Report</c> is null when none is written yet, or none is shared with the reader.</summary>
 /// <remarks><c>Chapters</c>: the chapters of the class's subject to choose from, for whoever can write the report.</remarks>
 public sealed record ClassReportViewDto(ClassReportDto? Report, bool CanWrite, bool CanRateUnderstanding, IReadOnlyList<LookupItem>? Chapters = null);
@@ -33,7 +37,12 @@ public sealed record LastHomeworkDto(Guid SessionId, string ClassTitle, DateTime
 /// <remarks><c>Day</c> is the class's date at the institute, the same clock the report's month is cut by.</remarks>
 public sealed record CoveredClassDto(Guid SessionId, DateOnly Day, string? SubjectName, string Covered, string? Homework);
 
-public sealed record SaveNoteRequest(string Title, string BodyMarkdown, NoteVisibility Visibility, bool AvailableOffline, string? RowVersion);
+/// <remarks>
+/// <c>AttachmentIds</c>: the files the note should hold after saving, in order (uploaded first with purpose
+/// NoteAttachment). Null leaves the note's files as they are. The text may be empty when the note has files.
+/// </remarks>
+public sealed record SaveNoteRequest(string Title, string BodyMarkdown, NoteVisibility Visibility, bool AvailableOffline, string? RowVersion,
+    IReadOnlyList<Guid>? AttachmentIds = null);
 
 public sealed record MaterialDto(Guid Id, string Title, string? Description, MaterialKind Kind, string? Url, FileDto? File, Guid? SessionId, string? SessionTitle, Guid? SubjectId, string? SubjectName, bool AvailableOffline, DateTime CreatedAtUtc);
 /// <summary>Url is used only for link materials; empty keeps the current link.</summary>

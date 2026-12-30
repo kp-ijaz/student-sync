@@ -786,3 +786,22 @@ consent or change anything; parent accounts that existed before this change are 
 admin switches them on. Not built, by decision: whiteboard / in-app video, native app, WhatsApp reminders. Left as is:
 the team cannot edit a lead's "best time to call" after it arrives; older parent branches in a few services are
 unreachable behind `ParentGate` and were not removed.
+
+## Notifications asked by the device itself; pictures and videos on class notes (2026-12-30, owner request)
+
+Why: on the live site 1 of 8 people had a device registered (sending itself worked: every push sent was accepted), and
+"Turn on notifications" could end with nothing on screen when the browser answered "no", closed the question or tucked
+it beside the address.
+
+| Item | Status | Verified by |
+|---|---|---|
+| The device's own question on the first tap in the app, and on "Turn on"; not repeated for a week once closed | Done | `push-notifications.mjs` |
+| No silent result: question open (where to look), closed, blocked (how to allow), iPhone not on the Home Screen, browser that cannot | Done | `push-notifications.mjs` (open, closed, blocked); iPhone and in-app browser wording by reading only |
+| The service worker is registered if missing and never waited for without end | Done | build, `push-notifications.mjs` (round trip) |
+| Class notes take up to 10 pictures, videos or PDFs (200 MB each); a note may be files only | Done | `NoteFilesTests`, `note-files.mjs` |
+| Files follow the note: staff of the class always, students once published to participants; nobody else; removed or deleted, the link stops | Done | `NoteFilesTests` |
+| Student class page shows pictures, plays videos in the page, opens PDFs | Done | `note-files.mjs` (phone width) |
+
+Limits: nothing was tried on a real phone (Android Chrome, iPhone Home Screen app). A video is stored and played as it
+was uploaded (no conversion), so a clip in a format the viewer's browser cannot play will not play. Notes saved for
+offline keep their text only. The student Library lists notes by title and links to the class for the files.

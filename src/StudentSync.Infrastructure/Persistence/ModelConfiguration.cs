@@ -812,6 +812,10 @@ internal static class ModelConfiguration
         b.Entity<DoubtMessage>().HasMany(x => x.Attachments).WithOne().HasForeignKey(x => x.MessageId).OnDelete(R);
         Max<DoubtMessage>(b, x => x.Body);
         Fk<DoubtMessage, AppUser>(b, x => x.AuthorUserId);
+        // A note's pictures and videos: a file belongs to one note; deleting the note is done in code (files are retired).
+        Fk<SessionNoteAttachment, SessionNote>(b, x => x.NoteId);
+        Fk<SessionNoteAttachment, StoredFile>(b, x => x.FileId);
+        b.Entity<SessionNoteAttachment>().HasIndex(x => x.FileId).IsUnique();
         Fk<DoubtAttachment, Doubt>(b, x => x.DoubtId);
         Fk<DoubtAttachment, StoredFile>(b, x => x.FileId);
         Fk<DoubtStatusChange, Doubt>(b, x => x.DoubtId);

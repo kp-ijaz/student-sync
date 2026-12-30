@@ -1,5 +1,7 @@
 // Notifications on this device (Web Push): a real round trip through Chrome's own push service.
 //   1. Not yet asked: the "Turn on notifications" strip in the shell at 375/768/1440, "Not now" snoozes it.
+//   1b. The device's own question is asked on the first tap in the app; left open, closed or refused, the app says
+//       what happened and what to do; allowed, the device is subscribed at once.
 //   2. Allowed: the device subscribes and is saved; Profile shows "This device — On".
 //   3. "Send a test" and a real announcement both arrive as system notifications with the right link.
 //   4. "Turn off" stops them; signing out removes the device's subscription.
@@ -13,12 +15,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const press = (page, selector) => page.$eval(selector, (el) => el.click());
 const results = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok }); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? ` — ${detail}` : ""}`); };
-
-async function setPermission(browser, setting) {
-  const cdp = await browser.target().createCDPSession();
-  await cdp.send("Browser.setPermission", { permission: { name: "notifications" }, setting, origin: BASE_URL });
-  await cdp.detach();
-}
 
 /** What the page's custom element shows: which parts are visible. */
 const state = (page, selector) => page.evaluate((sel) => {
@@ -61,9 +57,11 @@ const browser = await launch();
 const errors = [];
 try {
   // ---- 1. Not yet asked: the strip offers to turn notifications on ----
-  await setPermission(browser, "prompt");
+  await browser.defaultBrowserContext().clearPermissionOverrides();
   for (const [name, viewport] of Object.entries(viewports)) {
     const { page, consoleErrors, failedRequests } = await newPage(browser, viewport);
+    // The person has not answered the device's question yet. (A browser without a window answers "no" by itself.)
+    await page.evaluateOnNewDocument(() => { Notification.requestPermission = () => new Promise(() => {}); });
     await signIn(page, users.student);
     // One strip at a time: while the app can still be installed that offer comes first, and this one follows it.
     await sleep(1500);
@@ -90,6 +88,97 @@ try {
       await page.evaluate(() => localStorage.removeItem("ss-push-dismissed"));
     }
     errors.push(...consoleErrors.map((e) => `${name}: ${e}`), ...failedRequests.map((e) => `${name}: ${e}`));
+    await page.close();
+  }
+
+  // ---- 1b. The device's own question: asked on the first tap, and no answer is ever silent ----
+  // The question itself belongs to the browser and cannot be pressed from here, so the page's call is replaced by one
+  // the check answers: left open, closed, refused (the real permission is set to blocked) and allowed (set to allowed).
+  {
+    const context = browser.defaultBrowserContext();
+    await context.clearPermissionOverrides();
+    const { page, consoleErrors, failedRequests } = await newPage(browser, viewports.mobile);
+    await page.exposeFunction("__grant", () => context.overridePermissions(BASE_URL, ["notifications"]));
+    await page.evaluateOnNewDocument(() => {
+      const open = [];
+      window.__asked = 0; window.__answer = null;
+      window.__close = (a) => open.splice(0).forEach((f) => f(a));
+      window.__real = Notification.requestPermission.bind(Notification);
+      Notification.requestPermission = async () => {
+        window.__asked++;
+        if (window.__answer === "granted") { await window.__grant(); return "granted"; }
+        return window.__answer ?? new Promise((yes) => open.push(yes));
+      };
+    });
+    const fresh = async () => {
+      await page.goto(`${BASE_URL}/`, { waitUntil: "networkidle0" });
+      await page.evaluate(() => ["ss-push-asked", "ss-push-dismissed", "ss-push-off"].forEach((k) => localStorage.removeItem(k)));
+      await page.reload({ waitUntil: "networkidle0" });
+      await page.waitForSelector("ss-push[data-key][data-user]");
+      await sleep(1500);
+    };
+    // A tap on the page itself (its title), the way a person's first touch lands: a real, trusted tap.
+    const tap = async () => { const box = await (await page.$("main h1, main h2, main")).boundingBox(); await page.mouse.click(box.x + 4, box.y + 4); await sleep(400); };
+    const banner = 'ss-push[data-variant="banner"]';
+    const closeInstallOffer = async () => { if (await page.$("ss-install-banner:not([hidden])")) await press(page, 'ss-install-banner [data-install-action="dismiss"]'); await sleep(300); };
+
+    await fresh();
+    check("nothing is asked before the person touches the app", (await page.evaluate(() => window.__asked)) === 0);
+    await tap();
+    check("the first tap in the app asks the device's own question", (await page.evaluate(() => window.__asked)) === 1);
+    await tap();
+    check("it is asked once, not on every tap", (await page.evaluate(() => window.__asked)) === 1);
+    await closeInstallOffer();
+    await press(page, `${banner} [data-push-action="enable"]`);
+    await sleep(300);
+    let s = await state(page, banner);
+    check("“Turn on” while the question is open says where to look", s.note.includes("is asking") && (await page.evaluate(() => window.__asked)) === 1, s.note);
+    await screenshot(page, "push-question-open-mobile");
+    await page.evaluate(() => window.__close("default"));
+    await sleep(500);
+
+    await page.evaluate(() => { window.__answer = "default"; });
+    await press(page, `${banner} [data-push-action="enable"]`);
+    await page.waitForFunction((sel) => document.querySelector(sel + " [data-push-note]")?.textContent.includes("did not ask"), { timeout: 8000 }, banner).catch(() => {});
+    s = await state(page, banner);
+    check("a question that was closed is said, with what to do", s.note.includes("did not ask") && s.note.includes("Allow") && !s.hidden, s.note);
+    check("the strip still fits the phone with the instruction in it", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await screenshot(page, "push-question-closed-mobile");
+    const before = await page.evaluate(() => window.__asked);
+    await tap();
+    check("a closed question is not repeated on the next tap", (await page.evaluate(() => window.__asked)) === before);
+
+    // Allowed on the first tap: the device is subscribed and saved with nothing else to press.
+    await fresh();
+    await page.evaluate(() => { window.__answer = "granted"; });
+    await tap();
+    let endpoint = null;
+    for (const end = Date.now() + 30000; Date.now() < end && !endpoint; await sleep(500)) endpoint = await page.evaluate(async () => (await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription())?.endpoint ?? null);
+    check("allowed on the first tap: the device is subscribed", !!endpoint && (await page.evaluate(() => window.__asked)) === 1, `${endpoint ? new URL(endpoint).host : "none"}, asked ${await page.evaluate(() => window.__asked)}, permission ${await page.evaluate(() => Notification.permission)}`);
+    await page.waitForFunction(() => (localStorage.getItem("ss-push-saved") || "").includes("|https://"), { timeout: 15000 }).catch(() => {});
+    check("and saved for the signed-in person", await page.evaluate(() => (localStorage.getItem("ss-push-saved") || "").includes("|https://")));
+
+    // Refused: the strip and Profile say how to allow notifications; there is no button that could only fail.
+    // (A browser without a window answers the real question with "no" by itself, which is exactly this case.)
+    await context.clearPermissionOverrides();
+    await fresh();
+    await page.evaluate(() => { window.__answer = "default"; return window.__real(); }).catch(() => {});
+    check("(the test browser refused the real question)", (await page.evaluate(() => Notification.permission)) === "denied", await page.evaluate(() => Notification.permission));
+    await page.reload({ waitUntil: "networkidle0" });
+    await sleep(1500);
+    await closeInstallOffer();
+    await page.waitForSelector(`${banner}:not([hidden])`, { timeout: 15000 }).catch(() => {});
+    s = await state(page, banner);
+    check("blocked: the strip says so and how to allow them", s && !s.hidden && s.modes.some((m) => m.startsWith("Notifications are blocked")) && s.modes.some((m) => m.includes("choose Notifications, then Allow")) && !s.modes.includes("Turn on"), JSON.stringify(s));
+    await tap();
+    check("blocked: no question is asked", (await page.evaluate(() => window.__asked)) === 0);
+    await screenshot(page, "push-blocked-mobile");
+    await page.goto(`${BASE_URL}/profile`, { waitUntil: "networkidle0" });
+    await page.waitForSelector("ss-push.push-device [data-push-mode=blocked]:not([hidden])", { timeout: 15000 }).catch(() => {});
+    const p = await state(page, "ss-push.push-device");
+    check("blocked: Profile says how to allow them", p && p.modes.some((m) => m.includes("choose Notifications, then Allow")) && !p.modes.includes("Turn on notifications"), JSON.stringify(p));
+
+    errors.push(...consoleErrors.map((e) => `question: ${e}`), ...failedRequests.map((e) => `question: ${e}`));
     await page.close();
   }
 

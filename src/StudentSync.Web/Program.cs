@@ -331,6 +331,9 @@ app.MapPost("/upload/materials", (HttpContext http, ApiClient api, IHttpClientFa
 // applies each kind's size and type rules), and a teacher's files on an assignment. At most 25 MB each.
 app.MapPost("/upload/files", (HttpContext http, ApiClient api, IHttpClientFactory factory) =>
     ForwardUpload("files", http, api, factory)).RequireAuthorization().DisableAntiforgery();
+// Pictures, videos and PDFs for a lesson note: up to 200 MB each (the API's rule; a little more is let through).
+app.MapPost("/upload/notes", (HttpContext http, ApiClient api, IHttpClientFactory factory) =>
+    ForwardUpload("notes/attachments", http, api, factory)).RequireAuthorization().DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(210_000_000));
 app.MapPost("/upload/assignments/{id:guid}/attachments", (Guid id, HttpContext http, ApiClient api, IHttpClientFactory factory) =>
     ForwardUpload($"assignments/{id}/attachments", http, api, factory)).RequireAuthorization().DisableAntiforgery();
 

@@ -1,0 +1,53 @@
+@inject ApiClient Api
+@inject IConfiguration Config
+
+@* The pictures, videos and PDFs added to a lesson note. Every file is private: a short-lived, user-bound link is asked
+   for (a picture's when the note is shown, a video's when Play is pressed, so the link is fresh), and the API refuses
+   it to anyone who may not read the note. *@
+@if (Files.Count > 0)
+{
+    <div class="note-files" aria-label="Pictures and files of this note">
+        @foreach (var f in Files)
+        {
+            if (IsImage(f))
+            {
+                if (_src.TryGetValue(f.Id, out var src)) { <a href="@src" target="_blank" rel="noopener" class="note-file-image" title="Open @f.FileName"><img src="@src" alt="@f.FileName" loading="lazy" /></a> }
+                else if (_failed.Contains(f.Id)) { <p class="caption">@f.FileName could not be loaded.</p> }
+                else { <div class="sk note-file-image" style="height:160px" role="img" aria-label="Loading picture"></div> }
+            }
+            else if (IsVideo(f))
+            {
+                if (_src.TryGetValue(f.Id, out var src)) { <video src="@src" controls autoplay playsinline preload="metadata" class="video-player note-file-video" aria-label="@f.FileName"></video> }
+                else { <button type="button" class="note-file-play" @onclick="() => Load(f)" disabled="@_loading.Contains(f.Id)"><span class="note-file-play-icon" aria-hidden="true"><Icon Name="video" /></span><span><strong>Play video</strong><span class="caption">@f.FileName · @Size(f.SizeBytes)</span></span></button> }
+            }
+            else
+            {
+                <div class="note-file-doc"><span><strong>@f.FileName</strong><span class="caption"> · @Size(f.SizeBytes)</span></span><FileButton FileId="f.Id" /></div>
+            }
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<FileDto> Files { get; set; } = [];
+    private readonly Dictionary<Guid, string> _src = [];
+    private readonly HashSet<Guid> _failed = [], _loading = [];
+
+    public static bool IsImage(FileDto f) => f.ContentType.StartsWith("image/", StringComparison.Ordinal);
+    public static bool IsVideo(FileDto f) => f.ContentType.StartsWith("video/", StringComparison.Ordinal);
+    public static string Size(long bytes) => bytes >= 1_000_000 ? $"{bytes / 1_000_000.0:0.#} MB" : $"{Math.Max(1, bytes / 1000)} KB";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Pictures are fetched once each; a note that is saved again keeps the ones already shown.
+        await Task.WhenAll(Files.Where(f => IsImage(f) && !_src.ContainsKey(f.Id) && !_failed.Contains(f.Id)).Select(Load).ToList());
+    }
+
+    private async Task Load(FileDto f)
+    {
+        if (!_loading.Add(f.Id)) return;
+        try { _src[f.Id] = await Api.FileUrlAsync(f.Id, Config["Api:PublicBaseUrl"]!); }
+        catch (ApiException) { _failed.Add(f.Id); }
+        finally { _loading.Remove(f.Id); }
+    }
+}
