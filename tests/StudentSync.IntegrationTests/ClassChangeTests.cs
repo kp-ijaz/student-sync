@@ -15,13 +15,17 @@ namespace StudentSync.IntegrationTests;
 /// </summary>
 public sealed class ClassChangeTests(ApiFixture api)
 {
+    private static int _classes;
+
     private async Task<(Client Admin, Client Amira, Client Aisha, Guid SessionId, DateOnly Day)> ClassAsync()
     {
         var admin = await api.LoginAsync(Accounts.Admin);
         var amira = await api.LoginAsync(Accounts.Amira);
         var aisha = await api.LoginAsync(Accounts.Aisha);
         // A fresh one-to-one class far ahead, at a time nothing else uses (demo students have demo hours).
-        var day = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(100 + Random.Shared.Next(60)));
+        // Each class gets a day of its own, two apart (a reschedule below moves a class to the next day): a random day
+        // now and then put two of these classes of the same teacher and student on top of each other.
+        var day = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(100 + 2 * Interlocked.Increment(ref _classes)));
         var time = new TimeOnly(2, 5 * Random.Shared.Next(0, 12));
         var id = (await admin.Post<CreateSessionResponse>("sessions",
             TenantIsolationTests.NewSession(SessionType.OneToOne, amira.UserId, [aisha.UserId], day, time: time))).SessionIds.Single();

@@ -18,6 +18,8 @@ namespace StudentSync.IntegrationTests;
 /// institute, secrets write-only and encrypted, tests report the provider's real answer (stubbed here, never the real
 /// services), and notification email uses the institute's SMTP server when it is switched on.
 /// </summary>
+// Both classes save the second demo institute's SMS and payment connection: one after the other, never together.
+[Collection("Institute connections")]
 public sealed class IntegrationSettingsTests(ApiFixture api)
 {
     private const string Path = "institution/connections";

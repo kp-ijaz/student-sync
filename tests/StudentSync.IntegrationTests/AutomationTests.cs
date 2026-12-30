@@ -24,6 +24,8 @@ namespace StudentSync.IntegrationTests;
 /// day; SMS go to the guardian once; online payments are recorded once, only from a signed webhook confirmed with the
 /// gateway (stubbed here, never the real services); salaries, receipts and progress reports respect who may see what.
 /// </summary>
+// Both classes save the second demo institute's SMS and payment connection: one after the other, never together.
+[Collection("Institute connections")]
 public sealed class AutomationTests(ApiFixture api)
 {
     private static SaveAutomationSettingsRequest Request(AutomationSettingsDto s, TimeOnly? morning = null, TimeOnly? evening = null, int? lowHoursAt = null) => new(
