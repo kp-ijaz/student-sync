@@ -28,7 +28,7 @@
                           EmptyText="Add one: a riddle, a maths question, or a video with questions about it." EmptyIcon="puzzle">
                     <div class="table-wrap"><table class="table stack-mobile">
                         <thead><tr><th>Question</th><th>Kind</th><th>For</th><th class="num">Stars</th><th class="num">Solved by</th><th>Shown</th><th></th></tr></thead>
-                        <tbody>@foreach (var p in _puzzles ?? [])
+                        <tbody>@foreach (var p in (_puzzles ?? []).Take(_shownPuzzles))
                         {
                             <tr>
                                 <td data-label="Question"><strong>@p.Title</strong><div class="caption">@(p.Author ?? "—")</div></td>
@@ -47,6 +47,10 @@
                             </tr>
                         }</tbody>
                     </table></div>
+                    @if ((_puzzles?.Count ?? 0) > _shownPuzzles)
+                    {
+                        <button type="button" class="btn btn-secondary show-more" @onclick="() => _shownPuzzles += PuzzlePage">Show @Math.Min(PuzzlePage, _puzzles!.Count - _shownPuzzles) more (@(_puzzles.Count - _shownPuzzles) left)</button>
+                    }
                 </DataView>
                 break;
 
@@ -227,6 +231,9 @@
         await (tab switch { "students" => LoadStudents(), "prizes" => LoadPrizes(), "rules" => LoadRules(), _ => LoadPuzzles() });
     }
 
+    // The starter set alone is many screens on a phone: the first questions are listed, the rest on request.
+    private const int PuzzlePage = 15;
+    private int _shownPuzzles = PuzzlePage;
     private async Task LoadPuzzles() => (_puzzles, _error) = await Fetch(() => Api.GetAsync<List<PuzzleEditDto>>("play/manage/puzzles" + (_kindText.Length > 0 ? $"?kind={_kindText}" : "")));
     private async Task LoadStudents() => (_students, _error) = await Fetch(() => Api.GetAsync<List<StudentStarsDto>>("play/manage/students"));
     private async Task LoadPrizes()

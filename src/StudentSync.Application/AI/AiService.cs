@@ -260,6 +260,13 @@ public sealed class AiService(
 
     // ---------------- Student learning assistant ----------------
 
+    /// <summary>The menu shows the assistant only when it can really answer.</summary>
+    public async Task<AssistantStatusDto> AssistantStatusAsync(CancellationToken ct)
+    {
+        access.Require(Permissions.AiAssistantUse);
+        return new AssistantStatusDto(llm.IsConfigured && await db.Tenants.AnyAsync(t => t.Id == user.TenantId && t.AiAssistantEnabled, ct));
+    }
+
     public async Task<AssistantAnswerDto> AskAsync(AssistantAskRequest r, CancellationToken ct)
     {
         access.Require(Permissions.AiAssistantUse);

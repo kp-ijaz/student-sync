@@ -15,14 +15,14 @@ else
     <div class="card play-board">
         @if (_d.Finished) { <p class="badge green play-status" role="status">Finished today · @_d.StarsEarned star@(_d.StarsEarned == 1 ? "" : "s"). A new puzzle comes tomorrow.</p> }
         <p class="play-status"><strong>@_d.Theme</strong> · @_found.Count of @_d.Words.Count found</p>
-        <div class="wordgrid" style="--n:@size" role="grid" aria-label="Letter grid">
+        <div class="wordgrid" style="--n:@size" role="group" aria-label="Letter grid">
             @for (var r = 0; r < size; r++)
             {
                 @for (var c = 0; c < size; c++)
                 {
                     var (row, col) = (r, c);
                     var start = _start == (row, col);
-                    <button type="button" role="gridcell" class="@(start ? "start" : _cells.Contains((row, col)) ? "found" : "")" disabled="@(_d.Finished || Busy)"
+                    <button type="button" class="@(start ? "start" : _cells.Contains((row, col)) ? "found" : "")" disabled="@(_d.Finished || Busy)"
                             aria-label="@($"{_d.Rows[row][col]}, row {row + 1}, column {col + 1}{(start ? ", first letter chosen" : "")}")" @onclick="() => Pick(row, col)">@_d.Rows[row][col]</button>
                 }
             }

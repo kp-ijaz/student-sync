@@ -46,7 +46,8 @@
     <div class="scrim" @onclick="() => _navOpen = false"></div>
     <div class="main">
         @if (_me is not null) { <ss-zone data-zone="@_me.TimeZoneId" data-account="@_accountZone" hidden></ss-zone> }
-        <InstallBanner />
+        @* Offered on the person's home screen only, so it does not take the top of every page. *@
+        @if (_home) { <InstallBanner /> }
         <PushDevice Banner="true" />
         <header class="topbar">
             <button class="icon-btn menu-btn" aria-label="@I18n.T(Lang, "Open navigation")" aria-expanded="@(Aria.Bool(_navOpen))" @onclick="() => _navOpen = !_navOpen"><Icon Name="menu" /></button>
@@ -107,6 +108,7 @@
     // Doubts that are this person's turn: answers to read (student) or questions to answer (teacher, admin).
     private int _doubts;
     private bool _navOpen;
+    private bool _home;
     private bool _interactive;
     private Timer? _poll;
     private string Lang => _me?.PreferredLanguage ?? "en";
@@ -122,6 +124,8 @@
             _me = await Api.MeAsync();
             _accountZone = await Api.AccountZoneAsync();
             _items = Navigation.For(_me.Role);
+            // The AI assistant is offered only where it can answer (switched on, and an AI provider is set up).
+            if (_me.Role == UserRole.Student && !await AssistantReady()) _items = _items.Where(i => i.Href != "/assistant").ToList();
             _tabs = Navigation.Tabs(_me.Role);
             UpdateActive();
             Nav.LocationChanged += OnLocationChanged;
@@ -131,6 +135,12 @@
         }
         catch (ApiException ex) when (ex.Status == 401) { Nav.NavigateTo("/login", forceLoad: true); }
         catch (ApiException) { /* counts are non-critical */ }
+    }
+
+    private async Task<bool> AssistantReady()
+    {
+        try { return (await Api.GetAsync<AssistantStatusDto>("ai/assistant")).Ready; }
+        catch (ApiException) { return false; }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -165,6 +175,7 @@
         var path = Nav.ToBaseRelativePath(Nav.Uri);
         _active = Navigation.Active(_items, path);
         _activeTab = Navigation.ActiveTab(_tabs, path);
+        _home = _items.Count > 0 && string.Equals("/" + path.Split('?', '#')[0].Trim('/'), _items[0].Href, StringComparison.OrdinalIgnoreCase);
         if (_items.FirstOrDefault(g => g.Children?.Contains(_active) == true) is { } group) _expanded.Add(group.Label);
     }
 

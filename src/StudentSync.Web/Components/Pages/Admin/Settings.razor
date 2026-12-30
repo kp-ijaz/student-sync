@@ -16,7 +16,7 @@
                 <div class="card">
                     <div class="form-grid">
                         <div class="field"><label for="in">Institution name</label><input id="in" class="input" @bind="_name" /></div>
-                        <div class="field"><label>Institution code</label><input class="input" value="@_s.Slug" disabled /><span class="help">Used at sign-in when an email exists at several institutions.</span></div>
+                        <div class="field"><label for="icode">Institution code</label><input id="icode" class="input" value="@_s.Slug" disabled /><span class="help">Used at sign-in when an email exists at several institutions.</span></div>
                         <div class="field"><label for="itz">Default time zone</label><TimeZoneSelect Id="itz" @bind-Value="_tz" /></div>
                         <div class="field full region-presets"><span class="label">Where is the institute?</span>
                             <div class="row">

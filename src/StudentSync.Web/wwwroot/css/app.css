@@ -835,6 +835,8 @@ a.t-today:hover strong { text-decoration: underline; }
 .cc-inside { list-style: none; margin: var(--sp-3) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .cc-inside li { position: relative; z-index: 1; max-width: 100%; }
 .cc-inside a.tag-pill { text-decoration: none; padding: 6px 12px; min-height: 32px; }
+/* On phones each link is a full 44px tap target. */
+@media (max-width: 1023px) { .cc-inside a.tag-pill { min-height: 44px; padding: 6px 14px; font-size: 13px; } }
 .cc-inside a.tag-pill:hover { background: var(--ss-hairline); }
 .cc-inside a.tag-pill:focus-visible { outline: 2px solid var(--ss-main); outline-offset: 2px; }
 .cc-none { margin: var(--sp-2) 0 0; }
@@ -1007,7 +1009,7 @@ summary.st-chapter-head .chev { transition: transform .18s ease-out; }
 .card.st-exam { display: flex; flex-direction: column; gap: var(--sp-2); }
 .st-exam-head { display: flex; align-items: flex-start; gap: var(--sp-3); }
 .st-exam-head .badge { flex: none; }
-.st-exam-score { color: var(--ss-success); font-weight: 600; }
+.st-exam-score { color: var(--ss-success-deep); font-weight: 600; }
 .st-exam-actions { display: flex; flex-direction: column; gap: var(--sp-2); }
 .st-exam-actions:empty { display: none; }
 /* Sign-in password eye (as in the mobile app). */
@@ -1329,6 +1331,7 @@ summary.st-chapter-head .chev { transition: transform .18s ease-out; }
   .sc-row, .fs-list .sc-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); padding:var(--sp-3) 0; }
   .sc-actions { grid-column:1 / -1; }
   .sc-actions .btn { flex:1 1 0; background:var(--ss-fill); }
+  .sc-actions .btn-ghost:not(.sc-cancel) { color:var(--ss-main-700); } /* AA contrast on the filled button */
 }
 
 /* Phones/tablets: outcome + Create float above the tab bar (the summary card sits after the form). */
@@ -1980,11 +1983,14 @@ a.metric-cell:hover { text-decoration:none; background:#F7F9FD; }
 .finance-bar-btn { display: block; width: 100%; border: 0; background: transparent; padding: 2px 4px; margin: 0 -4px; border-radius: var(--r-control); font: inherit; color: inherit; text-align: start; cursor: pointer; }
 .finance-bar-btn:hover { background: var(--ss-bg); }
 .finance-trend tr.current td { background: var(--ss-main-50); font-weight: 600; }
+/* Links on a tinted surface use the darker brand step (AA contrast). */
+.finance-trend tr.current .link-btn, .info-panel a { color: var(--ss-main-700); }
+.info-panel a { text-decoration: underline; text-underline-offset: 3px; }
 .link-btn { border: 0; background: none; padding: 0; font: inherit; color: var(--ss-main); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .finance-tools { flex-wrap: wrap; }
 .finance-tools .input[type=search] { flex: 1 1 240px; }
 .finance-filtered { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); margin: var(--sp-3) 0; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ss-text-2); }
-.finance-filtered .in { color: var(--ss-success); font-weight: 600; }
+.finance-filtered .in { color: var(--ss-success-deep); font-weight: 600; }
 .finance-filtered .out { color: var(--ss-warn-deep); font-weight: 600; }
 .finance-kind { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--r-pill); background: var(--ss-fill); }
 .finance-kind svg { width: 16px; height: 16px; }
@@ -2007,7 +2013,7 @@ a.metric-cell:hover { text-decoration:none; background:#F7F9FD; }
 .finance-ledger .grow { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .finance-date { flex: none; width: 56px; color: var(--ss-text-2); font-size: 13px; font-variant-numeric: tabular-nums; }
 .finance-amount { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
-.finance-amount.in { color: var(--ss-success); }
+.finance-amount.in { color: var(--ss-success-deep); }
 .finance-act { flex: none; display: flex; }
 .former-balances { margin-top: var(--sp-4); }
 .former-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-4); margin: 0 0 var(--sp-3); padding: var(--sp-3); background: var(--ss-fill); border-radius: var(--r-control); }
@@ -2278,6 +2284,19 @@ a.finance-bar-btn { text-decoration: none; }
 .acad-subjects > li { display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3) 0; border-top: 1px solid var(--ss-border); }
 .acad-subjects > li:first-child { border-top: 0; }
 .acad-subject-actions { flex: none; }
+/* Jump row: links to the parts of a long page; phones and tablets only, scrolls sideways when it does not fit. */
+.jump-row { display: none; }
+@media (max-width: 1023px) {
+  .jump-row { display: flex; gap: var(--sp-2); margin: 0 0 var(--sp-4); padding-block: 2px; overflow-x: auto; scrollbar-width: none; }
+  .jump-row a { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--sp-4); border-radius: var(--r-pill); background: var(--ss-fill); color: var(--ss-ink); font-size: 13px; font-weight: 600; text-decoration: none; }
+  .jump-row a:focus-visible { outline: 2px solid var(--ss-main); outline-offset: 2px; }
+  .student-about, .profile-agenda, #fees, [aria-labelledby="chap-h"], [aria-labelledby="subj-h"] { scroll-margin-top: 72px; }
+}
+/* "Show more" under a long list: full width, a clear tap target. */
+.show-more { width: 100%; margin-top: var(--sp-4); }
+.acad-chapter-box { margin-top: var(--sp-1); }
+.acad-chapter-box > summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--ss-main); font-size: 13px; font-weight: 600; }
+.acad-chapter-box > summary:focus-visible { outline: 2px solid var(--ss-main); outline-offset: 2px; border-radius: var(--r-btn); }
 .acad-chapters { margin: var(--sp-2) 0 0; padding-inline-start: var(--sp-4); }
 .acad-chapters > li { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); padding-block: 2px; }
 .acad-topics { gap: var(--sp-1); }

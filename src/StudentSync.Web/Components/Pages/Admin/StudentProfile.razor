@@ -27,6 +27,14 @@
                 @if (_p.Student.Status != PersonStatus.Archived) { <a class="btn btn-primary btn-pill" href="/sessions/new?studentId=@Id"><Icon Name="plus" /> Add classes</a> }
             </div>
         </header>
+        @* The page is long on a phone: jump straight to a part of it. *@
+        <nav class="jump-row" aria-label="On this page">
+            <a href="@($"/students/{Id}#about-h")">About</a>
+            <a href="@($"/students/{Id}#subj-h")">Subjects</a>
+            @if (IsAdmin) { <a href="@($"/students/{Id}#fees")">Fees &amp; hours</a> }
+            <a href="@($"/students/{Id}#chap-h")">Chapters</a>
+            <a href="@($"/students/{Id}#classes")">Classes</a>
+        </nav>
         var st = _p.Student;
         <section class="card student-about" aria-labelledby="about-h" style="margin-bottom:16px">
             <h2 id="about-h" style="margin-bottom:12px">About @FirstName(st.FullName)</h2>
@@ -131,7 +139,7 @@
         }
         else
         {
-            <ClassAgenda Sessions="_sessions" Tz="@Tz" Title="Upcoming classes" Class="profile-agenda" EmptyTitle="No classes in the next 30 days" />
+            <div id="classes"><ClassAgenda Sessions="_sessions" Tz="@Tz" Title="Upcoming classes" Class="profile-agenda" EmptyTitle="No classes in the next 30 days" /></div>
         }
     }
 </DataView>

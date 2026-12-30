@@ -83,7 +83,12 @@
     private static string FirstName(string name) => name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? name;
     private static string SubjectsLine(TeacherDto t) => t.Subjects.Count == 0 ? "No subjects yet" : string.Join(", ", t.Subjects.Select(s => s.Name).Distinct().Take(4));
 
-    protected override async Task LoadAsync() => (_o, _error) = await Fetch(() => Api.GetAsync<TeacherOverviewDto>($"teachers/{TeacherId}/overview"));
+    protected override async Task LoadAsync()
+    {
+        // "/teacher/profile" is a teacher's own page; an admin has none and picks a teacher from the list instead.
+        if (Id is null && IsAdmin) { Nav.NavigateTo("/admin/teachers", replace: true); return; }
+        (_o, _error) = await Fetch(() => Api.GetAsync<TeacherOverviewDto>($"teachers/{TeacherId}/overview"));
+    }
 
     private async Task Restore()
     {

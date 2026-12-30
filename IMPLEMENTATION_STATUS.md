@@ -2,6 +2,18 @@
 
 Last updated: 2026-11-04. "Verified" means exercised by an automated test that was run and passed, or checked in a real browser. Anything not listed as verified has only been built/compiled.
 
+## Weak parts from the audit (2026-12-30, owner request)
+
+- **Shorter pages on phones:** Academic structure folds chapters (and, under "Other courses", each course's subjects) until opened; Classes and Play & learn questions list 15 at a time with "Show more"; a student's page has a jump row (About, Subjects, Fees & hours, Chapters, Classes).
+- **Old group teaching:** Batches and Private tuition no longer offer "New"; existing records stay and can be corrected.
+- **AI assistant:** `GET ai/assistant` says whether it can answer (switched on and a provider set up). The student menu shows it only then; the page, opened directly, is "Search my class notes" and says so.
+- **Install strip:** shown on the person's home screen only, not on every page.
+- **Admin on `/teacher/profile`:** goes to the Teachers list instead of "Not found".
+- **Accessibility:** label on Institution code; darker text on tinted surfaces (Finance, info panels, class-row buttons on phones, income and score figures); game boards are a labelled group of labelled buttons; class-prep table is keyboard-scrollable; completed-class links are 44 px on phones.
+- **Left as they are:** game cells on a phone (a 9×9 board cannot give 44 px cells on a 375 px screen; they pass the 24 px minimum), and the owner decisions (6-character passwords, what a parent may do).
+
+Checked with a crawl of every screen as admin, teacher and student at phone size and admin and student at desktop size: no overflow, no console errors, no accessibility findings.
+
 ## Hardening: the eight serious audit findings (2026-12-30, owner request)
 
 | Finding | What changed | Where |

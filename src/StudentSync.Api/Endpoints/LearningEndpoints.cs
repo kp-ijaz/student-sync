@@ -266,6 +266,7 @@ public static class LearningEndpoints
         a.MapPost("/drafts/{id:guid}/approve", async (Guid id, AiService s, CancellationToken ct) => { await s.ApproveDraftAsync(id, ct); return Results.NoContent(); });
         a.MapPost("/drafts/{id:guid}/reject", async (Guid id, RejectAiDraftRequest r, AiService s, CancellationToken ct) => { await s.RejectDraftAsync(id, r, ct); return Results.NoContent(); });
         a.MapPost("/drafts/{id:guid}/publish", async (Guid id, AiService s, CancellationToken ct) => new IdResponse(await s.PublishDraftAsync(id, ct)));
+        a.MapGet("/assistant", (AiService s, CancellationToken ct) => s.AssistantStatusAsync(ct));
         a.MapPost("/assistant", (AssistantAskRequest r, AiService s, CancellationToken ct) => s.AskAsync(r, ct)).RequireRateLimiting("ai");
         a.MapGet("/usage", (AiService s, CancellationToken ct) => s.UsageAsync(ct));
         api.MapGet("/transcripts/{id:guid}", (Guid id, AiService s, CancellationToken ct) => s.TranscriptAsync(id, ct)).WithTags("AI Class Assistant");

@@ -58,10 +58,16 @@
                     </div>
                     @if (!_items.Any(s => DateOnly.FromDateTime(Time.ToLocal(s.StartUtc, Tz)) == sel)) { <p class="muted" style="margin-top:8px">No classes on this day.</p> }
                 }
-                @foreach (var group in _items.GroupBy(s => DateOnly.FromDateTime(Time.ToLocal(s.StartUtc, Tz))).Where(g => _view != "month" || _selected is null || g.Key == _selected))
+                @* A busy month is a very long page on a phone: the first classes are listed, the rest on request. *@
+                @{ var rows = _items.Where(s => _view != "month" || _selected is null || DateOnly.FromDateTime(Time.ToLocal(s.StartUtc, Tz)) == _selected).ToList(); }
+                @foreach (var group in rows.Take(_shown).GroupBy(s => DateOnly.FromDateTime(Time.ToLocal(s.StartUtc, Tz))))
                 {
                     <h3 style="margin:16px 0 8px">@group.Key.ToString("dddd d MMMM")</h3>
                     <ul class="list">@foreach (var s in group) { <li><SessionItem Session="s" Tz="@Tz" ShowCount="IsStaff" /></li> }</ul>
+                }
+                @if (rows.Count > _shown)
+                {
+                    <button type="button" class="btn btn-secondary show-more" @onclick="() => _shown += PageSize">Show @Math.Min(PageSize, rows.Count - _shown) more (@(rows.Count - _shown) left)</button>
                 }
             </div>
         }
@@ -75,6 +81,8 @@
     [SupplyParameterFromQuery(Name = "view")] public string? ViewParam { get; set; }
     private string _view = "list";
     private DateOnly? _selected;
+    private const int PageSize = 15;
+    private int _shown = PageSize;
     private string _type = "", _status = "", _teacher = "";
     private DateOnly _anchor;
     private DateOnly LocalToday => DateOnly.FromDateTime(Time.ToLocal(DateTime.UtcNow, Tz));
@@ -99,7 +107,7 @@
 
     private async Task Reload()
     {
-        _items = null; _error = null;
+        _items = null; _error = null; _shown = PageSize;
         var (from, to) = Range();
         var q = $"sessions?fromUtc={from:O}&toUtc={to:O}&limit=500";
         if (_type != "") q += $"&sessionType={_type}";

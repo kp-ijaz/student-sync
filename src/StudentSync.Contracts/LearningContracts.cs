@@ -139,6 +139,8 @@ public sealed record RejectAiDraftRequest(string Reason);
 public sealed record GenerateDraftRequest(Guid? TranscriptId);
 
 public sealed record AssistantAskRequest(string Question, Guid? SessionId);
+/// <summary>Whether the AI study assistant can answer: switched on by the centre and an AI provider is set up.</summary>
+public sealed record AssistantStatusDto(bool Ready);
 public sealed record AssistantAnswerDto(bool ProviderConfigured, string? Answer, IReadOnlyList<AssistantSourceDto> Sources, string Disclaimer);
 public sealed record AssistantSourceDto(Guid SessionId, string SessionTitle, Guid NoteId, string NoteTitle, string Excerpt);
 

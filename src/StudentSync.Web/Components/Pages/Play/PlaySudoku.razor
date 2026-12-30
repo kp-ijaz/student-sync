@@ -13,15 +13,15 @@ else
 {
     <div class="card play-board">
         @if (_d.Finished) { <p class="badge green play-status" role="status">Solved today · @_d.StarsEarned star@(_d.StarsEarned == 1 ? "" : "s"). A new puzzle comes tomorrow.</p> }
-        <div class="sudoku" role="grid" aria-label="Sudoku grid" tabindex="-1" @onkeydown="Key">
+        <div class="sudoku" role="group" aria-label="Sudoku grid" tabindex="-1" @onkeydown="Key">
             @for (var i = 0; i < 81; i++)
             {
                 var cell = i;
                 var given = _d.Givens[cell] != '0';
                 var value = _cells[cell];
-                <button type="button" role="gridcell" class="@Css(cell, given)" disabled="@_d.Finished"
+                <button type="button" class="@Css(cell, given)" disabled="@_d.Finished"
                         aria-label="@($"Row {cell / 9 + 1}, column {cell % 9 + 1}, {(value == 0 ? "empty" : value.ToString())}{(given ? ", given" : "")}")"
-                        aria-selected="@Aria.Bool(_selected == cell)" @onclick="() => _selected = cell">@(value == 0 ? "" : value.ToString())</button>
+                        aria-pressed="@Aria.Bool(_selected == cell)" @onclick="() => _selected = cell">@(value == 0 ? "" : value.ToString())</button>
             }
         </div>
         @if (!_d.Finished)

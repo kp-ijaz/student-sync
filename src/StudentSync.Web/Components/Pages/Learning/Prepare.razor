@@ -35,7 +35,7 @@
             </div>
             <div class="card">
                 <div class="card-head"><h2>Students</h2></div>
-                <div class="table-wrap"><table class="table stack-mobile"><thead><tr><th>Student</th><th>Missed (30 d)</th><th>Pending work</th><th>Open doubts</th></tr></thead>
+                <div class="table-wrap" tabindex="0" role="region" aria-label="Students in this class"><table class="table stack-mobile"><thead><tr><th>Student</th><th>Missed (30 d)</th><th>Pending work</th><th>Open doubts</th></tr></thead>
                     <tbody>@foreach (var s in _p.Students) { <tr><td data-label="Student">@s.StudentName</td><td data-label="Missed (30 d)" class="num">@s.MissedRecentSessions</td><td data-label="Pending work" class="num">@s.PendingAssignments</td><td data-label="Open doubts" class="num">@s.OpenDoubts</td></tr> }</tbody></table></div>
             </div>
         </div>

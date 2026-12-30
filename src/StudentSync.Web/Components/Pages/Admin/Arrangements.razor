@@ -2,11 +2,12 @@
 @attribute [Authorize(Roles = "InstitutionAdmin")]
 @inherits AppPage
 
-<PageHeader Title="Private tuition" Subtitle="One-to-one and private-group arrangements. No batch is involved.">
-    <Actions><button class="btn btn-primary" @onclick="New"><Icon Name="plus" /> New arrangement</button></Actions>
+@* Arrangements are from before classes were booked straight from a student (owner decision 2026-11-12): kept and correctable, none are added. *@
+<PageHeader Title="Private tuition" Subtitle="Arrangements from before, kept for their history. Classes are now booked straight from Add classes.">
+    <Actions><a class="btn btn-primary" href="/sessions/new"><Icon Name="plus" /> Add classes</a></Actions>
 </PageHeader>
 <div class="card">
-    <DataView Loading="_items is null && _error is null" Error="_error" OnRetry="LoadAsync" IsEmpty="_items?.Count == 0" EmptyTitle="No private arrangements" EmptyIcon="user">
+    <DataView Loading="_items is null && _error is null" Error="_error" OnRetry="LoadAsync" IsEmpty="_items?.Count == 0" EmptyTitle="No arrangements" EmptyText="Classes are booked one-to-one for each student." EmptyIcon="user">
         <div class="table-wrap"><table class="table stack-mobile">
             <thead><tr><th>Arrangement</th><th>Type</th><th>Teacher</th><th>Students</th><th>Status</th><th></th></tr></thead>
             <tbody>@foreach (var a in _items ?? [])

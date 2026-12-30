@@ -2,10 +2,11 @@
 @attribute [Authorize(Roles = "InstitutionAdmin")]
 @inherits AppPage
 
-<PageHeader Title="Batches" Subtitle="Existing batch records. New classes are scheduled individually for each student.">
-    <Actions><button class="btn btn-primary" @onclick="New"><Icon Name="plus" /> New batch</button></Actions>
+@* Group teaching is no longer offered (owner decision 2026-11-12): batches from before are kept and can be corrected, none are added. *@
+<PageHeader Title="Batches" Subtitle="Groups from before, kept for their history. New classes are one-to-one.">
+    <Actions><a class="btn btn-primary" href="/sessions/new"><Icon Name="plus" /> Add classes</a></Actions>
 </PageHeader>
-<DataView Loading="_items is null && _error is null" Error="_error" OnRetry="LoadAsync" IsEmpty="_items?.Count == 0" EmptyTitle="No batches yet" EmptyIcon="layers">
+<DataView Loading="_items is null && _error is null" Error="_error" OnRetry="LoadAsync" IsEmpty="_items?.Count == 0" EmptyTitle="No batches" EmptyText="Classes are booked one-to-one for each student." EmptyIcon="layers">
     <div class="grid grid-2">
         @foreach (var b in _items ?? [])
         {

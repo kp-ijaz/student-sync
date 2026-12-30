@@ -234,4 +234,18 @@ public class HardeningTests(ApiFixture api)
         for (var i = 0; i < 40; i++)
             Assert.NotEqual(HttpStatusCode.TooManyRequests, (await admin.PostRaw("auth/refresh", new RefreshRequest("not-a-real-token"))).StatusCode);
     }
+
+    [Fact]
+    public async Task The_ai_assistant_says_whether_it_can_answer_so_the_menu_offers_it_only_then()
+    {
+        // No AI provider is set up in tests: the student's menu leaves the assistant out.
+        var student = await api.LoginAsync(Accounts.Hiro);
+        Assert.False((await student.Get<AssistantStatusDto>("ai/assistant")).Ready);
+        // Asking still works and never pretends to be AI.
+        var answer = await student.Post<AssistantAnswerDto>("ai/assistant", new AssistantAskRequest("How do I factorise this?", null));
+        Assert.False(answer.ProviderConfigured);
+        Assert.Null(answer.Answer);
+        // A parent has no assistant at all.
+        Http.Status(HttpStatusCode.Forbidden, await (await api.LoginAsync(Accounts.ParentKhan)).GetRaw("ai/assistant"));
+    }
 }

@@ -14,13 +14,13 @@ else
 {
     <div class="card play-board">
         <p class="play-status" role="status" aria-live="polite"><strong>@Status(_d)</strong></p>
-        <div class="chess" role="grid" aria-label="Chess board">
+        <div class="chess" role="group" aria-label="Chess board">
             @for (var i = 0; i < 64; i++)
             {
                 var index = i;
                 var (piece, name) = (_d.Board[index], Square(index));
                 var css = $"{((index / 8 + index % 8) % 2 == 0 ? "light" : "dark")} {(piece == '.' ? "" : char.IsUpper(piece) ? "w" : "b")} {(name == _from ? "sel" : "")} {(Targets.Contains(name) ? "target" : "")} {(IsLast(name) ? "last" : "")}";
-                <button type="button" role="gridcell" class="@css" disabled="@(Busy || !_d.YourMove)" aria-label="@Label(name, piece)" @onclick="() => Click(name, piece)">@Glyph(piece)</button>
+                <button type="button" class="@css" disabled="@(Busy || !_d.YourMove)" aria-label="@Label(name, piece)" @onclick="() => Click(name, piece)">@Glyph(piece)</button>
             }
         </div>
         <div class="row" style="gap:12px;flex-wrap:wrap;justify-content:center">
