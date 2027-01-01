@@ -231,6 +231,13 @@ public sealed class MarketingTests(ApiFixture api)
         Assert.Single((await marketer.Get<PagedResult<LeadDto>>($"marketing/leads?search=Reader {tag}")).Items);
         var notice = (await marketer.Get<PagedResult<NotificationDto>>("notifications?pageSize=50")).Items.First(n => n.Link == $"/marketing/leads/{web.Id}");
         Assert.DoesNotContain(tag, notice.Title + notice.Body);
+        // A deleted lead takes its notices with it (they would open "Not found"), for the admin as for the team.
+        var reader = Assert.Single((await marketer.Get<PagedResult<LeadDto>>($"marketing/leads?search=Reader {tag}")).Items);
+        Assert.Contains((await admin.Get<PagedResult<NotificationDto>>("notifications?pageSize=50")).Items, n => n.Link == $"/marketing/leads/{reader.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, (await marketer.DeleteRaw($"marketing/leads/{reader.Id}")).StatusCode);
+        Assert.DoesNotContain((await admin.Get<PagedResult<NotificationDto>>("notifications?pageSize=50")).Items, n => n.Link == $"/marketing/leads/{reader.Id}");
+        Assert.DoesNotContain((await marketer.Get<PagedResult<NotificationDto>>("notifications?pageSize=50")).Items, n => n.Link == $"/marketing/leads/{reader.Id}");
+        Assert.Contains((await marketer.Get<PagedResult<NotificationDto>>("notifications?pageSize=50")).Items, n => n.Link == $"/marketing/leads/{web.Id}");
         // A bot that fills the hidden field is accepted but nothing is stored; bad input is refused.
         await http.PostAsJsonAsync($"/api/v1/public/enquiry/{code}", new PublicEnquiryRequest($"Bot {tag}", "9811111111", Website: "http://spam.example"), ApiFixture.Json);
         Assert.Empty((await marketer.Get<PagedResult<LeadDto>>($"marketing/leads?search=Bot {tag}")).Items);

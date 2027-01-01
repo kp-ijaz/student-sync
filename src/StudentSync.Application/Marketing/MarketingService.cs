@@ -213,6 +213,9 @@ public sealed class MarketingService(IAppDbContext db, ICurrentUser user, Access
         Require();
         var lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("Lead");
         db.Leads.Remove(lead); // its contact log goes with it (cascade)
+        // A notification about this lead would now open "Not found": it goes with the lead.
+        var link = $"/marketing/leads/{id}";
+        db.Notifications.RemoveRange(await db.Notifications.Where(n => n.Link == link).ToListAsync(ct));
         audit.Record("marketing.lead_deleted", "Lead", id, $"{lead.Source} · {lead.Status}");
         await db.SaveChangesAsync(ct);
     }

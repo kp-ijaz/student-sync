@@ -99,6 +99,30 @@ app.UseSerilogRequestLogging();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
+// A form whose security token no longer fits: the page was open for a long time, came back from the phone's memory,
+// or the person signed in or out in another tab since. Left alone this ends in "server error" (the 400 is shown as a
+// page, which fails again on the same form). Nothing of the form is read or acted on; the person gets a fresh page.
+app.Use(async (ctx, next) =>
+{
+    var signedIn = ctx.User.Identity?.IsAuthenticated == true;
+    var path = ctx.Request.Path;
+    if (HttpMethods.IsPost(ctx.Request.Method) && ctx.Features.Get<Microsoft.AspNetCore.Antiforgery.IAntiforgeryValidationFeature>() is { IsValid: false })
+    {
+        var fresh = path.StartsWithSegments("/account/login") ? (signedIn ? "/" : "/login?error=expired")
+            : path.StartsWithSegments("/account") ? (signedIn ? "/" : "/login")
+            : path.StartsWithSegments("/enquire") && path.Value!.EndsWith("/send", StringComparison.OrdinalIgnoreCase) ? path.Value[..^"/send".Length] + "?error=failed"
+            : path + ctx.Request.QueryString; // a form on a page: the page again
+        ctx.Response.Redirect(fresh);
+        return;
+    }
+    // Already signed in: the sign-in form would carry a token for nobody and be refused. Home instead.
+    if (signedIn && HttpMethods.IsGet(ctx.Request.Method) && path.Equals("/login", StringComparison.OrdinalIgnoreCase) && !ctx.Request.Query.ContainsKey("signedOut"))
+    {
+        ctx.Response.Redirect("/");
+        return;
+    }
+    await next();
+});
 
 app.MapStaticAssets();
 app.MapHealthChecks("/health/live");
@@ -240,7 +264,7 @@ app.MapPost("/account/login", async ([FromForm] string email, [FromForm] string 
         if (http.Connection.RemoteIpAddress is { } visitor) request.Headers.TryAddWithoutValidation("X-Forwarded-For", visitor.ToString());
         response = await client.SendAsync(request);
     }
-    catch (HttpRequestException)
+    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) // unreachable, or no answer in time
     {
         return Results.Redirect($"/login?error=unavailable&email={Uri.EscapeDataString(email)}&returnUrl={Uri.EscapeDataString(safeReturn)}{(keep ? "" : "&keep=0")}");
     }
@@ -272,6 +296,8 @@ static async Task<IResult> PushCall(Func<Task<IResult>> call)
 {
     try { return await call(); }
     catch (ApiException ex) { return Results.Json(new { message = ex.Describe() }, statusCode: ex.Status); }
+    // The API did not answer in time or could not be reached: say so instead of failing as a server error.
+    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { return Results.Json(new { message = "The app is temporarily unreachable. Please try again shortly." }, statusCode: 503); }
 }
 push.MapPost("/", (PushSubscriptionForm f, HttpContext http, ApiClient api) => PushCall(async () =>
 {
