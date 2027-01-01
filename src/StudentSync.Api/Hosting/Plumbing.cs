@@ -271,6 +271,8 @@ public static class RecurringJobs
         jobs.AddOrUpdate<MaintenanceJobs>("assignment-reminders", j => j.AssignmentRemindersAsync(CancellationToken.None), "0 * * * *");
         jobs.AddOrUpdate<MaintenanceJobs>("exam-finalise", j => j.FinaliseExpiredExamsAsync(CancellationToken.None), "*/5 * * * *");
         jobs.AddOrUpdate<MaintenanceJobs>("recording-retention", j => j.RecordingRetentionAsync(CancellationToken.None), "30 2 * * *");
+        // Uploaded files, sent off this host each night; does nothing unless Backup:FilesUploadUrl is set.
+        jobs.AddOrUpdate<StudentSync.Infrastructure.Services.FilesBackupJob>("files-backup", j => j.RunAsync(CancellationToken.None), "45 21 * * *");
         jobs.AddOrUpdate<MaintenanceJobs>("weekly-digest", j => j.WeeklyDigestAsync(CancellationToken.None), "0 16 * * 5");
         // Settings ▸ Automations (2026-11-17). Times inside each job follow the centre's own clock and settings.
         jobs.AddOrUpdate<AutomationJobs>("sms-outbox", j => j.SendSmsAsync(CancellationToken.None), "* * * * *");

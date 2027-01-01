@@ -7,7 +7,8 @@
 #      railway-db-month-<MM>.dump    the first backup of each month, a rolling 12 months
 #  - Nothing is kept on Railway: a lost project must not take its backups with it.
 #
-# Uploaded files (the API's volume) are NOT in here: a Railway volume belongs to one service only.
+# Uploaded files are not in here: a Railway volume belongs to one service, so the API sends them itself
+# (its nightly "files-backup" job, Backup__FilesUploadUrl).
 # Restore: pg_restore --no-owner -d <database> <file>   (into an empty database).
 set -eu
 : "${DATABASE_URL:?DATABASE_URL is not set}"

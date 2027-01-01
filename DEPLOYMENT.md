@@ -80,7 +80,7 @@ The site runs in the Railway project `bellmates`; the Oracle environment below i
 | `api` | `src/StudentSync.Api/Dockerfile` | Volume at `/data` (uploaded files, keys). Same settings as `api.env`, connection string built from the `Postgres` variables. |
 | `web` | `src/StudentSync.Web/Dockerfile` | Volume at `/data` (keys, sessions). `Api__BaseUrl=http://api.railway.internal:8080/`. |
 | `proxy` | Caddy, `Dockerfile.caddy` + `Caddyfile` | The only public service: holds `*.bellmates.org` and `bellmates.org` (the plan allows two names a service) and applies the same host rules as the Oracle Caddyfile. |
-| `backup` | `Dockerfile.backup` + `backup.sh` | Runs at 21:30 UTC. See below. |
+| `backup` | `Dockerfile.backup` + `backup.sh` | The database, at 21:30 UTC. See below. |
 
 Each service names its Dockerfile in `RAILWAY_DOCKERFILE_PATH` and builds from the repository root; the ones with a
 volume set `RAILWAY_RUN_UID=0`. Deploy: `railway up -s <api|web|proxy|backup> --ci` from the repository root.
@@ -90,7 +90,11 @@ and uploads it off Railway through `BACKUP_PAR_URL` (the write-only Object Stora
 script; it expires 2027-11-15): `railway-db-<Weekday>.dump` (a rolling 7 days) and, on the 1st,
 `railway-db-month-<MM>.dump` (a rolling 12 months). Run one now with `railway cron run -s backup --yes`; see runs
 with `railway cron list -s backup`. Restore into an empty database with `pg_restore --no-owner -d <database> <file>`.
-Uploaded files on the `api` volume are **not** backed up yet (a Railway volume belongs to one service).
+Uploaded files live on the `api` volume, which only the API can read, so the API sends them itself: the nightly job
+`files-backup` (21:45 UTC) packs the storage folder into one archive and uploads it through `Backup__FilesUploadUrl`
+(the same link) as `railway-files-<Weekday>.tar.gz`, a rolling 7 days, so a file deleted in the app is gone from the
+copies a week later. Each night sends the whole folder (at most the volume's size). On demand:
+`StudentSync.Api backup-files`. Restore: unpack the archive into the storage folder (`tar -xzf`).
 
 ## Free demo environment (Oracle Always Free, PostgreSQL on the API VM)
 

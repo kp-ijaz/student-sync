@@ -62,6 +62,11 @@ public static class DependencyInjection
 
         services.Configure<StorageOptions>(config.GetSection("Storage:Local"));
         services.AddSingleton<IFileStorage, LocalFileStorage>();
+        // The nightly copy of uploaded files (only where Backup:FilesUploadUrl is set). A large archive on a slow line
+        // takes a while; the link is a secret, so requests are not logged.
+        services.Configure<BackupOptions>(config.GetSection("Backup"));
+        services.AddHttpClient(FilesBackupJob.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(60)).RemoveAllLoggers();
+        services.AddTransient<FilesBackupJob>();
         services.AddSingleton<IFileAccessTokens, FileAccessTokens>();
 
         services.Configure<SmtpOptions>(config.GetSection("Email:Smtp"));

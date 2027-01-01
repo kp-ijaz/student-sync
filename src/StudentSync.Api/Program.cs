@@ -137,6 +137,13 @@ if (args.Length > 0 && args[0] == "push-keys")
     Console.WriteLine($"Push__Vapid__PublicKey={publicKey}\nPush__Vapid__PrivateKey={privateKey}");
     return;
 }
+// backup-files: sends the archive of uploaded files now (the nightly "files-backup" job, on demand). Needs no database.
+if (args.Length > 0 && args[0] == "backup-files")
+{
+    var sent = await app.Services.GetRequiredService<StudentSync.Infrastructure.Services.FilesBackupJob>().RunAsync(CancellationToken.None);
+    Console.WriteLine(sent is { } n ? $"Files backup sent: {n} file(s)." : "Backup__FilesUploadUrl is not set: nothing was sent.");
+    return;
+}
 if (args.Length > 0 && args[0] is "migrate" or "seed-demo" or "reset-demo" or "load-catalogue" or CreateInstitutionCommand.Name)
 {
     await RunCommandAsync(app, args);
