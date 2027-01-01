@@ -69,6 +69,29 @@ It prints a generated temporary password once; the administrator must change it 
 - [ ] Run the full test suites against the target environment
 - [ ] Backup and restore drill completed
 
+## Railway (live since 2027-01-01)
+
+The site runs in the Railway project `bellmates`; the Oracle environment below is the stopped fallback. Files in
+`deploy/railway/`.
+
+| Service | What | Notes |
+|---|---|---|
+| `Postgres` | PostgreSQL 18 | Private network only. For maintenance open a temporary address (`railway tcp-proxy -s Postgres create --port 5432`) and delete it afterwards. |
+| `api` | `src/StudentSync.Api/Dockerfile` | Volume at `/data` (uploaded files, keys). Same settings as `api.env`, connection string built from the `Postgres` variables. |
+| `web` | `src/StudentSync.Web/Dockerfile` | Volume at `/data` (keys, sessions). `Api__BaseUrl=http://api.railway.internal:8080/`. |
+| `proxy` | Caddy, `Dockerfile.caddy` + `Caddyfile` | The only public service: holds `*.bellmates.org` and `bellmates.org` (the plan allows two names a service) and applies the same host rules as the Oracle Caddyfile. |
+| `backup` | `Dockerfile.backup` + `backup.sh` | Runs at 21:30 UTC. See below. |
+
+Each service names its Dockerfile in `RAILWAY_DOCKERFILE_PATH` and builds from the repository root; the ones with a
+volume set `RAILWAY_RUN_UID=0`. Deploy: `railway up -s <api|web|proxy|backup> --ci` from the repository root.
+
+**Backups.** `backup.sh` takes a custom-format `pg_dump` over the private network, checks it with `pg_restore --list`
+and uploads it off Railway through `BACKUP_PAR_URL` (the write-only Object Storage link also used by the Oracle
+script; it expires 2027-11-15): `railway-db-<Weekday>.dump` (a rolling 7 days) and, on the 1st,
+`railway-db-month-<MM>.dump` (a rolling 12 months). Run one now with `railway cron run -s backup --yes`; see runs
+with `railway cron list -s backup`. Restore into an empty database with `pg_restore --no-owner -d <database> <file>`.
+Uploaded files on the `api` volume are **not** backed up yet (a Railway volume belongs to one service).
+
 ## Free demo environment (Oracle Always Free, PostgreSQL on the API VM)
 
 A zero-cost, publicly reachable environment on two Oracle Always Free micro VMs. Since 2026-11-15 the database is PostgreSQL 18 in a container on the API VM (owner decision; it replaced the Azure SQL free offer, whose auto-pause made the first sign-in after an idle hour take 45–60 s and which paused for the rest of the month once ~55 awake hours were used). It is still a single small server: see the limits below before relying on it.

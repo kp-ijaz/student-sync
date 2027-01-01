@@ -1,0 +1,58 @@
+# Front proxy on Railway: the same host rules as deploy/oracle/Caddyfile. Railway's edge ends HTTPS and passes plain
+# HTTP to this service on port 8080, so Caddy holds no certificates here. The web app and the API are reached over
+# Railway's private network (WEB_UPSTREAM, API_UPSTREAM) and have no public address of their own.
+{
+	auto_https off
+	admin off
+	servers {
+		# Only Railway's edge can reach this service, so the visitor's address it passes on is kept
+		# (sign-in limits and the audit log need the visitor, not the edge).
+		trusted_proxies static 0.0.0.0/0 ::/0
+	}
+}
+
+(website_lives_on_landing) {
+	@website path /tuition/{$LANDING_CODE} /tuition/{$LANDING_CODE}/* /sitemap.xml /llms.txt
+	redir @website https://{$LANDING_HOST}{uri} permanent
+}
+
+http://{$APP_HOST}:8080 {
+	encode zstd gzip
+	import website_lives_on_landing
+	reverse_proxy {$WEB_UPSTREAM}
+}
+
+http://{$ADMIN_HOST}:8080 {
+	encode zstd gzip
+	import website_lives_on_landing
+	reverse_proxy {$WEB_UPSTREAM}
+}
+
+http://{$API_HOST}:8080 {
+	@private path /swagger* /openapi* /hangfire*
+	respond @private 404
+	reverse_proxy {$API_UPSTREAM}
+}
+
+http://{$LANDING_WWW_HOST}:8080 {
+	redir https://{$LANDING_HOST}{uri} permanent
+}
+
+http://{$LANDING_HOST}:8080 {
+	encode zstd gzip
+	@home path /
+	rewrite @home /tuition/{$LANDING_CODE}
+	@public path /tuition/* /enquire/* /css/* /js/* /images/* /icons/* /illustrations/* /_framework/* /Components/* /brand/* /manifest.webmanifest /offline.html /robots.txt /sitemap.xml /llms.txt /service-worker.js /health/*
+	handle @public {
+		reverse_proxy {$WEB_UPSTREAM}
+	}
+	handle {
+		redir https://{$APP_HOST}{uri} temporary
+	}
+}
+
+# Anything else (Railway's own address for this service): a plain answer for health checks.
+:8080 {
+	respond /health/live "ok" 200
+	respond 404
+}

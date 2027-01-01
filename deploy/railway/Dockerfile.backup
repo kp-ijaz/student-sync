@@ -1,0 +1,6 @@
+# The nightly database backup for Railway: PostgreSQL 18 client tools and curl, nothing else.
+FROM postgres:18-alpine
+RUN apk add --no-cache curl
+COPY deploy/railway/backup.sh /usr/local/bin/backup.sh
+RUN chmod +x /usr/local/bin/backup.sh
+ENTRYPOINT ["/usr/local/bin/backup.sh"]
