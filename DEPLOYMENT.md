@@ -79,7 +79,7 @@ The site runs in the Railway project `bellmates`; the Oracle environment below i
 | `Postgres` | PostgreSQL 18 | Private network only. For maintenance open a temporary address (`railway tcp-proxy -s Postgres create --port 5432`) and delete it afterwards. |
 | `api` | `src/StudentSync.Api/Dockerfile` | Volume at `/data` (uploaded files, keys). Same settings as `api.env`, connection string built from the `Postgres` variables. |
 | `web` | `src/StudentSync.Web/Dockerfile` | Volume at `/data` (keys, sessions). `Api__BaseUrl=http://api.railway.internal:8080/`. |
-| `proxy` | Caddy, `Dockerfile.caddy` + `Caddyfile` | The only public service: holds `*.bellmates.org` and `bellmates.org` (the plan allows two names a service) and applies the same host rules as the Oracle Caddyfile. |
+| `proxy` | Caddy, `Dockerfile.caddy` + `Caddyfile` | The only public service: holds `*.bellmates.org` and applies the same host rules as the Oracle Caddyfile. The website's address is `https://www.bellmates.org` (`LANDING_HOST`). |
 | `backup` | `Dockerfile.backup` + `backup.sh` | The database, at 21:30 UTC. See below. |
 
 Each service names its Dockerfile in `RAILWAY_DOCKERFILE_PATH` and builds from the repository root; the ones with a
@@ -95,6 +95,14 @@ Uploaded files live on the `api` volume, which only the API can read, so the API
 (the same link) as `railway-files-<Weekday>.tar.gz`, a rolling 7 days, so a file deleted in the app is gone from the
 copies a week later. Each night sends the whole folder (at most the volume's size). On demand:
 `StudentSync.Api backup-files`. Restore: unpack the archive into the storage folder (`tar -xzf`).
+
+**The bare name `bellmates.org` (since 2027-01-02).** Railway never issued a certificate for it, and Spaceship's own
+URL redirect cannot be used (it would discard the CNAME records the other names need). So its A record points at the
+Oracle web VM (`84.12.174.142`), whose Caddy holds the certificate and does one thing for that name: forward every
+address to `https://www.bellmates.org`. That VM must stay on for the bare name to work; nothing else depends on it.
+The Caddyfile on that VM (`/opt/studentsync/Caddyfile`) was changed by hand for this and differs from
+`deploy/oracle/Caddyfile`; the file as it was is beside it as `Caddyfile.before-www`. Running `deploy/oracle/deploy.sh web`
+would put the old file back and break the forward.
 
 ## Free demo environment (Oracle Always Free, PostgreSQL on the API VM)
 
