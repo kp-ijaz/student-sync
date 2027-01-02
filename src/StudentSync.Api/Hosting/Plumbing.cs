@@ -46,6 +46,21 @@ public static class EndpointExtensions
         => builder.RequireAuthorization("perm:" + permission);
 }
 
+/// <summary>
+/// A file is a form with parts. Before one is read, the sender is asked the questions that need nothing of the file:
+/// have they used their allowance, and is there room for it. A refused file never reaches the server's temporary
+/// space. Permission is asked earlier still, by the address itself (<c>RequirePermission</c>).
+/// </summary>
+public sealed class UploadGate(RequestDelegate next)
+{
+    public async Task InvokeAsync(HttpContext http, StudentSync.Application.Content.FileService files)
+    {
+        if (http.User.Identity?.IsAuthenticated == true && http.Request.ContentType?.StartsWith("multipart/", StringComparison.OrdinalIgnoreCase) == true)
+            await files.EnsureMayReceiveAsync(http.Request.ContentLength, http.RequestAborted);
+        await next(http);
+    }
+}
+
 /// <summary>Accounts with a temporary password may only use authentication endpoints until it is changed.</summary>
 public sealed class PasswordChangeGate(RequestDelegate next)
 {

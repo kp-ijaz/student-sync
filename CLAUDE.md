@@ -272,6 +272,21 @@ First verify compatibility with the existing repository and the master specifica
   (leads, finance entries, attendance) and a staff member renaming themselves are audited. Each student has their
   own hidden word in guess-the-word. The institute's mail server is looked up once and the connection goes to the
   addresses that were checked. Deleting a marketing account ends its sign-ins first.
+  **Last small notes (2027-01-02, "fix the smaller notes that were not touched too"):** a file is asked about
+  before it is read (`UploadGate`: the daily allowance and the room on both disks; the large upload addresses also ask
+  the permission themselves and take 4 files at a time per person), so **a new upload address needs
+  `RequirePermission` and the `uploads` limiter**. Every game of the day is the student's own (Sudoku, word search,
+  hidden word). A teacher sees a colleague's name, photo and subjects, not their staff code, joining date or
+  qualifications. A teacher asking for the subjects of a student gets the same refusal whether or not the student
+  exists. A sign-in whose role cannot be read holds nothing. A choice outside its list (note kind, attendance
+  status, who a learning need came from) is refused. A deleted student's monthly report is neither sent nor skipped;
+  a class-change request is answered by the class's teacher of today; a deleted teacher is "Former teacher" on
+  learning needs and notes too. A changed password gives the browser a new session cookie and the old one stops
+  (`/account/fresh`; `password-change.mjs`). Live pages opened without a sign-in have their own allowance per address
+  (80 a minute), so one address cannot fill the list of paused pages. Base images are pinned to an exact version and
+  sha256: **to update one, change both together**. Not changed, on purpose: a session is still renewed once per token
+  (a renewal answer lost in a restart signs that person out), and an unknown email is not written to the audit log to
+  even out a few milliseconds.
 - **Student status "On hold" (owner decision 2026-11-24):** a paused student keeps their sign-in and stays on the fee
   lists, but cannot be booked into new classes until set Active again.
 - **Deleted students and teachers (owner decision 2026-11-24):** deleting someone with records sets them to "Deleted"

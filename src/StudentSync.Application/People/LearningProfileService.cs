@@ -40,6 +40,7 @@ public sealed class LearningProfileService(IAppDbContext db, ICurrentUser user, 
         // A student can only speak for themselves; staff say who told them (parent, teacher, …).
         // A teacher's entry is the teacher's own: they do not put words in the mouth of the student, a parent or the office.
         var source = self ? LearningNeedSource.Student : access.IsTeacher ? LearningNeedSource.Teacher : r.Source ?? LearningNeedSource.Admin;
+        if (!Enum.IsDefined(source)) throw RequestValidationException.For("source", "Choose who this came from.");
         if (source == LearningNeedSource.Diagnostic) throw RequestValidationException.For("source", "Diagnostic needs are recorded from an assessment result, not by hand.");
 
         var subject = await db.Subjects.Where(s => s.Id == r.SubjectId).Select(s => new { s.Id, s.Name, s.Status }).FirstOrDefaultAsync(ct)
@@ -97,8 +98,8 @@ public sealed class LearningProfileService(IAppDbContext db, ICurrentUser user, 
         q.OrderByDescending(n => n.Status == LearningNeedStatus.Open).ThenByDescending(n => n.CreatedAtUtc)
          .Select(n => new LearningNeedDto(n.Id, n.SubjectId, db.Subjects.Where(s => s.Id == n.SubjectId).Select(s => s.Name).First(),
              n.ChapterId, db.Chapters.Where(c => c.Id == n.ChapterId).Select(c => c.Title).FirstOrDefault(),
-             n.Source, n.Note, n.Status, n.CreatedAtUtc, db.Users.Where(u => u.Id == n.RecordedByUserId).Select(u => u.FullName).FirstOrDefault() ?? "",
-             n.ResolvedAtUtc, db.Users.Where(u => u.Id == n.ResolvedByUserId).Select(u => u.FullName).FirstOrDefault(), n.ReviewNote));
+             n.Source, n.Note, n.Status, n.CreatedAtUtc, db.Teachers.Any(t => t.Id == n.RecordedByUserId && t.Status == PersonStatus.Archived) ? DeletedPeople.TeacherName : db.Users.Where(u => u.Id == n.RecordedByUserId).Select(u => u.FullName).FirstOrDefault() ?? "",
+             n.ResolvedAtUtc, db.Teachers.Any(t => t.Id == n.ResolvedByUserId && t.Status == PersonStatus.Archived) ? DeletedPeople.TeacherName : db.Users.Where(u => u.Id == n.ResolvedByUserId).Select(u => u.FullName).FirstOrDefault(), n.ReviewNote));
 
     // ---------------- Goals and observations ----------------
 
@@ -112,7 +113,7 @@ public sealed class LearningProfileService(IAppDbContext db, ICurrentUser user, 
         var me = user.UserId;
         return await q.OrderByDescending(n => n.CreatedAtUtc)
             .Select(n => new StudentNoteDto(n.Id, n.Kind, n.Text, n.SubjectId, db.Subjects.Where(s => s.Id == n.SubjectId).Select(s => s.Name).FirstOrDefault(),
-                db.Users.Where(u => u.Id == n.AuthorUserId).Select(u => u.FullName).FirstOrDefault() ?? "", n.CreatedAtUtc, canDeleteAny || n.AuthorUserId == me))
+                db.Teachers.Any(t => t.Id == n.AuthorUserId && t.Status == PersonStatus.Archived) ? DeletedPeople.TeacherName : db.Users.Where(u => u.Id == n.AuthorUserId).Select(u => u.FullName).FirstOrDefault() ?? "", n.CreatedAtUtc, canDeleteAny || n.AuthorUserId == me))
             .ToListAsync(ct);
     }
 
@@ -121,6 +122,7 @@ public sealed class LearningProfileService(IAppDbContext db, ICurrentUser user, 
         access.Require(Permissions.LearningNeedsManage);
         await EnsureCanViewAsync(studentId, ct);
         var text = Text.Required(r.Text, "text", 2000);
+        EnsureKind(r.Kind);
         if (r.SubjectId is { } sid && !await db.Subjects.AnyAsync(s => s.Id == sid, ct)) throw RequestValidationException.For("subjectId", "Subject not found.");
         if (await db.StudentNotes.CountAsync(n => n.StudentId == studentId, ct) >= MaxNotes) throw RequestValidationException.For("text", "Too many notes for this student.");
         var note = new StudentNote { StudentId = studentId, Kind = r.Kind, Text = text, SubjectId = r.SubjectId, AuthorUserId = user.UserId };
@@ -130,6 +132,11 @@ public sealed class LearningProfileService(IAppDbContext db, ICurrentUser user, 
         return (await NotesAsync(studentId, ct)).First(n => n.Id == note.Id);
     }
 
+    private static void EnsureKind(StudentNoteKind kind)
+    {
+        if (!Enum.IsDefined(kind)) throw RequestValidationException.For("kind", "Choose Goal or Observation.");
+    }
+
     /// <summary>Corrects a goal or observation. Same rule as deleting: admins any note, staff their own.</summary>
     public async Task<StudentNoteDto> UpdateNoteAsync(Guid studentId, Guid noteId, AddStudentNoteRequest r, CancellationToken ct)
     {
@@ -137,6 +144,7 @@ public sealed class LearningProfileService(IAppDbContext db, ICurrentUser user, 
         await EnsureCanViewAsync(studentId, ct);
         var note = await db.StudentNotes.FirstOrDefaultAsync(n => n.Id == noteId && n.StudentId == studentId, ct) ?? throw new NotFoundException("Note");
         if (!access.IsAdmin && note.AuthorUserId != user.UserId) throw new ForbiddenException();
+        EnsureKind(r.Kind);
         if (r.SubjectId is { } sid && !await db.Subjects.AnyAsync(s => s.Id == sid, ct)) throw RequestValidationException.For("subjectId", "Subject not found.");
         (note.Kind, note.Text, note.SubjectId) = (r.Kind, Text.Required(r.Text, "text", 2000), r.SubjectId);
         audit.Record("student.note_updated", "Student", studentId, note.Kind.ToString());

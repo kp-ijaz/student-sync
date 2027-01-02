@@ -143,8 +143,8 @@ public sealed class PlayTests(ApiFixture api)
 
         // Sudoku: an unfinished or wrong grid wins nothing; the right grid wins once.
         var sudoku = await student.Get<SudokuDto>("play/sudoku?level=2");
-        var grid = days.Select(d => Sudoku.Generate($"Sudoku:2:{d:yyyyMMdd}", 2)).Single(p => p.GivensText == sudoku.Givens);
-        var day = days.Single(d => Sudoku.Generate($"Sudoku:2:{d:yyyyMMdd}", 2).GivensText == sudoku.Givens);
+        var grid = days.Select(d => Sudoku.Generate($"Sudoku:2:{d:yyyyMMdd}:{student.UserId:N}", 2)).Single(p => p.GivensText == sudoku.Givens);
+        var day = days.Single(d => Sudoku.Generate($"Sudoku:2:{d:yyyyMMdd}:{student.UserId:N}", 2).GivensText == sudoku.Givens);
         Assert.Equal(81, sudoku.Givens.Length);
         Assert.Null(sudoku.Solution);
         Assert.False((await student.Post<GameResultDto>("play/sudoku", new SudokuSubmit(2, sudoku.Givens.Replace('0', '1')))).Won);
@@ -160,7 +160,7 @@ public sealed class PlayTests(ApiFixture api)
 
         // Word search: the server says which word a line is; every word must be found.
         var search = await student.Get<WordSearchDto>("play/word-search?level=1");
-        var hidden = WordSearch.Generate($"WordSearch:1:{day:yyyyMMdd}", 1);
+        var hidden = WordSearch.Generate($"WordSearch:1:{day:yyyyMMdd}:{student.UserId:N}", 1);
         Assert.Equal(hidden.Rows, search.Rows);
         var lines = hidden.Placements.Select(w => new WordLine(w.Row, w.Col, w.Row + w.StepRow * (w.Word.Length - 1), w.Col + w.StepCol * (w.Word.Length - 1))).ToList();
         Assert.Equal(hidden.Placements[0].Word, (await student.Post<WordSearchFound>("play/word-search/check", new WordSearchCheck(1, lines[0]))).Word);
@@ -415,5 +415,20 @@ public sealed class PlayTests(ApiFixture api)
         Assert.DoesNotContain(hub.Leaders, l => l.FirstName == "Leaver");
         Assert.Contains(hub.Leaders, l => l.Me);
         Assert.Contains((await gone.GetRaw("play/hub")).StatusCode, new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden });
+    }
+
+    [Fact]
+    public async Task Each_student_has_their_own_puzzles()
+    {
+        var admin = await api.LoginAsync(Accounts.Admin);
+        await Rules(admin);
+        var (first, _) = await StudentAsync(admin, "Solver");
+        var (second, _) = await StudentAsync(admin, "Solver");
+        var a = await first.Get<SudokuDto>("play/sudoku?level=1");
+        Assert.NotEqual(a.Givens, (await second.Get<SudokuDto>("play/sudoku?level=1")).Givens);
+        Assert.Equal(a.Givens, (await first.Get<SudokuDto>("play/sudoku?level=1")).Givens); // and keeps it all day
+        var w1 = await first.Get<WordSearchDto>("play/word-search?level=1");
+        var w2 = await second.Get<WordSearchDto>("play/word-search?level=1");
+        Assert.NotEqual(string.Join("", w1.Rows), string.Join("", w2.Rows));
     }
 }

@@ -1,7 +1,8 @@
 # Runtime-only image built on the VM from a pre-published app (see deploy.sh).
 # The 1 GB demo VMs cannot run the .NET SDK, so `dotnet publish -r linux-x64` happens on the developer machine
 # and only the output is copied here. Mirrors the runtime stage of src/StudentSync.*/Dockerfile.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+# Exact version and content: a rebuild gets the same image. To update, change the version and its sha256 together.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16@sha256:482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb
 WORKDIR /app
 COPY publish/ .
 RUN mkdir -p /app/storage /app/keys /app/sessions && chown -R $APP_UID /app/storage /app/keys /app/sessions

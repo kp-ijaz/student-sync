@@ -51,9 +51,9 @@ public sealed class StudentCurriculumService(IAppDbContext db, ICurrentUser user
         {
             // Teachers may read (never change) the subjects of a student they already teach, so "Add classes" can
             // offer that student's subjects first. Everyone else is refused as before.
-            if (!access.IsTeacher) throw new ForbiddenException();
+            // One answer for "no such student" and "not your student": the refusal does not say which ids exist.
+            if (!access.IsTeacher || !await access.TeacherTeachesStudentAsync(user.UserId, studentId, ct)) throw new ForbiddenException();
             await EnsureStudentAsync(studentId, ct);
-            if (!await access.TeacherTeachesStudentAsync(user.UserId, studentId, ct)) throw new ForbiddenException();
         }
         var courses = await ActiveCourseIds(studentId).ToListAsync(ct);
         var assignedIds = await db.StudentSubjects.Where(x => x.StudentId == studentId).Select(x => x.SubjectId).ToListAsync(ct);

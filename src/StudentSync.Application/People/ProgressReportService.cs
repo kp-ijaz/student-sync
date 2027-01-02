@@ -179,6 +179,8 @@ public sealed class ProgressReportService(IAppDbContext db, ITenantContext tenan
     {
         var report = await db.ProgressReports.FirstOrDefaultAsync(r => r.Id == id, ct) ?? throw new NotFoundException("Progress report");
         if (!access.IsAdmin && !(access.IsTeacher && report.TeacherId == user.UserId)) throw new NotFoundException("Progress report");
+        // A deleted student's report is off the list, so it is neither sent nor skipped.
+        if (await db.Students.AnyAsync(s => s.Id == report.StudentId && s.Status == PersonStatus.Archived, ct)) throw new NotFoundException("Progress report");
         return report;
     }
 }

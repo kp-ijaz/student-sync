@@ -36,6 +36,8 @@ BASE_URL=none npm run puppeteer:smoke        # no app needed: proves Chrome laun
   load with its integrity hash, the offline page and the print button must still work. Changes nothing.
 * `small-notes.mjs` — a failed sign-in keeps the email in the form and never in the address; a student's name on
   Profile is read-only and says to ask the centre, a teacher's is their own.
+* `password-change.mjs` — a changed password gives the browser a new session cookie and a copy of the old one is
+  signed out. It makes and deletes a student, so it refuses any address but this machine.
 * `family.mjs` — the parent portal: the admin admits a student with a parent's email (two one-time passwords), the
   teacher shares a class report with a chapter and a quick check, the parent signs in, must choose a password, sees the
   family home at 375/768/1440 with no Join link and can open nothing else, rates the teacher and asks for a meeting,

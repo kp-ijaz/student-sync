@@ -112,6 +112,13 @@ builder.Services.AddRateLimiter(o =>
     });
     o.GlobalLimiter = PartitionedRateLimiter.CreateChained(perVisitor, openConnections);
 });
+// Live pages opened without a sign-in (the sign-in page, "not found") get a smaller allowance of their own. A dropped
+// live page is kept for ten minutes and the list of kept pages is one list for everybody (1,000): at this rate one
+// address cannot fill it, so people coming back from a locked phone still find their page.
+var guestLivePerMinute = builder.Configuration.GetValue("RateLimits:GuestLiveConnectionsPerMinute", 80);
+var guestLive = PartitionedRateLimiter.Create<HttpContext, string>(http =>
+    RateLimitPartition.GetFixedWindowLimiter(VisitorKey.Of(http.Connection.RemoteIpAddress),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = guestLivePerMinute, Window = TimeSpan.FromMinutes(1) }));
 builder.Services.AddScoped<PublicSiteReader>();
 builder.Services.AddSingleton<BrandReader>();
 builder.Services.AddSingleton<PushKeyReader>();
@@ -171,6 +178,22 @@ app.Use(async (ctx, next) =>
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseSerilogRequestLogging();
 app.UseAuthentication();
+app.Use(async (ctx, next) =>
+{
+    if (ctx.User.Identity?.IsAuthenticated != true && ctx.Request.Path.StartsWithSegments("/_blazor")
+        && (HttpMethods.IsPost(ctx.Request.Method) || ctx.WebSockets.IsWebSocketRequest))
+    {
+        using var lease = guestLive.AttemptAcquire(ctx);
+        if (!lease.IsAcquired)
+        {
+            // A bare answer: the "not found" page is not drawn for a refused connection.
+            if (ctx.Features.Get<Microsoft.AspNetCore.Diagnostics.IStatusCodePagesFeature>() is { } pages) pages.Enabled = false;
+            ctx.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            return;
+        }
+    }
+    await next();
+});
 app.UseAuthorization();
 app.UseAntiforgery();
 // A form whose security token no longer fits: the page was open for a long time, came back from the phone's memory,
@@ -448,6 +471,21 @@ app.MapPost("/upload/notes", (HttpContext http, ApiClient api, IHttpClientFactor
     ForwardUpload("notes/attachments", http, api, factory)).RequireAuthorization().DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(210_000_000));
 app.MapPost("/upload/assignments/{id:guid}/attachments", (Guid id, HttpContext http, ApiClient api, IHttpClientFactory factory) =>
     ForwardUpload($"assignments/{id}/attachments", http, api, factory)).RequireAuthorization().DisableAntiforgery();
+
+// After a password change the browser gets a new session cookie and the old one stops: a copy of the old cookie taken
+// earlier (another profile, a shared computer) is signed out like every other sign-in. Nothing else changes.
+app.MapGet("/account/fresh", async (HttpContext http, SessionStore store) =>
+{
+    var ticket = await http.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+    if (ticket.Principal?.FindFirstValue("sid") is not { } old || await store.GetAsync(old) is not { } tokens) return Results.Redirect("/login");
+    var sid = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+    await store.SaveAsync(sid, tokens);
+    await store.RemoveAsync(old);
+    var identity = new ClaimsIdentity(ticket.Principal.Claims.Where(c => c.Type != "sid").Append(new Claim("sid", sid)), CookieAuthenticationDefaults.AuthenticationScheme);
+    await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity),
+        new AuthenticationProperties { IsPersistent = ticket.Properties?.IsPersistent ?? false, ExpiresUtc = ticket.Properties?.ExpiresUtc });
+    return Results.Redirect(Navigation.Home(tokens.User.Role));
+}).RequireAuthorization();
 
 app.MapPost("/account/logout", async (HttpContext http, SessionStore store, IHttpClientFactory factory) =>
 {

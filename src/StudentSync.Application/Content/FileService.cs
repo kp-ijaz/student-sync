@@ -85,6 +85,31 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
         if (!needs.Any(user.Has)) throw new ForbiddenException("You cannot upload this kind of file.");
     }
 
+    /// <summary>
+    /// Asked before a file is received (the API's <c>UploadGate</c>): the answers that need nothing of the file. The
+    /// same rules run again once it has arrived, with its true size; here they keep a refused file off the server's
+    /// temporary space altogether. <paramref name="length"/> is what the sender says it will send, when it says so.
+    /// </summary>
+    public async Task EnsureMayReceiveAsync(long? length, CancellationToken ct)
+    {
+        var size = Math.Max(0, length ?? 0);
+        if (!user.Has(Permissions.ContentManage) && await OverAllowanceAsync(size, ct))
+            throw new Domain.Common.DomainException(AllowanceUsed, "upload_allowance");
+        if (!HasRoomFor(size, storage.FreeBytes) || (TempFreeBytes() is { } tempFree && tempFree < size + TempReserveBytes))
+            throw new Domain.Common.DomainException(NoRoom, "storage_full");
+    }
+
+    private const string AllowanceUsed = "You have sent a lot of files today. Please try again tomorrow, or ask your teacher.";
+    private const string NoRoom = "The server is short of space for files. Please tell the centre's admin; nothing was uploaded.";
+
+    private async Task<bool> OverAllowanceAsync(long length, CancellationToken ct)
+    {
+        var since = clock.UtcNow.AddDays(-1);
+        var recent = await db.Files.Where(f => f.UploadedByUserId == user.UserId && f.CreatedAtUtc >= since)
+            .GroupBy(_ => 1).Select(g => new { Count = g.Count(), Bytes = g.Sum(f => f.SizeBytes) }).FirstOrDefaultAsync(ct);
+        return recent is not null && (recent.Count >= DailyFilesPerPerson || recent.Bytes + length > DailyBytesPerPerson);
+    }
+
     // One upload at a time for a person with a daily allowance: twenty sent at once would each see room left.
     private static readonly SemaphoreSlim[] AllowanceGates = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
 
@@ -121,20 +146,14 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
         }
         // People who do not teach (students, and the marketing and accounts teams) send small files now and then: homework,
         // a photo with a doubt or a message. A daily allowance stops one account from filling the disk.
-        if (!user.Has(Permissions.ContentManage))
-        {
-            var since = clock.UtcNow.AddDays(-1);
-            var recent = await db.Files.Where(f => f.UploadedByUserId == user.UserId && f.CreatedAtUtc >= since)
-                .GroupBy(_ => 1).Select(g => new { Count = g.Count(), Bytes = g.Sum(f => f.SizeBytes) }).FirstOrDefaultAsync(ct);
-            if (recent is not null && (recent.Count >= DailyFilesPerPerson || recent.Bytes + length > DailyBytesPerPerson))
-                throw new Domain.Common.DomainException("You have sent a lot of files today. Please try again tomorrow, or ask your teacher.", "upload_allowance");
-        }
+        if (!user.Has(Permissions.ContentManage) && await OverAllowanceAsync(length, ct))
+            throw new Domain.Common.DomainException(AllowanceUsed, "upload_allowance");
         // A full disk stops the database, so an upload that would not leave room is refused before a byte is written.
         if (!HasRoomFor(length, storage.FreeBytes))
-            throw new Domain.Common.DomainException("The server is short of space for files. Please tell the centre's admin; nothing was uploaded.", "storage_full");
+            throw new Domain.Common.DomainException(NoRoom, "storage_full");
         // The file is checked in the server's temporary folder first, which can be another disk.
         if (TempFreeBytes() is { } tempFree && tempFree < length + TempReserveBytes)
-            throw new Domain.Common.DomainException("The server is short of space for files. Please tell the centre's admin; nothing was uploaded.", "storage_full");
+            throw new Domain.Common.DomainException(NoRoom, "storage_full");
         var safeName = Path.GetFileName(fileName).Trim();
         if (safeName.Length is 0 or > 200) safeName = "file";
 

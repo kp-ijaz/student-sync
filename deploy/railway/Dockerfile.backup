@@ -1,5 +1,6 @@
 # The nightly database backup for Railway: PostgreSQL 18 client tools and curl, nothing else.
-FROM postgres:18-alpine
+# Exact version and content: a rebuild gets the same image. To update, change the version and its sha256 together.
+FROM postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
 RUN apk add --no-cache curl
 COPY deploy/railway/backup.sh /usr/local/bin/backup.sh
 RUN chmod +x /usr/local/bin/backup.sh

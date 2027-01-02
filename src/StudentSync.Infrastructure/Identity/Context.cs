@@ -24,7 +24,10 @@ public sealed class CurrentUser(IHttpContextAccessor accessor) : ICurrentUser
 
     public Guid? TenantId => Guid.TryParse(Principal?.FindFirstValue(ClaimNames.Tenant), out var id) ? id : null;
 
-    public UserRole Role => Enum.TryParse<UserRole>(Principal?.FindFirstValue(ClaimNames.Role), out var r) ? r : UserRole.Student;
+    public UserRole Role => Enum.TryParse<UserRole>(Principal?.FindFirstValue(ClaimNames.Role), out var r) && Enum.IsDefined(r) ? r : NoRole;
+
+    /// <summary>A sign-in whose role cannot be read is nobody: it holds no permission and matches no role.</summary>
+    private const UserRole NoRole = (UserRole)(-1);
 
     public string TimeZoneId => Principal?.FindFirstValue(ClaimNames.TimeZone) ?? "UTC";
 

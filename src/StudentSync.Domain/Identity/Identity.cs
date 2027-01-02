@@ -167,9 +167,12 @@ public static class RolePermissions
         [UserRole.HrAccounts] = [Permissions.FinanceManage, Permissions.HrManage],
     };
 
-    public static IReadOnlySet<string> For(UserRole role) => Matrix[role];
+    private static readonly IReadOnlySet<string> Nothing = new HashSet<string>();
 
-    public static bool Has(UserRole role, string permission) => Matrix[role].Contains(permission);
+    /// <summary>An unknown role holds nothing.</summary>
+    public static IReadOnlySet<string> For(UserRole role) => Matrix.TryGetValue(role, out var held) ? held : Nothing;
+
+    public static bool Has(UserRole role, string permission) => For(role).Contains(permission);
 
     public static IEnumerable<string> All => Matrix.Values.SelectMany(p => p).Distinct().Order();
 }

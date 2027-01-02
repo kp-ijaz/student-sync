@@ -127,9 +127,10 @@ public sealed class ClassChangeService(IAppDbContext db, ICurrentUser user, Acce
     public async Task AnswerAsync(Guid id, AnswerClassChangeRequest a, CancellationToken ct)
     {
         var r = await db.ClassChangeRequests.FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw new NotFoundException("Request");
-        if (!access.IsAdmin && !(access.IsTeacher && r.TeacherId == user.UserId)) throw new NotFoundException("Request");
-        if (r.Status != ClassChangeStatus.Pending) throw new ConflictException("This request was already answered or withdrawn.", "request_closed");
         var s = await db.Sessions.AsNoTracking().FirstAsync(x => x.Id == r.SessionId, ct);
+        // The request names the teacher it was sent to; the class says whose it is today. Both must be the person answering.
+        if (!access.IsAdmin && !(access.IsTeacher && r.TeacherId == user.UserId && s.TeacherId == user.UserId)) throw new NotFoundException("Request");
+        if (r.Status != ClassChangeStatus.Pending) throw new ConflictException("This request was already answered or withdrawn.", "request_closed");
         var note = Text.Optional(a.Note, "note", 500);
         (r.ResponseNote, r.RespondedByUserId, r.RespondedAtUtc) = (note, user.UserId, clock.UtcNow);
 

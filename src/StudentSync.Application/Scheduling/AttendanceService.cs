@@ -52,6 +52,7 @@ public sealed class AttendanceService(IAppDbContext db, ICurrentUser user, Acces
         var names = await db.Users.Where(u => active.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
         foreach (var e in r.Entries)
         {
+            if (!Enum.IsDefined(e.Status)) throw RequestValidationException.For("status", "Choose Present, Absent, Late or Excused.");
             var isNew = !existing.TryGetValue(e.StudentId, out var rec);
             if (isNew) db.Attendance.Add(rec = new AttendanceRecord { SessionId = s.Id, StudentId = e.StudentId });
             // A new record's Status is the enum's default (Present), so "newly absent" must look at isNew too.

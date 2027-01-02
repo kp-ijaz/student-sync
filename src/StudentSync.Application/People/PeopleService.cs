@@ -76,7 +76,13 @@ public sealed class PeopleService(
         var admin = user.Has(Permissions.UsersManage);
         // The class link reaches students only through their own classes (the Join button), never through a teacher list.
         // The sign-in email is a contact detail too: the admin's, and each teacher's own.
-        return rows.Select(r => r.Dto with { PhotoUrl = photos.For(r.PhotoFileId), Phone = admin ? r.Dto.Phone : null, Email = admin || r.Dto.Id == user.UserId ? r.Dto.Email : "", MeetingUrl = admin || r.Dto.Id == user.UserId ? r.Dto.MeetingUrl : null }).ToList();
+        // A colleague is a name, a photo and what they teach: the staff code, joining date and qualifications are the
+        // admin's record of that person (and each teacher's own).
+        return rows.Select(r => (r, Own: admin || r.Dto.Id == user.UserId)).Select(x => x.r.Dto with
+        {
+            PhotoUrl = photos.For(x.r.PhotoFileId), Phone = admin ? x.r.Dto.Phone : null, Email = x.Own ? x.r.Dto.Email : "", MeetingUrl = x.Own ? x.r.Dto.MeetingUrl : null,
+            EmployeeCode = x.Own ? x.r.Dto.EmployeeCode : null, JoinedOn = x.Own ? x.r.Dto.JoinedOn : null, Qualifications = x.Own ? x.r.Dto.Qualifications : [],
+        }).ToList();
     }
 
     public async Task<CreatedPersonResponse> CreateTeacherAsync(CreateTeacherRequest r, CancellationToken ct)

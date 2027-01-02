@@ -17,14 +17,14 @@ namespace StudentSync.Application.Play;
 public sealed class GameService(IAppDbContext db, PlayService play, IClock clock, CentreService centre)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    // The day's Sudoku is the same for everyone, so it is built once and kept (a few entries: three levels per day).
+    // A student's Sudoku of the day is built once and kept while they play (emptied when it grows past 2,000 entries).
     private static readonly ConcurrentDictionary<string, SudokuPuzzle> Sudokus = new();
     /// <summary>Half-moves after which a chess game is called a draw, so a round cannot go on for ever.</summary>
     public const int MaxChessPlies = 400;
 
     private static int Level(int level) => level is >= 1 and <= 3 ? level : throw RequestValidationException.For("level", "Choose Easy, Medium or Hard.");
     private static string Seed(GameKind game, int level, DateOnly day) => $"{game}:{level}:{day:yyyyMMdd}";
-    /// <summary>A hidden word is one word: each student gets their own, or the first to see it could tell the rest.</summary>
+    /// <summary>Each student gets their own puzzle of the day (grid, hidden words, hidden word): the first to solve one cannot pass the answer on.</summary>
     private static string Seed(GameKind game, int level, DateOnly day, Guid student) => $"{Seed(game, level, day)}:{student:N}";
 
     private async Task<(Guid Me, DateOnly Day)> EnterAsync(CancellationToken ct)
@@ -60,7 +60,7 @@ public sealed class GameService(IAppDbContext db, PlayService play, IClock clock
 
     private static SudokuPuzzle SudokuFor(string seed, int level)
     {
-        if (Sudokus.Count > 60) Sudokus.Clear();
+        if (Sudokus.Count > 2000) Sudokus.Clear();
         return Sudokus.GetOrAdd(seed, s => Sudoku.Generate(s, level));
     }
 
@@ -68,7 +68,7 @@ public sealed class GameService(IAppDbContext db, PlayService play, IClock clock
     {
         var (me, day) = await EnterAsync(ct);
         var round = await RoundAsync(me, GameKind.Sudoku, Level(level), day, ct);
-        var puzzle = SudokuFor(Seed(GameKind.Sudoku, level, day), level);
+        var puzzle = SudokuFor(Seed(GameKind.Sudoku, level, day, me), level);
         return new SudokuDto(level, puzzle.GivensText, round.Finished, round.StarsEarned, round.Finished ? string.Concat(puzzle.Solution) : null);
     }
 
@@ -77,7 +77,7 @@ public sealed class GameService(IAppDbContext db, PlayService play, IClock clock
         var (me, day) = await EnterAsync(ct);
         var round = await RoundAsync(me, GameKind.Sudoku, Level(r.Level), day, ct);
         if (round.Finished) return new GameResultDto(true, round.StarsEarned, "You already solved today's puzzle.");
-        if (!Sudoku.IsSolved(SudokuFor(Seed(GameKind.Sudoku, r.Level, day), r.Level), r.Grid))
+        if (!Sudoku.IsSolved(SudokuFor(Seed(GameKind.Sudoku, r.Level, day, me), r.Level), r.Grid))
             return new GameResultDto(false, 0, "Not solved yet: a number is missing or in the wrong place.");
         Finish(round, true);
         await db.SaveChangesAsync(ct);
@@ -90,15 +90,15 @@ public sealed class GameService(IAppDbContext db, PlayService play, IClock clock
     {
         var (me, day) = await EnterAsync(ct);
         var round = await RoundAsync(me, GameKind.WordSearch, Level(level), day, ct);
-        var p = WordSearch.Generate(Seed(GameKind.WordSearch, level, day), level);
+        var p = WordSearch.Generate(Seed(GameKind.WordSearch, level, day, me), level);
         return new WordSearchDto(level, p.Theme, p.Rows, p.Words, round.Finished, round.StarsEarned);
     }
 
     /// <summary>Says which word, if any, lies between two cells the student chose.</summary>
     public async Task<WordSearchFound> CheckWordAsync(WordSearchCheck r, CancellationToken ct)
     {
-        var (_, day) = await EnterAsync(ct);
-        var p = WordSearch.Generate(Seed(GameKind.WordSearch, Level(r.Level), day), r.Level);
+        var (me, day) = await EnterAsync(ct);
+        var p = WordSearch.Generate(Seed(GameKind.WordSearch, Level(r.Level), day, me), r.Level);
         return new WordSearchFound(r.Line is { } l ? WordSearch.WordBetween(p, l.R1, l.C1, l.R2, l.C2) : null);
     }
 
@@ -107,7 +107,7 @@ public sealed class GameService(IAppDbContext db, PlayService play, IClock clock
         var (me, day) = await EnterAsync(ct);
         var round = await RoundAsync(me, GameKind.WordSearch, Level(r.Level), day, ct);
         if (round.Finished) return new GameResultDto(true, round.StarsEarned, "You already finished today's puzzle.");
-        var p = WordSearch.Generate(Seed(GameKind.WordSearch, r.Level, day), r.Level);
+        var p = WordSearch.Generate(Seed(GameKind.WordSearch, r.Level, day, me), r.Level);
         if (r.Found is null || r.Found.Count > 50 || !WordSearch.AllFound(p, r.Found.Select(f => (f.R1, f.C1, f.R2, f.C2))))
             return new GameResultDto(false, 0, "Some words are still hidden.");
         Finish(round, true);

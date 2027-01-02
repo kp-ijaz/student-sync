@@ -211,6 +211,7 @@ app.UseMiddleware<PasswordChangeGate>();
 app.UseMiddleware<ParentGate>();
 app.UseAuthorization();
 app.UseRateLimiter();
+app.UseMiddleware<UploadGate>(); // after the limiter: a file that waits its turn is asked when its turn comes
 
 // The API's description is for developers: never served by the live site (the proxy hides these addresses too).
 if (!app.Environment.IsProduction())

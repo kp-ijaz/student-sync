@@ -135,6 +135,60 @@ public class SmallNotesTests(ApiFixture api)
         var withAdmin = (await student.Post<IdResponse>("conversations", new StartConversationRequest(admin.UserId, "A question for the centre"))).Id;
         Assert.True((await student.PostRaw($"conversations/{withAdmin}/messages", new SendMessageRequest("One more", null))).IsSuccessStatusCode);
     }
+
+    // ---------- The last small notes (2027-01-02) ----------
+
+    [Fact]
+    public async Task A_colleague_is_a_name_and_what_they_teach()
+    {
+        var admin = await api.LoginAsync(Accounts.Admin);
+        var teacher = await api.LoginAsync(Accounts.Amira);
+        var forAdmin = await admin.Get<PagedResult<TeacherDto>>("teachers?pageSize=100");
+        Assert.Contains(forAdmin.Items, t => t.EmployeeCode is not null);
+        var forTeacher = await teacher.Get<PagedResult<TeacherDto>>("teachers?pageSize=100");
+        Assert.All(forTeacher.Items.Where(t => t.Id != teacher.UserId), t =>
+        {
+            Assert.Null(t.EmployeeCode);
+            Assert.Null(t.JoinedOn);
+            Assert.Empty(t.Qualifications ?? []);
+        });
+        // Their own record is still whole.
+        var own = forTeacher.Items.Single(t => t.Id == teacher.UserId);
+        Assert.Equal(forAdmin.Items.Single(t => t.Id == teacher.UserId).EmployeeCode, own.EmployeeCode);
+    }
+
+    [Fact]
+    public async Task A_refusal_does_not_say_whether_a_student_exists()
+    {
+        var tag = Tag();
+        var (_, _, stranger, _) = await NewStudent(tag); // a real student this teacher has never taught
+        var teacher = await api.LoginAsync(Accounts.Amira);
+        Assert.Equal(HttpStatusCode.Forbidden, (await teacher.GetRaw($"students/{stranger}/subjects")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await teacher.GetRaw($"students/{Guid.NewGuid()}/subjects")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_choice_that_is_not_on_the_list_is_refused()
+    {
+        var tag = Tag();
+        var (admin, _, id, _) = await NewStudent(tag);
+        // "Kind" 7 is neither Goal nor Observation; it used to be stored as it came.
+        var odd = await admin.PostRaw($"students/{id}/notes", new { kind = 7, text = "Reads ahead of the class.", subjectId = (Guid?)null });
+        Assert.Equal(HttpStatusCode.BadRequest, odd.StatusCode);
+        Assert.Empty(await admin.Get<List<StudentNoteDto>>($"students/{id}/notes"));
+    }
+
+    [Fact]
+    public async Task A_file_for_an_assignment_is_refused_before_it_is_read()
+    {
+        var (_, student, _, _) = await NewStudent(Tag());
+        using var form = new MultipartFormDataContent();
+        var content = new ByteArrayContent("%PDF-1.4 test"u8.ToArray());
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        form.Add(content, "file", "file.pdf");
+        // The address itself asks for the permission, so the answer is the same for an assignment that does not exist.
+        Assert.Equal(HttpStatusCode.Forbidden, (await student.Http.PostAsync($"/api/v1/assignments/{Guid.NewGuid()}/attachments", form)).StatusCode);
+    }
 }
 
 public class MailServerAddressTests
