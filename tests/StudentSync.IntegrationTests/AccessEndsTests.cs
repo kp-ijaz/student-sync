@@ -115,7 +115,7 @@ public class AccessEndsTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/swagger/index.html")).StatusCode);
         var health = await http.GetAsync("/health/live");
         Assert.True(health.StatusCode == HttpStatusCode.OK, await health.Content.ReadAsStringAsync());
-        // Outside the live site the address exists (it is not refused as "sign in first").
-        Assert.NotEqual(HttpStatusCode.Unauthorized, (await api.Anonymous().GetAsync("/openapi/v1.json")).StatusCode);
+        // Developers still have it, and it can be built (a field with an unusable default value once broke it).
+        Assert.Equal(HttpStatusCode.OK, (await api.Anonymous().GetAsync("/openapi/v1.json")).StatusCode);
     }
 }

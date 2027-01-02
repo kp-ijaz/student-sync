@@ -45,7 +45,7 @@ public enum FinanceEntryKind { Income, Salary, Expense }
 /// salary slip or expense edit); <paramref name="PersonId"/> links income to the student and salary to the teacher.
 /// </summary>
 public sealed record FinanceEntryDto(DateOnly Date, FinanceEntryKind Kind, string Title, string? Detail, decimal Amount, Guid? PersonId, Guid? ExpenseId,
-    Guid RecordId = default, PaymentMethod? Method = null, string? Reference = null, ExpenseCategory? Category = null);
+    Guid RecordId, PaymentMethod? Method = null, string? Reference = null, ExpenseCategory? Category = null);
 
 public enum FinanceSort { Newest, Oldest, Largest, Smallest }
 
