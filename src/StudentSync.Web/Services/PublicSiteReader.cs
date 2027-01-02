@@ -6,8 +6,10 @@ using StudentSync.Contracts;
 namespace StudentSync.Web.Services;
 
 /// <summary>
-/// Reads a published website for the public pages and the sitemap. A good answer is kept for a short while, so a burst of
-/// visitors costs the API one call; unpublishing therefore takes up to <see cref="Keep"/> to show.
+/// Reads a published website for the public pages and the sitemap. An answer is kept for a short while, so a burst of
+/// visitors costs the API one call; publishing and unpublishing therefore take up to <see cref="Keep"/> to show.
+/// "There is no such website or article" is kept too: asking again and again for addresses that do not exist must not
+/// cost the API a call each time (it would use up the allowance the real website needs).
 /// </summary>
 public sealed class PublicSiteReader(IHttpClientFactory clients, IMemoryCache cache)
 {
@@ -25,7 +27,7 @@ public sealed class PublicSiteReader(IHttpClientFactory clients, IMemoryCache ca
         try
         {
             using var response = await clients.CreateClient("api-anon").GetAsync($"api/v1/public/site/{Uri.EscapeDataString(code)}", ct);
-            if (response.StatusCode == HttpStatusCode.NotFound) return (null, false);
+            if (response.StatusCode == HttpStatusCode.NotFound) { cache.Set<PublicSiteDto?>(key, null, Keep); return (null, false); }
             if (!response.IsSuccessStatusCode) return (null, true);
             var site = await response.Content.ReadFromJsonAsync<PublicSiteDto>(ApiClient.Json, ct);
             if (site is not null)
@@ -44,10 +46,12 @@ public sealed class PublicSiteReader(IHttpClientFactory clients, IMemoryCache ca
     {
         var key = $"public-post:{code.Trim().ToLowerInvariant()}:{slug.Trim().ToLowerInvariant()}";
         if (cache.TryGetValue(key, out SitePostDto? kept)) return (kept, false);
+        // An article of a website that does not exist: answered from what is already known about the website.
+        if ((await ReadAsync(code, ct)) is (null, false)) return (null, false);
         try
         {
             using var response = await clients.CreateClient("api-anon").GetAsync($"api/v1/public/site/{Uri.EscapeDataString(code)}/posts/{Uri.EscapeDataString(slug)}", ct);
-            if (response.StatusCode == HttpStatusCode.NotFound) return (null, false);
+            if (response.StatusCode == HttpStatusCode.NotFound) { cache.Set<SitePostDto?>(key, null, Keep); return (null, false); }
             if (!response.IsSuccessStatusCode) return (null, true);
             var post = await response.Content.ReadFromJsonAsync<SitePostDto>(ApiClient.Json, ct);
             if (post is not null) cache.Set(key, post, Keep);

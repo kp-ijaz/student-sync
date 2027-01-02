@@ -104,9 +104,11 @@ public class HardeningTests(ApiFixture api)
         Http.Status(HttpStatusCode.NotFound, await w.Teacher.GetRaw($"students/{w.NewStudentId}"));
         Http.Status(HttpStatusCode.BadRequest, await w.Teacher.PostRaw("sessions", ClassRequest(w, w.NewStudentId, 4)));
         Http.Status(HttpStatusCode.NotFound, await w.Teacher.GetRaw($"students/{w.NewStudentId}"));
-        // Nor through a private arrangement, which would make the student theirs.
-        Http.Status(HttpStatusCode.BadRequest, await w.Teacher.PostRaw("academics/arrangements", new SaveArrangementRequest(StudentSync.Domain.Academics.ArrangementType.OneToOne,
-            $"Arrangement {w.Tag}", w.TeacherId, null, w.Subject, DateOnly.FromDateTime(DateTime.UtcNow), null, [w.NewStudentId], StudentSync.Domain.Academics.CatalogStatus.Active)));
+        // Nor through a private arrangement, which would make the student theirs: only an admin makes one, even for
+        // a student the teacher already teaches (it would keep the record open after the teaching ends).
+        foreach (var student in new[] { w.NewStudentId, w.StudentId })
+            Http.Status(HttpStatusCode.Forbidden, await w.Teacher.PostRaw("academics/arrangements", new SaveArrangementRequest(StudentSync.Domain.Academics.ArrangementType.OneToOne,
+                $"Arrangement {w.Tag}", w.TeacherId, null, w.Subject, DateOnly.FromDateTime(DateTime.UtcNow), null, [student], StudentSync.Domain.Academics.CatalogStatus.Active)));
         Http.Status(HttpStatusCode.NotFound, await w.Teacher.GetRaw($"students/{w.NewStudentId}"));
         // Their own student is booked as before.
         Http.Status(HttpStatusCode.OK, await w.Teacher.PostRaw("sessions", ClassRequest(w, w.StudentId, 4)));

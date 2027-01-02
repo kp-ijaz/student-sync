@@ -5,7 +5,7 @@
 <DataView Loading="_s is null && _error is null" Error="_error" OnRetry="LoadAsync">
     @if (_s is { } s)
     {
-        <div class="doc-actions no-print"><button class="btn btn-primary" onclick="window.print()"><Icon Name="download" /> Print or save as PDF</button></div>
+        <div class="doc-actions no-print"><button class="btn btn-primary" type="button" data-print><Icon Name="download" /> Print or save as PDF</button></div>
         <article class="doc card" aria-labelledby="ss-h">
             <header class="doc-head">
                 <div><h1 id="ss-h">Salary slip</h1><div class="caption">No. @s.Number</div></div>

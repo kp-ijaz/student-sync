@@ -14,7 +14,8 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?@(BrandTheme.FontsQuery(_brand.Content))&display=swap" />
     @if (!PublicSite)
     {
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous"
+              integrity="sha512-aOFyMMzZF7l7ei3vOKgQiRhZnYqk9YC/uMzl4T0j5N5D3Kul+QAFU8ssENDRMAqr/lxDOjMF69dSYJ8HYqY+WQ==" />
     }
     <link rel="stylesheet" href="@Assets["css/app.css"]" />
     @* The brand from Admin ▸ Branding: its colours and fonts override the defaults in app.css. *@
@@ -34,7 +35,8 @@
         <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
     }
     <meta name="apple-mobile-web-app-title" content="@_brand.ShortName" />
-    <ImportMap />
+    @* The import map is the page's one inline script block: it carries the nonce of the Content-Security-Policy. *@
+    <ImportMap nonce="@CspNonce.Of(HttpContext)" />
     <HeadOutlet @rendermode="PageRenderMode" />
 </head>
 <body>
@@ -43,8 +45,10 @@
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     @if (!PublicSite)
     {
-        <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous"></script>
-        <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+        <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous"
+                integrity="sha512-UPFOadao2nEorjtjl0xUTtN3w20Ja143UPEU6EyJ1mi5MB2bDtMkiWmqGDqi47xNLB5z1dy31GKJDEWhjUJFiQ=="></script>
+        <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js" crossorigin="anonymous"
+                integrity="sha512-YJVxTjqttjsU3cSvaTRqsSl0wbRgZUNF+NGGCgto/MUbIvaLdXQzGTCQu4CvyJZbZctgflVB0PXw9LLmTWm5/w=="></script>
     }
     <script src="@Assets["js/app.js"]"></script>
     @if (PublicSite)

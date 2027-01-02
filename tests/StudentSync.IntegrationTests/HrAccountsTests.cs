@@ -173,7 +173,12 @@ public sealed class HrAccountsTests(ApiFixture api)
 
         var lead = (await marketer.Post<IdResponse>("marketing/leads", new SaveLeadRequest($"Commission {tag}", "+91 90000 22222", LeadSource.WalkIn, AssignedToUserId: marketerId))).Id;
         Assert.DoesNotContain((await hr.Get<CommissionsDto>("hr/commissions?status=Due")).Items, c => c.UserId == marketerId);
+        // Marking the lead Admitted is something its owner can do alone, so it earns nothing yet…
         await marketer.Put($"marketing/leads/{lead}", new SaveLeadRequest($"Commission {tag}", "+91 90000 22222", LeadSource.WalkIn, AssignedToUserId: marketerId, Status: LeadStatus.Admitted));
+        Assert.DoesNotContain((await hr.Get<CommissionsDto>("hr/commissions")).Items, c => c.UserId == marketerId);
+        // …until the admin links it to the student who was admitted.
+        var admitted = (await admin.Post<CreatedPersonResponse>("students", new CreateStudentRequest($"Commission {tag} (Demo Student)", $"cm-{tag}@horizon.example.test", $"CM-{tag}", null, null, "Asia/Dubai"))).Id;
+        await admin.Post($"marketing/leads/{lead}/student", new LinkLeadStudentRequest(admitted));
 
         // Opening the page several times (even at once) creates exactly one commission.
         await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => hr.GetRaw("hr/commissions")));

@@ -170,6 +170,7 @@ public sealed class MarketingService(IAppDbContext db, ICurrentUser user, Access
                 throw RequestValidationException.For("phone", "An open lead with this name and phone number already exists.");
         }
         var before = lead.Status;
+        var ownerBefore = lead.AssignedToUserId;
         lead.StudentName = Text.Required(r.StudentName, "studentName", 150);
         lead.GuardianName = Text.Optional(r.GuardianName, "guardianName", 150);
         lead.Phone = phone;
@@ -191,6 +192,9 @@ public sealed class MarketingService(IAppDbContext db, ICurrentUser user, Access
         ApplyStatus(lead, r.Status);
         audit.Record(id is null ? "marketing.lead_added" : "marketing.lead_updated", "Lead", lead.Id,
             id is null || before == lead.Status ? $"{lead.Source} · {lead.Status}" : $"{before} -> {lead.Status}");
+        // Who owns a lead decides who is paid for its admission, so a change of owner leaves a trace of its own.
+        if (id is not null && ownerBefore != lead.AssignedToUserId)
+            audit.Record("marketing.lead_owner_changed", "Lead", lead.Id, $"{ownerBefore?.ToString() ?? "nobody"} -> {lead.AssignedToUserId?.ToString() ?? "nobody"}");
         await db.SaveChangesAsync(ct);
         return lead.Id;
     }

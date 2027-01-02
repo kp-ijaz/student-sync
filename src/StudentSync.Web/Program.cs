@@ -1,5 +1,7 @@
 using System.Net.Http.Json;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -71,6 +73,23 @@ builder.Services.AddHttpClient("api-anon", c => c.BaseAddress = new Uri(builder.
 // the upload ends when the browser's request ends.
 builder.Services.AddHttpClient("api-upload", c => { c.BaseAddress = new Uri(builder.Configuration["Api:BaseUrl"] ?? "http://localhost:5080/"); c.Timeout = Timeout.InfiniteTimeSpan; });
 builder.Services.AddMemoryCache();
+// The public website and enquiry pages, per visitor: far more than a person reading the site needs, and it stops one
+// visitor's flood from using up what everybody shares further in (the API's allowance for the website).
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    var perMinute = builder.Configuration.GetValue("RateLimits:PublicPagesPerMinute", 300);
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
+    {
+        var path = http.Request.Path;
+        var isPublicPage = path.StartsWithSegments("/tuition") || path.StartsWithSegments("/enquire")
+                           || path.Equals("/sitemap.xml", StringComparison.OrdinalIgnoreCase) || path.Equals("/llms.txt", StringComparison.OrdinalIgnoreCase);
+        return isPublicPage
+            ? RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = perMinute, Window = TimeSpan.FromMinutes(1) })
+            : RateLimitPartition.GetNoLimiter("");
+    });
+});
 builder.Services.AddScoped<PublicSiteReader>();
 builder.Services.AddSingleton<BrandReader>();
 builder.Services.AddSingleton<PushKeyReader>();
@@ -94,8 +113,14 @@ app.Use(async (ctx, next) =>
     h["X-Frame-Options"] = "DENY";
     h["Referrer-Policy"] = "strict-origin-when-cross-origin";
     h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    // Scripts run only from this site and the maths library's CDN (whose files carry integrity hashes in App.razor);
+    // the one inline block, the import map, carries this request's nonce. Anything injected into a page does not run.
+    var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));
+    ctx.Items[CspNonce.Key] = nonce;
+    h.ContentSecurityPolicy = $"script-src 'self' https://cdnjs.cloudflare.com 'nonce-{nonce}'; object-src 'none'; base-uri 'self'";
     await next();
 });
+app.UseRateLimiter();
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseSerilogRequestLogging();
 app.UseAuthentication();

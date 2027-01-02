@@ -589,6 +589,12 @@ document.addEventListener("keydown", (e) => {
   next.click();
 });
 
+// "Print or save as PDF" on receipts, slips and reports. A listener here, not an onclick attribute: the site's
+// Content-Security-Policy does not run script written into a page.
+document.addEventListener("click", (e) => {
+  if (e.target && e.target.closest && e.target.closest("[data-print]")) window.print();
+});
+
 // Sign-in: the eye button shows or hides the password (as in the mobile app); the field keeps its value and focus.
 document.addEventListener("click", (e) => {
   const btn = e.target && e.target.closest && e.target.closest("[data-toggle-password]");

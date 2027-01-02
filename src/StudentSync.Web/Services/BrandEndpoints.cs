@@ -51,7 +51,8 @@ public static class BrandEndpoints
         }).AllowAnonymous();
 
         // Shown by the service worker when there is no connection. It is fetched once while online and kept, so it
-        // carries its own colours and needs nothing else from the network except the style sheet kept beside it.
+        // carries its own colours and needs nothing else from the network except the style sheet and the script kept
+        // beside it (js/offline.js: the site's Content-Security-Policy does not run script written into a page).
         app.MapGet("/offline.html", async (BrandReader brands, HttpContext http) =>
         {
             var brand = await brands.GetAsync(http.User, http.RequestAborted);
@@ -76,27 +77,10 @@ public static class BrandEndpoints
             <h1>You're offline</h1>
             <p class="muted">{name} needs a connection for live classes, submissions and messages. Notes you saved for offline reading on this device are below.</p>
             <div id="notes"></div>
-            <button class="btn btn-primary" onclick="location.reload()">Try again</button>
+            <button class="btn btn-primary" type="button" id="retry">Try again</button>
           </div>
         </main>
-        <script>
-          (function () {
-            const owner = localStorage.getItem("ss-offline-owner");
-            const notes = owner ? JSON.parse(localStorage.getItem("ss-offline-" + owner) || "{}") : {};
-            const host = document.getElementById("notes");
-            const entries = Object.values(notes);
-            if (entries.length === 0) { host.innerHTML = '<p class="small muted">No notes saved for offline reading.</p>'; return; }
-            for (const n of entries) {
-              const art = document.createElement("article");
-              art.className = "card tight"; art.style.marginBottom = "12px";
-              const h = document.createElement("h2"); h.textContent = n.title; art.appendChild(h);
-              const body = document.createElement("div"); body.className = "prose";
-              // Content was sanitised on the server when it was saved.
-              body.innerHTML = n.html; art.appendChild(body);
-              host.appendChild(art);
-            }
-          })();
-        </script>
+        <script src="/js/offline.js"></script>
         </body>
         </html>
         """;

@@ -2,8 +2,8 @@
 // Shows notifications sent to this device (Web Push), also while the app is closed, and caches only public static assets (styles, scripts, icons, offline page). API responses, pages with user data
 // and files are never cached here. Notes saved for offline reading live in the signed-in user's localStorage and
 // are cleared on sign-out.
-const CACHE = "ss-static-v6";
-const PRECACHE = ["/offline.html", "/css/app.css", "/js/app.js", "/icons/favicon-32.png", "/icons/icon-192.png", "/manifest.webmanifest"];
+const CACHE = "ss-static-v7";
+const PRECACHE = ["/offline.html", "/js/offline.js", "/css/app.css", "/js/app.js", "/icons/favicon-32.png", "/icons/icon-192.png", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));

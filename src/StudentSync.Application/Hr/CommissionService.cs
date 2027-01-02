@@ -57,7 +57,9 @@ public sealed class CommissionService(IAppDbContext db, ICurrentUser user, Acces
         if (rules.Count > 0)
         {
             var owners = rules.Keys.ToList();
-            var admitted = await db.Leads.Where(l => l.Status == LeadStatus.Admitted && l.ClosedAtUtc != null && l.AssignedToUserId != null && owners.Contains(l.AssignedToUserId.Value)
+            // Only a lead the admin linked to the admitted student earns: marking a lead Admitted is something its owner
+            // can do alone, and must not be enough to be paid.
+            var admitted = await db.Leads.Where(l => l.Status == LeadStatus.Admitted && l.ConvertedStudentId != null && l.ClosedAtUtc != null && l.AssignedToUserId != null && owners.Contains(l.AssignedToUserId.Value)
                     && !db.Commissions.Any(c => c.LeadId == l.Id))
                 .Select(l => new { l.Id, l.StudentName, Owner = l.AssignedToUserId!.Value, Closed = l.ClosedAtUtc!.Value }).Take(500).ToListAsync(ct);
             foreach (var l in admitted)

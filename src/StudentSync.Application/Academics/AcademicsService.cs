@@ -570,11 +570,13 @@ public sealed class AcademicsService(IAppDbContext db, ICurrentUser user, Access
             a.Students.Where(s => s.Status == EnrolmentStatus.Active && s.Student!.Status != Domain.People.PersonStatus.Archived).Select(s => new LookupItem(s.StudentId, s.Student!.User!.FullName, null)).ToList())).ToListAsync(ct);
     }
 
-    /// <summary>Creates or updates a one-to-one or private-group arrangement. Teachers may create their own.</summary>
+    /// <summary>
+    /// Creates or updates a one-to-one or private-group arrangement. Admins only: an arrangement makes its students the
+    /// teacher's for as long as it runs, so a teacher must not be able to make one and keep a student's record that way.
+    /// </summary>
     public async Task<Guid> SaveArrangementAsync(Guid? id, SaveArrangementRequest r, CancellationToken ct)
     {
-        var isAdmin = user.Has(Permissions.AcademicsManage);
-        if (!isAdmin && !(access.IsTeacher && r.TeacherId == user.UserId)) throw new ForbiddenException();
+        access.Require(Permissions.AcademicsManage);
         if (!await db.Teachers.AnyAsync(t => t.Id == r.TeacherId && t.Status == PersonStatus.Active, ct)) throw RequestValidationException.For("teacherId", "Active teacher not found.");
         if (r.SubjectId is { } sid && !await db.Subjects.AnyAsync(s => s.Id == sid, ct)) throw RequestValidationException.For("subjectId", "Subject not found.");
         if (r.CourseId is { } cid && !await db.Courses.AnyAsync(c => c.Id == cid, ct)) throw RequestValidationException.For("courseId", "Course not found.");
@@ -586,7 +588,6 @@ public sealed class AcademicsService(IAppDbContext db, ICurrentUser user, Access
 
         var a = id is { } aid ? await db.Arrangements.Include(x => x.Students).FirstOrDefaultAsync(x => x.Id == aid, ct) ?? throw new NotFoundException("Arrangement")
             : db.Arrangements.Add(new TeachingArrangement()).Entity;
-        if (id is not null && !isAdmin && a.TeacherId != user.UserId) throw new NotFoundException("Arrangement");
         if (id is not null && a.Type != r.Type) throw RequestValidationException.For("type", "The arrangement type cannot be changed.");
         try { a.Type = r.Type; a.ValidateStudentCount(studentIds.Count); }
         catch (DomainException ex) { throw RequestValidationException.For("studentIds", ex.Message); }
