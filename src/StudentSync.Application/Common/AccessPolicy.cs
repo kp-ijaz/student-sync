@@ -108,7 +108,7 @@ public sealed class AccessPolicy(IAppDbContext db, ICurrentUser user, IClock clo
     /// counts. So booking and cancelling a class opens nothing, and a teacher who no longer teaches a student loses the
     /// record after the window instead of keeping it for good. An exam counts the same way, from the day it closes, so
     /// setting an exam does not keep a record open for ever. (Batches and arrangements count while the student is in
-    /// them; only an admin creates those, see AcademicsService.SaveArrangementAsync.)
+    /// them and the batch or arrangement is still in use; only an admin creates those, see AcademicsService.SaveArrangementAsync.)
     /// </remarks>
     private IQueryable<Guid> EverTaughtBy(Guid teacherId)
     {
@@ -121,7 +121,8 @@ public sealed class AccessPolicy(IAppDbContext db, ICurrentUser user, IClock clo
                                           && p.Session.Status != SessionStatus.Cancelled && p.Session.EndUtc >= since).Select(p => p.StudentId)
             .Union(db.ExamRecipients.Where(r => db.Exams.Any(e => e.Id == r.ExamId && e.TeacherId == teacherId && e.Status != Domain.Assessments.ExamStatus.Draft
                                                                    && e.ClosesAtUtc >= since)).Select(r => r.StudentId))
-            .Union(db.BatchEnrolments.Where(e => e.Batch!.TeacherId == teacherId && e.Status == Domain.Academics.EnrolmentStatus.Active).Select(e => e.StudentId))
+            .Union(db.BatchEnrolments.Where(e => e.Batch!.TeacherId == teacherId && e.Batch.Status == Domain.Academics.CatalogStatus.Active
+                                                 && e.Status == Domain.Academics.EnrolmentStatus.Active).Select(e => e.StudentId))
             .Union(db.ArrangementStudents.Where(a => db.Arrangements.Any(x => x.Id == a.ArrangementId && x.TeacherId == teacherId && x.Status == Domain.Academics.CatalogStatus.Active)
                                                      && a.Status == Domain.Academics.EnrolmentStatus.Active).Select(a => a.StudentId));
 

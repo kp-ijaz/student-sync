@@ -90,7 +90,8 @@ public static class SmtpMail
                 AuthenticationException => "the server rejected the username or password",
                 SslHandshakeException => "a secure connection could not be made (check the port and the StartTLS setting)",
                 System.Net.Sockets.SocketException or TimeoutException or OperationCanceledException => $"could not reach {s.Host}:{s.Port}",
-                _ => ex.Message,
+                // Never the server's own words: they would describe whatever answered at that address.
+                _ => "the mail server did not accept the message (check the host, port, username and sender address)",
             });
         }
     }

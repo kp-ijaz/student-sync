@@ -82,6 +82,9 @@ public sealed class FeeService(IAppDbContext db, ICurrentUser user, AccessPolicy
                     .OrderByDescending(x => x.StartUtc)
                     .Select(x => new { x.SessionId, x.Title, x.StartUtc, x.EndUtc, x.Status }).ToListAsync(ct))
                 .Select(x => new HoursUsedDto(x.SessionId, x.Title, x.StartUtc, HoursOf(x.StartUtc, x.EndUtc), x.Status)).ToList();
+            // The accounts team counts hours; which class it was and what it was called is not theirs to see.
+            if (!access.IsAdmin && !access.IsStudent && !access.IsTeacher)
+                usage = usage.Select(u => u with { SessionId = Guid.Empty, Title = "Class" }).ToList();
         }
 
         var bought = active.Sum(p => p.Hours);

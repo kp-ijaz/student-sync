@@ -128,7 +128,7 @@ public sealed class ExamService(IAppDbContext db, ICurrentUser user, AccessPolic
                 x.Question.Type == QuestionType.Matching ? x.Question.Options.Select(o => o.MatchText!).OrderBy(m => m).ToList() : null,
                 db.Subjects.Where(s => s.Id == x.Question.SubjectId).Select(s => s.Name).FirstOrDefault(),
                 db.Chapters.Where(c => c.Id == x.Question.ChapterId).Select(c => c.Title).FirstOrDefault())).ToListAsync(ct);
-        var recipients = await db.ExamRecipients.Where(x => x.ExamId == id)
+        var recipients = await db.ExamRecipients.Where(x => x.ExamId == id && db.Students.Any(s => s.Id == x.StudentId && s.Status != Domain.People.PersonStatus.Archived))
             .Select(x => new LookupItem(x.StudentId, db.Users.Where(u => u.Id == x.StudentId).Select(u => u.FullName).First(), null)).ToListAsync(ct);
         return new ExamDetailDto(e.Id, e.Title, e.Instructions, e.Status, e.SubjectId, e.SessionId, e.BatchId, e.OpensAtUtc, e.ClosesAtUtc, e.DurationMinutes,
             e.MaxAttempts, e.ShuffleQuestions, e.ResultsReleased, questions, recipients, questions.Sum(q => q.Marks), e.Purpose, e.GradeLevelId, e.CurriculumId, e.TeacherId);
@@ -223,8 +223,13 @@ public sealed class ExamService(IAppDbContext db, ICurrentUser user, AccessPolic
     /// <summary>How long a teacher's exam may stay open. (An admin may set a longer one.)</summary>
     public const int TeacherExamOpenDays = 60;
 
-    private static void EnsureOpenNoLongerThanTeachersMay(DateTime opensAtUtc, DateTime closesAtUtc)
+    /// <summary>How far ahead a teacher's exam may open; one set years ahead would keep its students' records open until then.</summary>
+    public const int TeacherExamAheadDays = 180;
+
+    private void EnsureOpenNoLongerThanTeachersMay(DateTime opensAtUtc, DateTime closesAtUtc)
     {
+        if (opensAtUtc > clock.UtcNow.AddDays(TeacherExamAheadDays))
+            throw RequestValidationException.For("opensAtUtc", "An exam can be set up to six months ahead. Ask the admin for a later one.");
         if (closesAtUtc - opensAtUtc > TimeSpan.FromDays(TeacherExamOpenDays))
             throw RequestValidationException.For("closesAtUtc", $"An exam can stay open for up to {TeacherExamOpenDays} days. Ask the admin for a longer one.");
     }

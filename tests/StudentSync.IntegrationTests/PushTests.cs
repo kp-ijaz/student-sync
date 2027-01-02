@@ -114,11 +114,16 @@ public sealed class PushTests(ApiFixture api)
         var aisha = await api.LoginAsync(Accounts.Aisha);
         var amira = await api.LoginAsync(Accounts.Amira); // a teacher: gets no notice for students
         var shared = Endpoint();
-        await aisha.Post("devices", Device(shared));
+        var phone = Device(shared); // one browser: the same address and the same keys, whoever is signed in
+        await aisha.Post("devices", phone);
+        Assert.Equal(aisha.UserId, await OwnerOf(shared));
+
+        // Somebody who only knows the address (other keys) cannot take the device over.
+        Assert.Equal(HttpStatusCode.BadRequest, (await amira.PostRaw("devices", Device(shared))).StatusCode);
         Assert.Equal(aisha.UserId, await OwnerOf(shared));
 
         // The teacher signs in on the same phone: it is hers now, and the student's notifications stop arriving there.
-        await amira.Post("devices", Device(shared));
+        await amira.Post("devices", phone);
         Assert.Equal(amira.UserId, await OwnerOf(shared));
         var tag = Tag();
         await Announce(admin, tag);

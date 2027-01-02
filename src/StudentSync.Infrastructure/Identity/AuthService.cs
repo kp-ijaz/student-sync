@@ -31,6 +31,8 @@ public sealed class AuthException(string message, string code, int status = 401)
 {
     public string Code { get; } = code;
     public int Status { get; } = status;
+    /// <summary>True when the refusal is a verdict on the password or the wait (it counts as a try); false for anything else.</summary>
+    public bool Verdict { get; init; }
 }
 
 public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOptions<JwtOptions> options, IClock clock, ICurrentUser current, PhotoUrls photos, SignInAttempts attempts, AccountAccess access)
@@ -57,6 +59,22 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
         // back when the password is right.
         var attempt = attempts.Begin(normalized, ip);
         if (attempt == SignInAttempts.Try.VisitorWaits) throw new AuthException(wait, "locked_out", 423);
+        AppUser? user;
+        try { user = await PasswordHolderAsync(r, normalized, ip, attempt, ct); }
+        catch (Exception e) when (e is not AuthException { Verdict: true })
+        {
+            // No verdict on the password (a slow database, a visitor who went away, a missing institution code).
+            attempts.NotJudged(normalized, ip, attempt);
+            throw;
+        }
+        attempts.Succeeded(normalized, ip, attempt);
+        return await SignedInAsync(user, r, ip, ct);
+    }
+
+    /// <summary>The account whose password was just typed correctly; throws the same refusal for every other case.</summary>
+    private async Task<AppUser> PasswordHolderAsync(LoginRequest r, string normalized, string? ip, SignInAttempts.Try attempt, CancellationToken ct)
+    {
+        const string wait = "Too many failed attempts. Try again in 15 minutes.";
         var candidates = await db.Users.Where(u => u.NormalizedEmail == normalized).ToListAsync(ct);
         if (!string.IsNullOrWhiteSpace(r.InstitutionCode))
         {
@@ -73,9 +91,9 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
         if (user is null)
         {
             // Do the same work as for a real account, so the time taken does not show that the email is unknown.
-            if (attempt == SignInAttempts.Try.AccountWaits) throw new AuthException(wait, "locked_out", 423);
+            if (attempt == SignInAttempts.Try.AccountWaits) throw new AuthException(wait, "locked_out", 423) { Verdict = true };
             users.PasswordHasher.VerifyHashedPassword(new AppUser(), NobodysPassword.Value, r.Password);
-            throw new AuthException(invalid, "invalid_credentials");
+            throw new AuthException(invalid, "invalid_credentials") { Verdict = true };
         }
         // Wrong passwords from many addresses make the account wait for everybody, except for an address its owner
         // has signed in from before (home, the centre): guessing from elsewhere cannot keep the owner out.
@@ -83,14 +101,19 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
         {
             var since = clock.UtcNow.AddDays(-KnownAddressDays);
             var known = ip is not null && await db.AuditLogs.AnyAsync(a => a.UserId == user.Id && a.Action == "auth.login" && a.IpAddress == ip && a.CreatedAtUtc >= since, ct);
-            if (!known) throw new AuthException(wait, "locked_out", 423);
+            if (!known) throw new AuthException(wait, "locked_out", 423) { Verdict = true };
         }
         if (!await users.CheckPasswordAsync(user, r.Password))
         {
             await AuditAsync(user, "auth.login_failed", ip, ct);
-            throw new AuthException(invalid, "invalid_credentials");
+            throw new AuthException(invalid, "invalid_credentials") { Verdict = true };
         }
-        attempts.Succeeded(normalized, ip);
+        return user;
+    }
+
+    private async Task<AuthResponse> SignedInAsync(AppUser user, LoginRequest r, string? ip, CancellationToken ct)
+    {
+        const string invalid = "The email or password is incorrect.";
         if (!user.IsActive) throw new AuthException(invalid, "invalid_credentials");
         // A one-time password is for the first sign-in, not for ever: after a month it has to be issued again.
         // (Said only to somebody who typed it correctly.)
@@ -180,6 +203,9 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
             throw RequestValidationException.For("currentPassword", "The current password is not right.");
         }
         attempts.Succeeded(tries, null);
+        // Whoever knows the current password is the owner: wrong tries at the old password (by anybody, from anywhere)
+        // keep nobody waiting any more, so signing in again with the new one is not refused.
+        if (user.NormalizedEmail is { } ownEmail) attempts.Forgive(ownEmail);
         var result = await users.ChangePasswordAsync(user, r.CurrentPassword ?? "", r.NewPassword ?? "");
         if (!result.Succeeded)
             throw new RequestValidationException(new Dictionary<string, string[]> { ["newPassword"] = result.Errors.Select(e => e.Description).ToArray() });

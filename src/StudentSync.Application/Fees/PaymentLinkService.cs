@@ -123,6 +123,13 @@ public sealed class PaymentLinkService(IAppDbContext db, ITenantContext tenant, 
 
         var student = await db.Students.Where(s => s.Id == p.StudentId).Select(s => new { s.User!.FullName, s.Phone, s.GuardianPhone }).FirstAsync(ct);
         var centre = await db.Tenants.Where(t => t.Id == tenant.TenantId).Select(t => new { t.Name, t.CountryCode }).FirstAsync(ct);
+        // Amounts go to the gateway in hundredths. A currency counted in thousandths or in whole units would be
+        // charged ten times too little or a hundred times too much, so those are paid at the centre instead.
+        if (!TwoDecimals(p.CurrencyCode))
+        {
+            logger.LogWarning("No online payment link in {Currency}: it is not counted in hundredths", p.CurrencyCode);
+            return null;
+        }
         var id = Guid.CreateVersion7();
         var result = await clients.CreatePaymentLinkAsync(gateway.Value.Settings, new GatewayLinkRequest(
             MinorUnits(p.Balance), p.CurrencyCode, $"{centre.Name}: {p.Name} for {student.FullName}", id.ToString("N"), student.FullName,
@@ -239,6 +246,14 @@ public sealed class PaymentLinkService(IAppDbContext db, ITenantContext tenant, 
             overpaid ? $"The package was already paid or cancelled. Refund it, or keep it towards new hours ({link.Provider} {paymentId})." : $"Recorded automatically ({link.Provider} {paymentId}).",
             $"/students/{link.StudentId}#fees", $"paid:{payment.Id}", ct);
     }
+
+    private static readonly HashSet<string> NotTwoDecimals = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND", // thousandths
+        "BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "UYI", "VND", "VUV", "XAF", "XOF", "XPF", // whole units
+    };
+
+    public static bool TwoDecimals(string currencyCode) => !NotTwoDecimals.Contains(currencyCode);
 
     private static long MinorUnits(decimal amount) => (long)decimal.Round(amount * 100m, 0, MidpointRounding.AwayFromZero);
     private static PaymentLinkDto Dto(PaymentLink l) => new(l.Id, l.Url, l.Amount, l.CurrencyCode, l.ExpiresAtUtc, l.Status.ToString(), l.Provider);

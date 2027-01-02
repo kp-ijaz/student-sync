@@ -1,3 +1,4 @@
+using StudentSync.Contracts;
 using System.Collections.Concurrent;
 using StudentSync.Application.Common;
 
@@ -31,7 +32,7 @@ public sealed class SignInAttempts(IClock clock)
 
     private readonly ConcurrentDictionary<string, Count> counts = new();
 
-    private static string Visitor(string email, string? address) => $"v|{email}|{(address is { Length: <= 64 } ? address : "unknown")}";
+    private static string Visitor(string email, string? address) => $"v|{email}|{VisitorKey.Of(address)}";
     private static string Account(string email) => $"a|{email}";
 
     /// <summary>What <see cref="Begin"/> decided about one try.</summary>
@@ -55,10 +56,22 @@ public sealed class SignInAttempts(IClock clock)
     }
 
     /// <summary>A right password: this visitor starts from nothing again for this email, and the try is not held against the account.</summary>
-    public void Succeeded(string normalizedEmail, string? address)
+    public void Succeeded(string normalizedEmail, string? address, Try taken = Try.Allowed)
     {
         counts.TryRemove(Visitor(normalizedEmail, address), out _);
-        if (counts.TryGetValue(Account(normalizedEmail), out var c)) lock (c) if (c.Tries > 0) c.Tries--;
+        // Only a try that was counted against the account is given back to it.
+        if (taken == Try.Allowed && counts.TryGetValue(Account(normalizedEmail), out var c)) lock (c) if (c.Tries > 0) c.Tries--;
+    }
+
+    /// <summary>
+    /// The try ended without a verdict on the password (the database was slow, the visitor went away, the institution
+    /// code was missing): it is given back, so nobody waits for a fault that was not a wrong password.
+    /// </summary>
+    public void NotJudged(string normalizedEmail, string? address, Try taken)
+    {
+        if (taken == Try.VisitorWaits) return;
+        if (counts.TryGetValue(Visitor(normalizedEmail, address), out var v)) lock (v) if (v.Tries > 0) v.Tries--;
+        if (taken == Try.Allowed && counts.TryGetValue(Account(normalizedEmail), out var c)) lock (c) if (c.Tries > 0) c.Tries--;
     }
 
     /// <summary>An admin issued a new password: nobody waits for this email any more.</summary>

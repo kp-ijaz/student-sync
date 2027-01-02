@@ -200,7 +200,9 @@ public sealed class MarkdownRenderer
     {
         var builder = new MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml();
         // "{.class style=...}" after a line would let a note put any of the app's classes or styles on its text.
-        builder.Extensions.RemoveAll(e => e is Markdig.Extensions.GenericAttributes.GenericAttributesExtension);
+        // ":::name" would wrap its text in a block of that class, "::name::" a piece of a line: the same door.
+        builder.Extensions.RemoveAll(e => e is Markdig.Extensions.GenericAttributes.GenericAttributesExtension
+            or Markdig.Extensions.CustomContainers.CustomContainerExtension);
         return builder.Build();
     }
     private readonly HtmlSanitizer _sanitizer = new();

@@ -181,7 +181,14 @@ public sealed class MarketingService(IAppDbContext db, ICurrentUser user, Access
         lead.Interest = Text.Optional(r.Interest, "interest", 300);
         lead.Source = r.Source;
         lead.CampaignId = r.CampaignId;
-        if (lead.AssignedToUserId != r.AssignedToUserId) EnsureMayChangeLinked(lead);
+        if (lead.AssignedToUserId != r.AssignedToUserId)
+        {
+            EnsureMayChangeLinked(lead);
+            // An admitted enquiry earns its owner a commission the moment the admin links it to the student: from
+            // admission on, who owns it is the admin's to say.
+            if (lead.Status == LeadStatus.Admitted && !user.Has(Permissions.UsersManage))
+                throw new ForbiddenException("This enquiry is admitted. Ask the admin to change who it belongs to.");
+        }
         lead.AssignedToUserId = r.AssignedToUserId;
         lead.Notes = Text.Optional(r.Notes, "notes", 2000);
         lead.EnquiredOn = enquired;

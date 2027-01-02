@@ -102,6 +102,10 @@ public sealed class NotificationQueryService(IAppDbContext db, ICurrentUser user
         }
         var now = clock.UtcNow;
         var me = user.UserId;
+        // A device passes to whoever signs in on it next, and that browser sends the same keys. The address alone with
+        // other keys is somebody naming a device that is not theirs: it stays with its owner.
+        if (await db.Devices.AnyAsync(x => x.Token == token && x.UserId != me && (x.P256dh != p256dh || x.Auth != auth), ct))
+            throw RequestValidationException.For("endpoint", "This device is registered to someone else.");
         // Update first, add only when it is new: two tabs registering the same device at once both succeed.
         for (var attempt = 0; ; attempt++)
         {

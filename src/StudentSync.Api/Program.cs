@@ -1,3 +1,4 @@
+using StudentSync.Contracts;
 using Microsoft.AspNetCore.HttpOverrides;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
@@ -97,19 +98,19 @@ builder.Services.AddRateLimiter(o =>
     o.RejectionStatusCode = 429;
     // Sign-in attempts, per visitor: the address is the visitor's own (forwarded headers below), so one person's wrong
     // passwords never use up everybody's attempts.
-    o.AddPolicy("auth", http => RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+    o.AddPolicy("auth", http => RateLimitPartition.GetFixedWindowLimiter(VisitorKey.Of(http.Connection.RemoteIpAddress),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("RateLimits:AuthPerMinute", 20), Window = TimeSpan.FromMinutes(1) }));
     // Keeping a session alive and signing out are done by the web server for everybody who is signed in, from its one
     // address. They get a bucket of their own, so a burst of sign-in attempts can never sign people out.
-    o.AddPolicy("session", http => RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+    o.AddPolicy("session", http => RateLimitPartition.GetFixedWindowLimiter(VisitorKey.Of(http.Connection.RemoteIpAddress),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("RateLimits:SessionPerMinute", 1200), Window = TimeSpan.FromMinutes(1) }));
     // Gateway webhooks: their own bucket, so sign-in traffic never throttles payment confirmations (and vice versa).
-    o.AddPolicy("webhooks", http => RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+    o.AddPolicy("webhooks", http => RateLimitPartition.GetFixedWindowLimiter(VisitorKey.Of(http.Connection.RemoteIpAddress),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
     // Sending the public enquiry form, per visitor (the web server passes the visitor's address on, as for sign-in):
     // a few at once, then one more every two hours. One visitor can therefore neither use up everybody's allowance
     // nor reach the form's daily cap alone. Reading the form's class list is part of the website ("site" below).
-    o.AddPolicy("enquiry", http => RateLimitPartition.GetTokenBucketLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+    o.AddPolicy("enquiry", http => RateLimitPartition.GetTokenBucketLimiter(VisitorKey.Of(http.Connection.RemoteIpAddress),
         _ => new TokenBucketRateLimiterOptions
         {
             TokenLimit = builder.Configuration.GetValue("RateLimits:EnquiryBurst", 5), TokensPerPeriod = 1,
@@ -117,14 +118,18 @@ builder.Services.AddRateLimiter(o =>
         }));
     // The public website. Behind the web server every visitor arrives from one address, so this is a ceiling for the
     // whole site rather than per person; pages are also cached for a short while by the web app.
-    o.AddPolicy("site", http => RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+    o.AddPolicy("site", http => RateLimitPartition.GetFixedWindowLimiter(VisitorKey.Of(http.Connection.RemoteIpAddress),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("RateLimits:SitePerMinute", 6000), Window = TimeSpan.FromMinutes(1) }));
     // Pictures of the public website are fetched by visitors' browsers straight from this host: per visitor.
-    o.AddPolicy("site-images", http => RateLimitPartition.GetFixedWindowLimiter("img|" + (http.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+    o.AddPolicy("site-images", http => RateLimitPartition.GetFixedWindowLimiter("img|" + VisitorKey.Of(http.Connection.RemoteIpAddress),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("RateLimits:SiteImagesPerMinute", 600), Window = TimeSpan.FromMinutes(1) }));
     // The readiness check asks the database each time: the platform calls it now and then, nobody needs it in a loop.
-    o.AddPolicy("health", http => RateLimitPartition.GetFixedWindowLimiter("health|" + (http.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+    o.AddPolicy("health", http => RateLimitPartition.GetFixedWindowLimiter("health|" + VisitorKey.Of(http.Connection.RemoteIpAddress),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1) }));
+    // Files sent through the general upload: a few at a time per person. The rest wait their turn (nothing of a
+    // waiting file is read yet), so one account cannot fill the server's temporary space with many at once.
+    o.AddPolicy("uploads", http => RateLimitPartition.GetConcurrencyLimiter("up|" + (http.User.FindFirst("sub")?.Value ?? VisitorKey.Of(http.Connection.RemoteIpAddress)),
+        _ => new ConcurrencyLimiterOptions { PermitLimit = 4, QueueLimit = 20, QueueProcessingOrder = QueueProcessingOrder.OldestFirst }));
     o.AddPolicy("ai", http => RateLimitPartition.GetFixedWindowLimiter(http.User.FindFirst("sub")?.Value ?? "anon",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
 });
@@ -195,9 +200,11 @@ if (app.Configuration.GetValue("Database:MigrateOnStartup", app.Environment.IsDe
     await scope.ServiceProvider.GetRequiredService<ReferenceDataSeeder>().SeedAsync(CancellationToken.None);
 }
 
+// The request log line is written outside the error handling, so it carries the answer the visitor really got (401,
+// 403, 404 ...) at the usual level. A real fault is logged with its details by ApiExceptionHandler, once.
+app.UseSerilogRequestLogging();
 app.UseExceptionHandler();
 app.UseMiddleware<SecurityHeaders>();
-app.UseSerilogRequestLogging();
 app.UseCors();
 app.UseAuthentication();
 app.UseMiddleware<PasswordChangeGate>();

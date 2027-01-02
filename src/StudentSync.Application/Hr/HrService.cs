@@ -238,6 +238,8 @@ public sealed class HrService(IAppDbContext db, ICurrentUser user, AccessPolicy 
         var leave = await db.LeaveRequests.FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("Leave");
         if (leave.UserId == user.UserId) throw new DomainException("Someone else has to answer your own leave.", "own_leave");
         if (leave.Status is LeaveStatus.Cancelled) throw new DomainException("This leave was cancelled.", "leave_closed");
+        // An answer is changed by the admin only: answering again would skip the checks made when it was asked for.
+        if (leave.Status is not LeaveStatus.Pending && !access.IsAdmin) throw new DomainException("This leave is already answered. Ask the admin to change the answer.", "leave_answered");
         var before = leave.Status;
         leave.Status = r.Approve ? LeaveStatus.Approved : LeaveStatus.Refused;
         leave.DecisionNote = Text.Optional(r.Note, "note", 300);

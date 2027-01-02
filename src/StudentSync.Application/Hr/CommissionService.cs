@@ -172,7 +172,7 @@ public sealed class CommissionService(IAppDbContext db, ICurrentUser user, Acces
     /// <summary>Nobody but the admin enters, changes or pays a commission that is their own.</summary>
     private void EnsureNotOwn(Guid payeeId)
     {
-        if (payeeId == user.UserId && !access.IsAdmin) throw new ForbiddenException("This commission is your own. Ask the admin to enter, change or pay it.");
+        if (payeeId == user.UserId && !access.IsAdmin) throw new ForbiddenException("This commission is your own. Ask the admin to enter, change, pay, cancel or delete it.");
     }
 
     /// <summary>A commission entered by hand, for a teacher or staff member.</summary>
@@ -241,6 +241,7 @@ public sealed class CommissionService(IAppDbContext db, ICurrentUser user, Acces
     {
         access.Require(Permissions.FinanceManage);
         var c = await FindAsync(id, ct);
+        EnsureNotOwn(c.UserId);
         if (c.Status == CommissionStatus.Paid) throw new DomainException("Undo the payment first.", "commission_paid");
         if (c.Basis is not null) throw new DomainException("An automatic commission cannot be deleted. Cancel it instead.", "commission_automatic");
         db.Commissions.Remove(c);
@@ -295,6 +296,7 @@ public sealed class CommissionService(IAppDbContext db, ICurrentUser user, Acces
     {
         access.Require(Permissions.FinanceManage);
         var c = await FindAsync(id, ct);
+        EnsureNotOwn(c.UserId); // taking the payment back would let one's own commission be paid a second time
         if (c.Status != CommissionStatus.Paid) throw new DomainException("This commission is not paid.", "commission_not_paid");
         var expenseId = c.ExpenseId;
         (c.Status, c.PaidOn, c.ExpenseId) = (CommissionStatus.Due, null, null);
@@ -311,6 +313,7 @@ public sealed class CommissionService(IAppDbContext db, ICurrentUser user, Acces
     {
         access.Require(Permissions.FinanceManage);
         var c = await FindAsync(id, ct);
+        EnsureNotOwn(c.UserId);
         if (c.Status is CommissionStatus.Paid) throw new DomainException("Undo the payment first.", "commission_paid");
         if (c.Status is CommissionStatus.Cancelled) return;
         (c.Status, c.CancelReason) = (CommissionStatus.Cancelled, Text.Required(r.Reason, "reason", 300));

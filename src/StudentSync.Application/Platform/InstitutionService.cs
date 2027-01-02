@@ -47,6 +47,8 @@ public sealed class InstitutionService(IAppDbContext db, ICurrentUser user, Acce
     }
 
     public async Task<IReadOnlyList<HolidayDto>> HolidaysAsync(CancellationToken ct) =>
+        // The class calendar's days off: for the people who have a class calendar.
+        !user.Has(Permissions.SessionsView) ? throw new ForbiddenException() :
         await db.Holidays.OrderBy(h => h.Date).Select(h => new HolidayDto(h.Id, h.Date, h.Name)).ToListAsync(ct);
 
     public async Task<Guid> AddHolidayAsync(SaveHolidayRequest r, CancellationToken ct)

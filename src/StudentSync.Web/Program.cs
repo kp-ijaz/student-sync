@@ -21,7 +21,9 @@ builder.Host.UseSerilog((ctx, cfg) => cfg.ReadFrom.Configuration(ctx.Configurati
 builder.Services.AddRazorComponents().AddInteractiveServerComponents(o =>
 {
     o.DisconnectedCircuitRetentionPeriod = TimeSpan.FromMinutes(10);
-    o.DisconnectedCircuitMaxRetained = 200;
+    // Shared by everybody: well above what one address may open in a minute (RateLimits:LiveConnectionsPerMinute),
+    // so one visitor cannot push everybody else's paused pages out.
+    o.DisconnectedCircuitMaxRetained = 1000;
 })
 // A blog post can be 20,000 characters, and letters of some scripts take three bytes each: more than the 32 KB a
 // single message may carry by default, which would drop the connection when the article box is left.
@@ -85,7 +87,7 @@ builder.Services.AddRateLimiter(o =>
     // how fast they may be opened). A whole office behind one address fits; tens of thousands held open do not.
     var openConnections = PartitionedRateLimiter.Create<HttpContext, string>(http =>
         http.Request.Path.StartsWithSegments("/_blazor") && http.WebSockets.IsWebSocketRequest
-            ? RateLimitPartition.GetConcurrencyLimiter("open|" + (http.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+            ? RateLimitPartition.GetConcurrencyLimiter("open|" + VisitorKey.Of(http.Connection.RemoteIpAddress),
                 _ => new ConcurrencyLimiterOptions { PermitLimit = liveOpen, QueueLimit = 0 })
             : RateLimitPartition.GetNoLimiter(""));
     var perVisitor = PartitionedRateLimiter.Create<HttpContext, string>(http =>
@@ -93,7 +95,7 @@ builder.Services.AddRateLimiter(o =>
         var path = http.Request.Path;
         var isPublicPage = path.StartsWithSegments("/tuition") || path.StartsWithSegments("/enquire")
                            || path.Equals("/sitemap.xml", StringComparison.OrdinalIgnoreCase) || path.Equals("/llms.txt", StringComparison.OrdinalIgnoreCase);
-        var visitor = http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var visitor = VisitorKey.Of(http.Connection.RemoteIpAddress);
         if (isPublicPage)
             return RateLimitPartition.GetFixedWindowLimiter(visitor, _ => new FixedWindowRateLimiterOptions { PermitLimit = perMinute, Window = TimeSpan.FromMinutes(1) });
         // Each live page holds a connection and memory on the server, and opening one needs no sign-in (the "not
@@ -101,6 +103,9 @@ builder.Services.AddRateLimiter(o =>
         // The brand's pictures, the app's manifest and the offline page need no sign-in either.
         if (path.StartsWithSegments("/brand") || path.Equals("/manifest.webmanifest", StringComparison.OrdinalIgnoreCase) || path.Equals("/offline.html", StringComparison.OrdinalIgnoreCase))
             return RateLimitPartition.GetFixedWindowLimiter("brand|" + visitor, _ => new FixedWindowRateLimiterOptions { PermitLimit = perMinute * 2, Window = TimeSpan.FromMinutes(1) });
+        // The sign-in form itself (the API counts the tries; this stops one address from posting without end).
+        if (path.StartsWithSegments("/account/login") && HttpMethods.IsPost(http.Request.Method))
+            return RateLimitPartition.GetFixedWindowLimiter("account|" + visitor, _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1) });
         if (path.StartsWithSegments("/_blazor") && (HttpMethods.IsPost(http.Request.Method) || http.WebSockets.IsWebSocketRequest))
             return RateLimitPartition.GetFixedWindowLimiter("live|" + visitor, _ => new FixedWindowRateLimiterOptions { PermitLimit = livePerMinute, Window = TimeSpan.FromMinutes(1) });
         return RateLimitPartition.GetNoLimiter("");
@@ -134,10 +139,23 @@ app.Use(async (ctx, next) =>
     // the one inline block, the import map, carries this request's nonce. Anything injected into a page does not run.
     var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));
     ctx.Items[CspNonce.Key] = nonce;
-    h.ContentSecurityPolicy = $"script-src 'self' https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/ 'nonce-{nonce}'; object-src 'none'; base-uri 'self'; form-action 'self'";
+    h.ContentSecurityPolicy = $"script-src 'self' https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/ 'nonce-{nonce}'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
     await next();
 });
 app.UseRateLimiter();
+// Nothing but an upload is large. The sign-in and enquiry forms are a few hundred bytes and are read before anything
+// else looks at them (the form's security token), so their size is limited here, before that.
+app.Use(async (ctx, next) =>
+{
+    var path = ctx.Request.Path;
+    if (!HttpMethods.IsGet(ctx.Request.Method) && !path.StartsWithSegments("/upload"))
+    {
+        long limit = path.StartsWithSegments("/account") || path.StartsWithSegments("/enquire") ? 64_000 : 1_000_000;
+        if (ctx.Request.ContentLength > limit) { ctx.Response.StatusCode = StatusCodes.Status413PayloadTooLarge; return; }
+        if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size) size.MaxRequestBodySize = limit;
+    }
+    await next();
+});
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseSerilogRequestLogging();
 app.UseAuthentication();

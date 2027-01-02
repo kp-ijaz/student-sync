@@ -3,7 +3,7 @@ using System.Buffers.Binary;
 namespace StudentSync.Application.Content;
 
 /// <summary>
-/// Removes privacy-sensitive metadata (EXIF GPS position, camera serials, captions, timestamps) from JPEG and PNG
+/// Removes privacy-sensitive metadata (EXIF GPS position, camera serials, captions, timestamps) from JPEG, PNG and WebP
 /// images without decoding or re-encoding them. Only whole metadata segments/chunks are dropped; every byte of the
 /// image data itself is copied unchanged, so quality and colour are preserved.
 /// <list type="bullet">
@@ -22,6 +22,7 @@ public static class ImageMetadataStripper
     {
         "image/jpeg" => StripJpeg(image),
         "image/png" => StripPng(image),
+        "image/webp" => StripWebp(image),
         _ => throw new ArgumentException($"Unsupported content type '{contentType}'.", nameof(contentType)),
     };
 
@@ -58,6 +59,16 @@ public static class ImageMetadataStripper
             pos += length;
 
             var drop = marker is 0xE1 or 0xED or 0xFE; // APP1 (EXIF/XMP), APP13 (IPTC), COM
+            // A phone photo says which way up it is in its EXIF block. That one number is kept (in a new block that
+            // holds nothing else), or a page of homework photographed upright would arrive lying on its side.
+            if (marker == 0xE1 && Orientation(segment[2..]) is { } orientation)
+            {
+                output.Write([0xFF, 0xE1, 0x00, 0x22, (byte)'E', (byte)'x', (byte)'i', (byte)'f', 0, 0,
+                    (byte)'M', (byte)'M', 0, 42, 0, 0, 0, 8, // big-endian TIFF header, first directory at offset 8
+                    0, 1, // one entry
+                    0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, (byte)orientation, 0, 0, // tag 0x0112, SHORT, count 1, value
+                    0, 0, 0, 0]); // no further directory
+            }
             if (!drop)
             {
                 output.Write([0xFF, marker]);
@@ -84,6 +95,68 @@ public static class ImageMetadataStripper
                 output.Write(data[start..pos]);
             }
         }
+    }
+
+    /// <summary>The orientation (1 to 8) named in an EXIF block, or null when there is none or the block is odd.</summary>
+    private static int? Orientation(ReadOnlySpan<byte> app1)
+    {
+        if (app1.Length < 14 || !app1[..6].SequenceEqual("Exif\0\0"u8)) return null;
+        var tiff = app1[6..];
+        bool little;
+        if (tiff[0] == 'I' && tiff[1] == 'I') little = true;
+        else if (tiff[0] == 'M' && tiff[1] == 'M') little = false;
+        else return null;
+        ushort U16(ReadOnlySpan<byte> s) => little ? BinaryPrimitives.ReadUInt16LittleEndian(s) : BinaryPrimitives.ReadUInt16BigEndian(s);
+        uint U32(ReadOnlySpan<byte> s) => little ? BinaryPrimitives.ReadUInt32LittleEndian(s) : BinaryPrimitives.ReadUInt32BigEndian(s);
+        var at = U32(tiff[4..]);
+        if (at > tiff.Length - 2) return null;
+        var entries = U16(tiff[(int)at..]);
+        for (var i = 0; i < entries; i++)
+        {
+            var entry = (long)at + 2 + i * 12L;
+            if (entry + 12 > tiff.Length) return null;
+            var e = tiff.Slice((int)entry, 12);
+            if (U16(e) != 0x0112) continue;
+            var value = U16(e[8..]);
+            return U16(e[2..]) == 3 && value is >= 1 and <= 8 ? value : null;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// WebP: drops the EXIF and XMP chunks and clears their flags in the header. A WebP without the extended header
+    /// cannot carry either and is returned as it is.
+    /// </summary>
+    public static byte[] StripWebp(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 12 || !data[..4].SequenceEqual("RIFF"u8) || !data.Slice(8, 4).SequenceEqual("WEBP"u8)) throw new InvalidImageException("Missing WebP header.");
+        using var output = new MemoryStream(data.Length);
+        output.Write(data[..12]);
+        var pos = 12;
+        while (pos < data.Length)
+        {
+            if (pos + 8 > data.Length) throw new InvalidImageException("WebP chunk header is truncated.");
+            var type = data.Slice(pos, 4);
+            var length = BinaryPrimitives.ReadUInt32LittleEndian(data[(pos + 4)..]);
+            var whole = 8 + (long)length + (length & 1); // chunks are padded to an even length
+            if (pos + 8 + (long)length > data.Length) throw new InvalidImageException("WebP chunk length is invalid.");
+            var take = (int)Math.Min(whole, data.Length - pos);
+            if (!(type.SequenceEqual("EXIF"u8) || type.SequenceEqual("XMP "u8)))
+            {
+                var start = (int)output.Position;
+                output.Write(data.Slice(pos, take));
+                if ((take & 1) == 1) output.WriteByte(0);
+                if (type.SequenceEqual("VP8X"u8) && length >= 1)
+                {
+                    var buffer = output.GetBuffer();
+                    buffer[start + 8] &= unchecked((byte)~0x0C); // the "has EXIF" and "has XMP" flags
+                }
+            }
+            pos += take;
+        }
+        var result = output.ToArray();
+        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(4), (uint)(result.Length - 8));
+        return result;
     }
 
     public static byte[] StripPng(ReadOnlySpan<byte> data)

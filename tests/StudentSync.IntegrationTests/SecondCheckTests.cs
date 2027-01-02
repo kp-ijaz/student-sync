@@ -40,10 +40,20 @@ public class SecondCheckTests(ApiFixture api)
         }
         Assert.False(attempts.MustWait("OWNER@EXAMPLE.TEST", "203.0.113.9"));
 
+        // A try that ends without a verdict (a slow database, a visitor who went away) is given back.
+        for (var i = 0; i < 40; i++) attempts.NotJudged("SLOW@EXAMPLE.TEST", "203.0.113.10", attempts.Begin("SLOW@EXAMPLE.TEST", "203.0.113.10"));
+        Assert.False(attempts.MustWait("SLOW@EXAMPLE.TEST", "203.0.113.10"));
+        // An IPv6 home is one visitor, whichever of its addresses it uses.
+        for (var i = 0; i < SignInAttempts.PerVisitor; i++) attempts.Begin("SIX@EXAMPLE.TEST", $"2001:db8:1:2::{i + 1}");
+        Assert.Equal(SignInAttempts.Try.VisitorWaits, attempts.Begin("SIX@EXAMPLE.TEST", "2001:db8:1:2:ffff::9"));
+
         // Many addresses: the account waits for strangers after PerAccount wrong tries, and says so as AccountWaits
         // (which sign-in lets through for an address the owner has used before).
         for (var i = 0; i < SignInAttempts.PerAccount; i++) attempts.Begin("MANY@EXAMPLE.TEST", $"198.51.100.{i}");
         Assert.Equal(SignInAttempts.Try.AccountWaits, attempts.Begin("MANY@EXAMPLE.TEST", "192.0.2.1"));
+        // The owner getting in from a known address during that wait opens no extra guess for anybody else.
+        attempts.Succeeded("MANY@EXAMPLE.TEST", "192.0.2.1", SignInAttempts.Try.AccountWaits);
+        Assert.Equal(SignInAttempts.Try.AccountWaits, attempts.Begin("MANY@EXAMPLE.TEST", "192.0.2.2"));
     }
 
     [Fact]
@@ -114,6 +124,14 @@ public class SecondCheckTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.Forbidden, (await hr.PostRaw("hr/commissions", new SaveCommissionRequest(hr.UserId, 500, $"For me {tag}"))).StatusCode);
         var forTeacher = await hr.PostRaw("hr/commissions", new SaveCommissionRequest((await api.LoginAsync(Accounts.Daniel)).UserId, 50, $"Referral {tag}"));
         Assert.True(forTeacher.IsSuccessStatusCode);
+
+        // The same for a commission that is already theirs: not cancelled, deleted or un-paid by themselves
+        // (taking the payment back would let it be paid a second time).
+        var own = (await admin.Post<IdResponse>("hr/commissions", new SaveCommissionRequest(hr.UserId, 75, $"Own {tag}"))).Id;
+        Assert.Equal(HttpStatusCode.Forbidden, (await hr.PostRaw($"hr/commissions/{own}/cancel", new CancelCommissionRequest("mine"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await hr.DeleteRaw($"hr/commissions/{own}")).StatusCode);
+        await admin.Post($"hr/commissions/{own}/pay", new PayCommissionRequest());
+        Assert.Equal(HttpStatusCode.Forbidden, (await hr.PostRaw($"hr/commissions/{own}/undo-payment", null)).StatusCode);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await hr.GetRaw("plans")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await (await api.LoginAsync(Accounts.Aisha)).GetRaw("plans")).StatusCode);

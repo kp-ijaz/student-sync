@@ -566,9 +566,11 @@ public sealed class AcademicsService(IAppDbContext db, ICurrentUser user, Access
         var q = db.Arrangements.AsQueryable();
         if (access.IsTeacher) q = q.Where(a => a.TeacherId == user.UserId);
         if (access.IsStudent) q = q.Where(a => a.Students.Any(s => s.StudentId == user.UserId && s.Status == EnrolmentStatus.Active));
-        return await q.OrderBy(a => a.Title).Select(a => new ArrangementDto(a.Id, a.Type, a.Title, a.TeacherId, a.Teacher!.User!.FullName, a.SubjectId,
+        var rows = await q.OrderBy(a => a.Title).Select(a => new ArrangementDto(a.Id, a.Type, a.Title, a.TeacherId, a.Teacher!.User!.FullName, a.SubjectId,
             a.Subject != null ? a.Subject.Name : null, a.Status, a.StartDate, a.Notes,
             a.Students.Where(s => s.Status == EnrolmentStatus.Active && s.Student!.Status != Domain.People.PersonStatus.Archived).Select(s => new LookupItem(s.StudentId, s.Student!.User!.FullName, null)).ToList())).ToListAsync(ct);
+        // A student sees their own place in an arrangement: not the centre's notes on it, nor who else is in it.
+        return access.IsStudent ? rows.Select(a => a with { Notes = null, Students = a.Students.Where(s => s.Id == user.UserId).ToList() }).ToList() : rows;
     }
 
     /// <summary>

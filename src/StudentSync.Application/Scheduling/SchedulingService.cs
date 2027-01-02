@@ -1171,7 +1171,9 @@ public sealed class SchedulingService(
 
         var openDoubts = await db.Doubts
             .Where(d => studentIds.Contains(d.StudentId) && Domain.Doubts.Doubt.Unresolved.Contains(d.Status)
-                        && (d.AssignedTeacherId == detail.TeacherId || d.FollowUpSessionId == id || (detail.SubjectId != null && d.SubjectId == detail.SubjectId)))
+                        && (d.AssignedTeacherId == detail.TeacherId || d.FollowUpSessionId == id || 
+                            // the subject's other open doubts, unless another teacher has taken them
+                            (detail.SubjectId != null && d.SubjectId == detail.SubjectId && (d.AssignedTeacherId == null || d.AssignedTeacherId == detail.TeacherId))))
             .OrderBy(d => d.CreatedAtUtc).Take(50)
             .Select(Doubts.DoubtService.ListProjection(db)).ToListAsync(ct);
 

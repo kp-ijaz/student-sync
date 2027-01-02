@@ -89,7 +89,8 @@ public static class LearningEndpoints
             if (file is null || file.Length is 0 or > 5_000_000) throw RequestValidationException.For("file", "Upload a VTT, SRT or TXT transcript up to 5 MB.");
             using var reader = new StreamReader(file.OpenReadStream());
             return new IdResponse(await svc.UploadTranscriptAsync(id, file.FileName, await reader.ReadToEndAsync(ct), language ?? "en", ct));
-        }).DisableAntiforgery().RequireRateLimiting("ai");
+        }).DisableAntiforgery().RequireRateLimiting("ai").WithMetadata(new RequestSizeLimitAttribute(6_000_000))
+            .RequirePermission(Permissions.ContentManage); // before the file is read
         s.MapPost("/{id:guid}/ai/drafts", (Guid id, GenerateDraftRequest r, AiService svc, CancellationToken ct) => svc.RequestDraftAsync(id, r, ct)).RequireRateLimiting("ai");
 
         api.MapGet("/calendar.ics", async (SchedulingService svc, CancellationToken ct) => Results.Text(await svc.ExportIcsAsync(ct), "text/calendar")).WithTags("Sessions & scheduling");
@@ -146,7 +147,8 @@ public static class LearningEndpoints
             s.EnsureMayUploadLoose(purpose);
             var (stream, name, type, length) = await Read(file);
             await using (stream) return await s.UploadAsync(stream, name, type, length, purpose, ct);
-        }).DisableAntiforgery();
+        }).DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(27_000_000)) // the largest kind sent here is 25 MB
+            .RequireRateLimiting("uploads");
         f.MapGet("/{id:guid}/link", (Guid id, FileService s, CancellationToken ct) => s.CreateLinkAsync(id, ct));
         // Anonymous by design: authorisation is carried by the short-lived, user-bound token issued by /link.
         f.MapGet("/download", async (string token, IFileAccessTokens tokens, AppDbContext db, IFileStorage storage, StudentSync.Infrastructure.Identity.AccountAccess accounts, CancellationToken ct) =>

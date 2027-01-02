@@ -107,23 +107,33 @@ public sealed class NotificationHub(ICurrentUser user) : Hub
 {
     /// <summary>Most live connections one person may hold (phone, tablet, a few browser tabs).</summary>
     public const int PerPerson = 20;
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, System.Collections.Concurrent.ConcurrentDictionary<string, HubCallerContext>> Open = new();
+    // One lock for the whole list: opening, closing and counting can then never cross each other. The oldest first.
+    private static readonly Dictionary<Guid, List<HubCallerContext>> Open = [];
 
     public override async Task OnConnectedAsync()
     {
-        var mine = Open.GetOrAdd(user.UserId, _ => new());
-        if (mine.Count >= PerPerson) { Context.Abort(); return; }
-        mine[Context.ConnectionId] = Context;
+        HubCallerContext? oldest = null;
+        lock (Open)
+        {
+            if (!Open.TryGetValue(user.UserId, out var mine)) Open[user.UserId] = mine = [];
+            mine.Add(Context);
+            // One more than allowed: the oldest goes (a page left behind by a reload), the page just opened stays live.
+            if (mine.Count > PerPerson) { oldest = mine[0]; mine.RemoveAt(0); }
+        }
+        oldest?.Abort();
         await Groups.AddToGroupAsync(Context.ConnectionId, GroupFor(user.UserId));
         await base.OnConnectedAsync();
     }
 
     public override Task OnDisconnectedAsync(Exception? exception)
     {
-        if (Open.TryGetValue(user.UserId, out var mine))
+        lock (Open)
         {
-            mine.TryRemove(Context.ConnectionId, out _);
-            if (mine.IsEmpty) Open.TryRemove(new KeyValuePair<Guid, System.Collections.Concurrent.ConcurrentDictionary<string, HubCallerContext>>(user.UserId, mine));
+            if (Open.TryGetValue(user.UserId, out var mine))
+            {
+                mine.RemoveAll(c => c.ConnectionId == Context.ConnectionId);
+                if (mine.Count == 0) Open.Remove(user.UserId);
+            }
         }
         return base.OnDisconnectedAsync(exception);
     }
@@ -131,8 +141,9 @@ public sealed class NotificationHub(ICurrentUser user) : Hub
     /// <summary>Closes every live connection of a person whose sessions were ended (account switched off, new password).</summary>
     public static void CloseFor(Guid userId)
     {
-        if (!Open.TryGetValue(userId, out var mine)) return;
-        foreach (var connection in mine.Values) connection.Abort();
+        HubCallerContext[] theirs;
+        lock (Open) theirs = Open.TryGetValue(userId, out var mine) ? [.. mine] : [];
+        foreach (var connection in theirs) connection.Abort();
     }
 
     public static string GroupFor(Guid userId) => $"user:{userId:N}";

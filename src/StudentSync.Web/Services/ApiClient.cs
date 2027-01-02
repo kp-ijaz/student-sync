@@ -104,7 +104,13 @@ public sealed class ApiClient(HttpClient http, SessionStore store, Authenticatio
         {
             tokens = await store.GetAsync(sid) ?? throw new ApiException(401, "unauthenticated", "Your session has ended. Please sign in again.", null, null);
             if (tokens.AccessExpiresUtc > DateTime.UtcNow.AddSeconds(60)) return tokens;
-            var response = await http.PostAsJsonAsync("api/v1/auth/refresh", new RefreshRequest(tokens.RefreshToken), Json);
+            HttpResponseMessage response;
+            try { response = await http.PostAsJsonAsync("api/v1/auth/refresh", new RefreshRequest(tokens.RefreshToken), Json); }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+            {
+                // The server could not be reached (a restart, a timeout): like "busy", this ends nobody's session.
+                throw new ApiException(503, "unavailable", "The server is busy. Please try again in a moment.", null, null);
+            }
             // Only a refusal of the session itself ends it. A busy or briefly unavailable server (429, 5xx) must not sign
             // anybody out: the same session is tried again on the next request.
             if ((int)response.StatusCode is 429 or >= 500)

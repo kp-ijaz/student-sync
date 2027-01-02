@@ -99,7 +99,7 @@ public sealed class PlayService(IAppDbContext db, ICurrentUser user, AccessPolic
 
     /// <summary>
     /// Called on every game action: refuses when games are locked, and counts the time since the last action as play
-    /// time (gaps over 90 seconds are a pause, not play). The clock is the server's, so it cannot be skipped.
+    /// time (a gap over 90 seconds is a pause and counts as 90). The clock is the server's, so it cannot be skipped.
     /// </summary>
     public async Task EnterGameAsync(Guid studentId, CancellationToken ct)
     {
@@ -116,7 +116,9 @@ public sealed class PlayService(IAppDbContext db, ICurrentUser user, AccessPolic
             return;
         }
         var gap = (int)(now - day.LastBeatUtc).TotalSeconds;
-        if (gap is > 0 and <= 90) day.Seconds += gap;
+        // A longer gap is a pause, but this move was still thought about: it counts as the longest gap that is play,
+        // so a game cannot be played for nothing by moving slowly with the "still playing" signal switched off.
+        if (gap > 0) day.Seconds += Math.Min(gap, 90);
         day.LastBeatUtc = now;
         await db.SaveChangesAsync(ct);
     }

@@ -245,6 +245,21 @@ First verify compatibility with the existing repository and the master specifica
   lead linked to an admitted student. A parent cannot set a photo. `/plans` is the admin's. Notes never carry
   styles other than a table column's alignment, a calendar file never a bare line break, a spreadsheet cell never a
   formula hidden behind invisible or full-width characters. Covered by `SecondCheckTests`.
+  **Third check (2027-01-02, "fix all the issues the audits find"):** a sign-in try that ends without a verdict
+  (slow database, visitor gone) is given back (`SignInAttempts.NotJudged`); changing the password forgives the waits
+  for that email. A visitor is an IPv4 address or an IPv6 /64 (`VisitorKey`, used for every per-visitor limit). The
+  web app's own forms are small too: 64 KB for sign-in and enquiry, 1 MB for anything else that is not an upload, and
+  the sign-in form is limited per visitor. Refused requests are logged as what they were (401, 403 ...), not as
+  errors: the request log sits outside the error handler. **Every uploaded photo** (JPEG, PNG, WebP up to 25 MB,
+  whatever it is sent for) loses its location and device details; which way up it is, is kept. The general upload
+  takes 4 files at a time per person. A note cannot name a CSS class of the app (`:::name` blocks are off). A
+  teacher's exam opens at most six months ahead; a batch counts for "teaches this student" only while the batch is
+  in use; a recording is not played to the class once a student's consent was taken back. The own-commission rule
+  covers cancel, delete and undo-payment too; an answered leave is changed by the admin only; from admission on only
+  the admin changes whose lead it is. The accounts team sees hours on a student's fees page, not class names; a
+  student sees only their own place in an arrangement; holidays are for people with a class calendar. A device is
+  taken over only by the same browser (same keys). Online payment links are made only in currencies counted in
+  hundredths. Covered by `SecondCheckTests` and `ThirdCheckRulesTests`.
 - **Student status "On hold" (owner decision 2026-11-24):** a paused student keeps their sign-in and stays on the fee
   lists, but cannot be booked into new classes until set Active again.
 - **Deleted students and teachers (owner decision 2026-11-24):** deleting someone with records sets them to "Deleted"

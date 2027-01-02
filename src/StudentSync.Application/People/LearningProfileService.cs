@@ -38,7 +38,8 @@ public sealed class LearningProfileService(IAppDbContext db, ICurrentUser user, 
         else { access.Require(Permissions.LearningNeedsManage); await EnsureCanViewAsync(studentId, ct); }
 
         // A student can only speak for themselves; staff say who told them (parent, teacher, …).
-        var source = self ? LearningNeedSource.Student : r.Source ?? (access.IsTeacher ? LearningNeedSource.Teacher : LearningNeedSource.Admin);
+        // A teacher's entry is the teacher's own: they do not put words in the mouth of the student, a parent or the office.
+        var source = self ? LearningNeedSource.Student : access.IsTeacher ? LearningNeedSource.Teacher : r.Source ?? LearningNeedSource.Admin;
         if (source == LearningNeedSource.Diagnostic) throw RequestValidationException.For("source", "Diagnostic needs are recorded from an assessment result, not by hand.");
 
         var subject = await db.Subjects.Where(s => s.Id == r.SubjectId).Select(s => new { s.Id, s.Name, s.Status }).FirstOrDefaultAsync(ct)

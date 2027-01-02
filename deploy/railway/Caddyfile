@@ -45,7 +45,7 @@ http://{$API_HOST}:8080 {
 	# The website's and the brand's public data are read by the web app over the private network, which keeps a copy
 	# for a short while. From outside only the website's pictures are needed (the pages link to them here).
 	@public_data {
-		path /api/v1/public/sites /api/v1/public/brand /api/v1/public/brand/* /api/v1/public/site/*
+		path /api/v1/public/sites /api/v1/public/sites/* /api/v1/public/brand /api/v1/public/brand/* /api/v1/public/site/*
 		not path /api/v1/public/site/*/images/*
 	}
 	respond @public_data 404

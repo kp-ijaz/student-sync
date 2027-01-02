@@ -159,12 +159,15 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
             // A photo on a note is read whole to clean it (below), so it has a limit of its own, far under a video's.
             var notePhoto = purpose == FilePurpose.NoteAttachment && contentType is "image/jpeg" or "image/png";
             if (notePhoto && size > NotePhotoMaxBytes) throw RequestValidationException.For("file", $"A picture can be up to {NotePhotoMaxBytes / 1_000_000} MB.");
-            if (purpose is FilePurpose.Avatar or FilePurpose.SiteImage or FilePurpose.BrandImage || notePhoto)
+            // Every photo loses where and with what it was taken, whatever it is sent for: a page of homework, a picture
+            // with a doubt or a message is taken at home as much as a profile photo is. (Read whole, so up to 25 MB.)
+            var photo = contentType is "image/jpeg" or "image/png" or "image/webp" && size <= NotePhotoMaxBytes;
+            if (purpose is FilePurpose.Avatar or FilePurpose.SiteImage or FilePurpose.BrandImage || notePhoto || photo)
             {
                 // Privacy: phone photos carry GPS position and device details. Drop metadata before the file is stored.
                 byte[] stripped;
                 try { stripped = ImageMetadataStripper.Strip(await File.ReadAllBytesAsync(temp, ct), contentType); }
-                catch (InvalidImageException) { throw RequestValidationException.For("file", "The image could not be read. Upload a valid JPEG or PNG photo."); }
+                catch (InvalidImageException) { throw RequestValidationException.For("file", "The picture could not be read. Please send it as a JPEG or PNG photo."); }
                 await File.WriteAllBytesAsync(temp, stripped, ct);
                 size = stripped.Length;
             }
@@ -245,7 +248,14 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
             case FilePurpose.Recording:
                 {
                     var r = await db.Recordings.FirstOrDefaultAsync(x => x.FileId == id && x.Status == RecordingStatus.Available, ct);
-                    return r is not null && await sessions.AnyAsync(s => s.Id == r.SessionId, ct);
+                    if (r is null || !await sessions.AnyAsync(s => s.Id == r.SessionId, ct)) return false;
+                    // Consent taken back after the class: the recording is no longer played to the class. Whoever
+                    // runs the class and the admin still open it, to decide what happens to it.
+                    var session = await db.Sessions.FirstAsync(s => s.Id == r.SessionId, ct);
+                    if (access.CanManageSession(session)) return true;
+                    var answers = await db.Consents.Where(c => c.SessionId == r.SessionId && c.Type == ConsentType.Recording)
+                        .OrderByDescending(c => c.RecordedAtUtc).Select(c => new { c.StudentId, c.Granted }).ToListAsync(ct);
+                    return answers.GroupBy(c => c.StudentId).All(g => g.First().Granted); // each student's latest answer
                 }
             case FilePurpose.PrerecordedVideo:
                 {
