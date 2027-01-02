@@ -36,16 +36,14 @@ public static class DependencyInjection
         services.AddIdentityCore<AppUser>(o =>
             {
                 // Owner decision 2026-11-17: at least 6 characters, no character-class rules; CommonPasswordValidator
-                // refuses the most guessable ones. Lockout below and the sign-in rate limit stay.
+                // refuses the most guessable ones. Wrong passwords are counted by SignInAttempts (per visitor, so nobody
+                // can lock somebody else out) and the sign-in rate limit stays; Identity's own lockout is not used.
                 o.Password.RequiredLength = 6;
                 o.Password.RequiredUniqueChars = 1;
                 o.Password.RequireDigit = false;
                 o.Password.RequireLowercase = false;
                 o.Password.RequireUppercase = false;
                 o.Password.RequireNonAlphanumeric = false;
-                o.Lockout.MaxFailedAccessAttempts = 5;
-                o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
-                o.Lockout.AllowedForNewUsers = true;
                 o.User.RequireUniqueEmail = false; // uniqueness is tenant-scoped (TenantId, NormalizedEmail)
             })
             .AddRoles<IdentityRole<Guid>>()
@@ -57,6 +55,7 @@ public static class DependencyInjection
             if (string.IsNullOrWhiteSpace(o.SigningKey) && env.IsDevelopment()) o.SigningKey = DevelopmentKey(env);
             if (o.SigningKey.Length < 32) throw new InvalidOperationException("Jwt:SigningKey must be configured with at least 32 characters.");
         });
+        services.AddSingleton<SignInAttempts>();
         services.AddScoped<AuthService>();
         services.AddScoped<IUserAccountService, UserAccountService>();
 

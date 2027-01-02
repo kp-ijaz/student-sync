@@ -5,9 +5,18 @@
 	auto_https off
 	admin off
 	servers {
-		# Only Railway's edge can reach this service, so the visitor's address it passes on is kept
-		# (sign-in limits and the audit log need the visitor, not the edge).
+		# Only Railway's edge can reach this service, so what it says about the request (HTTPS, the host asked for)
+		# is kept.
 		trusted_proxies static 0.0.0.0/0 ::/0
+	}
+}
+
+# The visitor's address. Railway's edge writes it in X-Real-IP; X-Forwarded-For is replaced with that one value, so
+# the apps see the visitor (sign-in and enquiry limits are per visitor, and the audit log records the address) and
+# never a value a visitor typed or the edge's own address.
+(to) {
+	reverse_proxy {args[0]} {
+		header_up X-Forwarded-For {http.request.header.X-Real-IP}
 	}
 }
 
@@ -19,19 +28,21 @@
 http://{$APP_HOST}:8080 {
 	encode zstd gzip
 	import website_lives_on_landing
-	reverse_proxy {$WEB_UPSTREAM}
+	import to {$WEB_UPSTREAM}
 }
 
 http://{$ADMIN_HOST}:8080 {
 	encode zstd gzip
 	import website_lives_on_landing
-	reverse_proxy {$WEB_UPSTREAM}
+	import to {$WEB_UPSTREAM}
 }
 
 http://{$API_HOST}:8080 {
-	@private path /swagger* /openapi* /hangfire*
+	# Not for the public: the API's own documentation and job pages, and the enquiry form's address (the website
+	# sends enquiries itself, with the form's checks; nobody else has a reason to call it).
+	@private path /swagger* /openapi* /hangfire* /api/v1/public/enquiry*
 	respond @private 404
-	reverse_proxy {$API_UPSTREAM}
+	import to {$API_UPSTREAM}
 }
 
 http://{$LANDING_WWW_HOST}:8080 {
@@ -44,7 +55,7 @@ http://{$LANDING_HOST}:8080 {
 	rewrite @home /tuition/{$LANDING_CODE}
 	@public path /tuition/* /enquire/* /css/* /js/* /images/* /icons/* /illustrations/* /_framework/* /Components/* /brand/* /manifest.webmanifest /offline.html /robots.txt /sitemap.xml /llms.txt /service-worker.js /health/*
 	handle @public {
-		reverse_proxy {$WEB_UPSTREAM}
+		import to {$WEB_UPSTREAM}
 	}
 	handle {
 		redir https://{$APP_HOST}{uri} temporary

@@ -96,6 +96,12 @@ Uploaded files live on the `api` volume, which only the API can read, so the API
 copies a week later. Each night sends the whole folder (at most the volume's size). On demand:
 `StudentSync.Api backup-files`. Restore: unpack the archive into the storage folder (`tar -xzf`).
 
+**The visitor's address.** Railway's edge puts the visitor's address in `X-Real-IP`; the proxy replaces
+`X-Forwarded-For` with that one value (`(to)` in `deploy/railway/Caddyfile`), the web app reads it
+(`ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`) and passes it to the API. Sign-in and enquiry limits and the audit log
+depend on this: after changing the proxy, check that a request sent with its own `X-Real-IP` or `X-Forwarded-For` is
+still counted against the sender (21 sign-ins a minute with an unknown email must end in 429).
+
 **The bare name `bellmates.org` (since 2027-01-02).** Railway never issued a certificate for it, and Spaceship's own
 URL redirect cannot be used (it would discard the CNAME records the other names need). So its A record points at the
 Oracle web VM (`84.12.174.142`), whose Caddy holds the certificate and does one thing for that name: forward every

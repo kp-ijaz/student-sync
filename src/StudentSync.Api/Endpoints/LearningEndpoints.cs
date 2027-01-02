@@ -67,14 +67,17 @@ public static class LearningEndpoints
         {
             var (stream, name, type, length) = await Read(file);
             await using (stream) return new IdResponse(await svc.UploadRecordingAsync(id, stream, name, type, length, title, durationSeconds, ct));
-        }).DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(2_000_000_000));
+        }).DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(2_000_000_000))
+            // Asked before the file is read: somebody who may not add recordings is refused without the server taking 2 GB first.
+            .RequirePermission(Permissions.RecordingsManage);
         s.MapGet("/{id:guid}/videos", (Guid id, VideoService svc, CancellationToken ct) => svc.ForSessionAsync(id, ct));
         s.MapPost("/{id:guid}/videos", async (Guid id, IFormFile file, [FromForm] string title, [FromForm] string? description, [FromForm] VideoUnlockRule unlockRule,
             [FromForm] int unlockOffsetMinutes, [FromForm] int? durationSeconds, VideoService svc, CancellationToken ct) =>
         {
             var (stream, name, type, length) = await Read(file);
             await using (stream) return new IdResponse(await svc.UploadAsync(id, stream, name, type, length, title, description, unlockRule, unlockOffsetMinutes, durationSeconds, ct));
-        }).DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(2_000_000_000));
+        }).DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(2_000_000_000))
+            .RequirePermission(Permissions.ContentManage); // before the file is read, as for recordings
         s.MapGet("/{id:guid}/consent", (Guid id, ContentService svc, CancellationToken ct) => svc.ConsentStatusAsync(id, ct));
         s.MapPost("/{id:guid}/consent", async (Guid id, GiveConsentRequest r, ContentService svc, CancellationToken ct) => { await svc.GiveConsentAsync(id, r, ct); return Results.NoContent(); });
         s.MapGet("/{id:guid}/materials", (Guid id, ContentService svc, CancellationToken ct) => svc.MaterialsAsync(new LibraryQuery { SessionId = id, PageSize = 100 }, ct));
@@ -103,7 +106,8 @@ public static class LearningEndpoints
         {
             var (stream, name, type, length) = await Read(file);
             await using (stream) return await s.UploadNoteAttachmentAsync(stream, name, type, length, ct);
-        }).DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(FileService.NoteAttachmentMaxBytes + 10_000_000));
+        }).DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(FileService.NoteAttachmentMaxBytes + 10_000_000))
+            .RequirePermission(Permissions.ContentManage);
         n.MapPut("/{id:guid}", async (Guid id, SaveNoteRequest r, ContentService s, CancellationToken ct) => { await s.UpdateNoteAsync(id, r, ct); return Results.NoContent(); });
         n.MapPost("/{id:guid}/publish", async (Guid id, ContentService s, CancellationToken ct) => { await s.PublishNoteAsync(id, true, ct); return Results.NoContent(); });
         n.MapPost("/{id:guid}/unpublish", async (Guid id, ContentService s, CancellationToken ct) => { await s.PublishNoteAsync(id, false, ct); return Results.NoContent(); });

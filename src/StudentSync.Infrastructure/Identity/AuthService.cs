@@ -33,7 +33,7 @@ public sealed class AuthException(string message, string code, int status = 401)
     public int Status { get; } = status;
 }
 
-public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOptions<JwtOptions> options, IClock clock, ICurrentUser current, PhotoUrls photos)
+public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOptions<JwtOptions> options, IClock clock, ICurrentUser current, PhotoUrls photos, SignInAttempts attempts)
 {
     private readonly JwtOptions _jwt = options.Value;
 
@@ -41,7 +41,14 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
     {
         var email = (r.Email ?? "").Trim();
         if (email.Length == 0 || string.IsNullOrEmpty(r.Password)) throw new AuthException("Enter your email and password.", "invalid_credentials", 400);
-        var normalized = users.NormalizeEmail(email);
+        const string wait = "Too many failed attempts. Try again in 15 minutes.";
+        // PostgreSQL text cannot hold a zero character; no real email or password has one.
+        if (email.Contains('\0') || r.Password.Contains('\0')) throw new AuthException("The email or password is incorrect.", "invalid_credentials");
+        var normalized = users.NormalizeEmail(email) ?? email.ToUpperInvariant();
+        // Asked before anything is looked up, and counted for emails nobody has too, so the answer never shows whether
+        // an email exists. The wait is this visitor's own (see SignInAttempts): a stranger's wrong passwords do not
+        // keep the owner of the account out.
+        if (attempts.MustWait(normalized, ip)) throw new AuthException(wait, "locked_out", 423);
         var candidates = await db.Users.Where(u => u.NormalizedEmail == normalized).ToListAsync(ct);
         if (!string.IsNullOrWhiteSpace(r.InstitutionCode))
         {
@@ -55,14 +62,20 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
 
         // Same message for unknown email, wrong password and inactive account to avoid account enumeration.
         const string invalid = "The email or password is incorrect.";
-        if (user is null) throw new AuthException(invalid, "invalid_credentials");
-        if (await users.IsLockedOutAsync(user)) throw new AuthException("Too many failed attempts. Try again in 15 minutes.", "locked_out", 423);
+        if (user is null)
+        {
+            // Do the same work as for a real account, so the time taken does not show that the email is unknown.
+            users.PasswordHasher.VerifyHashedPassword(new AppUser(), NobodysPassword.Value, r.Password);
+            attempts.Failed(normalized, ip);
+            throw new AuthException(invalid, "invalid_credentials");
+        }
         if (!await users.CheckPasswordAsync(user, r.Password))
         {
-            await RecordFailedAttemptAsync(user, ct);
+            attempts.Failed(normalized, ip);
             await AuditAsync(user, "auth.login_failed", ip, ct);
             throw new AuthException(invalid, "invalid_credentials");
         }
+        attempts.Succeeded(normalized, ip);
         if (!user.IsActive) throw new AuthException(invalid, "invalid_credentials");
         await EnsureTenantActiveAsync(user, ct);
 
@@ -80,22 +93,9 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
         return response;
     }
 
-    /// <summary>
-    /// Counts a wrong password and locks the account at the configured limit — as Identity's AccessFailedAsync does, but
-    /// as direct column updates. AccessFailedAsync saves the whole user row, so a failed attempt racing another change to
-    /// the account (a new photo, a renamed profile) could silently undo that change.
-    /// </summary>
-    private async Task RecordFailedAttemptAsync(AppUser user, CancellationToken ct)
-    {
-        var lockout = users.Options.Lockout;
-        await db.Users.Where(u => u.Id == user.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.AccessFailedCount, u => u.AccessFailedCount + 1), ct);
-        var count = await db.Users.Where(u => u.Id == user.Id).Select(u => u.AccessFailedCount).FirstAsync(ct);
-        if (count >= lockout.MaxFailedAccessAttempts)
-        {
-            DateTimeOffset? until = new DateTimeOffset(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc)).Add(lockout.DefaultLockoutTimeSpan);
-            await db.Users.Where(u => u.Id == user.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.LockoutEnd, until).SetProperty(u => u.AccessFailedCount, 0), ct);
-        }
-    }
+    /// <summary>A password hash that belongs to nobody: checked when the email is unknown (see LoginAsync).</summary>
+    private static readonly Lazy<string> NobodysPassword = new(() =>
+        new PasswordHasher<AppUser>().HashPassword(new AppUser(), Convert.ToHexString(RandomNumberGenerator.GetBytes(24))));
 
     public async Task<AuthResponse> RefreshAsync(RefreshRequest r, string? ip, CancellationToken ct)
     {
@@ -253,7 +253,7 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
     public static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 }
 
-public sealed class UserAccountService(UserManager<AppUser> users, AppDbContext db, IClock clock) : IUserAccountService
+public sealed class UserAccountService(UserManager<AppUser> users, AppDbContext db, IClock clock, SignInAttempts attempts) : IUserAccountService
 {
     public async Task<CreatedAccount> CreateAsync(Guid? tenantId, string email, string fullName, UserRole role, string timeZoneId, string? password, bool isDemo, CancellationToken ct)
     {
@@ -316,6 +316,7 @@ public sealed class UserAccountService(UserManager<AppUser> users, AppDbContext 
         await users.ResetAccessFailedCountAsync(user);
         await users.SetLockoutEndDateAsync(user, null);
         await users.UpdateAsync(user);
+        if (user.NormalizedEmail is { } email) attempts.Forgive(email);
         await db.RefreshTokens.Where(t => t.UserId == userId && t.RevokedAtUtc == null)
             .ExecuteUpdateAsync(u => u.SetProperty(t => t.RevokedAtUtc, clock.UtcNow).SetProperty(t => t.RevokedReason, "password_reset"), ct);
         return password;

@@ -15,9 +15,10 @@ public static class MarketingEndpoints
     public static void MapMarketing(this RouteGroupBuilder api)
     {
         // Public website enquiry form: no sign-in. Narrow by design (see PublicEnquiryService) and rate limited.
-        var pub = api.MapGroup("/public/enquiry").WithTags("Marketing").AllowAnonymous().RequireRateLimiting("enquiry");
-        pub.MapGet("/{code}", (string code, PublicEnquiryService s, CancellationToken ct) => s.InfoAsync(code, ct));
-        pub.MapPost("/{code}", async (string code, PublicEnquiryRequest r, PublicEnquiryService s, CancellationToken ct) => { await s.SubmitAsync(code, r, ct); return Results.NoContent(); });
+        var pub = api.MapGroup("/public/enquiry").WithTags("Marketing").AllowAnonymous();
+        pub.MapGet("/{code}", (string code, PublicEnquiryService s, CancellationToken ct) => s.InfoAsync(code, ct)).RequireRateLimiting("site");
+        pub.MapPost("/{code}", async (string code, PublicEnquiryRequest r, PublicEnquiryService s, CancellationToken ct) => { await s.SubmitAsync(code, r, ct); return Results.NoContent(); })
+            .RequireRateLimiting("enquiry");
 
         var m = api.MapGroup("/marketing").WithTags("Marketing");
         m.MapGet("/options", (MarketingService s, CancellationToken ct) => s.OptionsAsync(ct));

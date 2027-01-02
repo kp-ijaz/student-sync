@@ -193,6 +193,14 @@ First verify compatibility with the existing repository and the master specifica
   the key before the command runs). Each attendance mark and correction is audited before → after, without the note's
   words. The student who asked a doubt reads the files on its replies. Covered by `HardeningTests`, `UploadRoomTests`
   and `hardening.mjs`.
+- **Hardening against flooding (owner request 2027-01-02, "fix all the serious issues"):** the visitor's address
+  comes from Railway's `X-Real-IP` (the proxy replaces `X-Forwarded-For` with it), so limits are truly per visitor.
+  Wrong passwords are counted per email **and** visitor (`SignInAttempts`: 5, then that visitor waits 15 minutes; 50
+  from many addresses make the account wait); nobody can lock somebody else out, an unknown email is answered like a
+  real one, and a new password from the admin ends the wait. Identity's own lockout is not used. The enquiry form is
+  limited per visitor (5 at once, then one every two hours) and its API address is closed on the public API host.
+  Large uploads check permission before the file is read; people who do not teach may upload 60 files / 300 MB in 24
+  hours. Covered by `FloodingTests`.
 - **Student status "On hold" (owner decision 2026-11-24):** a paused student keeps their sign-in and stays on the fee
   lists, but cannot be booked into new classes until set Active again.
 - **Deleted students and teachers (owner decision 2026-11-24):** deleting someone with records sets them to "Deleted"

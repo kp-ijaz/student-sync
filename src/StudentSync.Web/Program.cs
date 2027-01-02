@@ -27,6 +27,8 @@ builder.Services.AddRazorComponents().AddInteractiveServerComponents(o =>
 // Cookie and antiforgery keys; persisted when a path is configured so restarts don't sign everyone out.
 var dataProtection = builder.Services.AddDataProtection().SetApplicationName("StudentSync.Web");
 if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath) dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+// The form token's cookie travels over HTTPS only wherever the site is served over HTTPS (it has no such rule by default).
+builder.Services.AddAntiforgery(o => o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest);
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
 {
@@ -227,7 +229,7 @@ app.MapGet("/tuition/{code}/blog/feed.xml", async (string code, HttpContext http
 // ---------- Public enquiry form (no sign-in): a plain form post, forwarded to the API ----------
 app.MapPost("/enquire/{code}/send", async (string code, [FromForm] string? studentName, [FromForm] string? phone, [FromForm] string? guardianName,
     [FromForm] string? gradeLevelId, [FromForm] string? interest, [FromForm] string? website, [FromForm] string? topic,
-    [FromForm] string? subject, [FromForm] string? post, [FromForm] string? preferredTime, IHttpClientFactory factory) =>
+    [FromForm] string? subject, [FromForm] string? post, [FromForm] string? preferredTime, HttpContext http, IHttpClientFactory factory) =>
 {
     var safeCode = Uri.EscapeDataString(code);
     // Configured classes retain their ID. Before the catalogue is set up, keep the requested
@@ -238,7 +240,10 @@ app.MapPost("/enquire/{code}/send", async (string code, [FromForm] string? stude
     var request = new PublicEnquiryRequest(studentName ?? "", phone ?? "", guardianName, Guid.TryParse(gradeLevelId, out var g) ? g : null, interest, website, fromPost, MarketingRules.PreferredTime(preferredTime));
     try
     {
-        var response = await factory.CreateClient("api-anon").PostAsJsonAsync($"api/v1/public/enquiry/{safeCode}", request, ApiClient.Json);
+        // The API limits the form per visitor: pass the visitor's address on, as sign-in does.
+        using var message = new HttpRequestMessage(HttpMethod.Post, $"api/v1/public/enquiry/{safeCode}") { Content = JsonContent.Create(request, options: ApiClient.Json) };
+        if (http.Connection.RemoteIpAddress is { } visitor) message.Headers.TryAddWithoutValidation("X-Forwarded-For", visitor.ToString());
+        using var response = await factory.CreateClient("api-anon").SendAsync(message);
         if (response.IsSuccessStatusCode) return Results.Redirect($"/enquire/{safeCode}?sent=1");
         var error = await ApiClient.ToExceptionAsync(response);
         // Only a short code travels in the address; the page turns it into words.

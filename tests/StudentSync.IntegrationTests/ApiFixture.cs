@@ -65,6 +65,7 @@ public sealed class ApiFixture : IAsyncLifetime
             b.UseSetting("Database:MigrateOnStartup", "true");
             b.UseSetting("Jwt:SigningKey", "integration-tests-signing-key-0123456789-abcdefghijklmnop");
             b.UseSetting("RateLimits:AuthPerMinute", "10000");
+            b.UseSetting("RateLimits:EnquiryBurst", "10000");
             b.UseSetting("Storage:Local:LocalRootPath", Path.Combine(Path.GetTempPath(), "ss-test-storage-" + database));
             b.UseSetting("Email:Smtp:Host", "");
             // Notifications to devices are recorded here instead of going to a browser's push service.

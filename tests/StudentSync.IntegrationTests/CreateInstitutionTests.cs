@@ -66,6 +66,7 @@ public class CreateInstitutionTests(ApiFixture fx)
             b.UseSetting("Database:MigrateOnStartup", "true");
             b.UseSetting("Jwt:SigningKey", "bootstrap-tests-signing-key-0123456789-abcdefghijklmn");
             b.UseSetting("RateLimits:AuthPerMinute", "10000");
+            b.UseSetting("RateLimits:EnquiryBurst", "10000");
             b.UseSetting("Email:Smtp:Host", "");
             if (suppliedPassword is not null) b.UseSetting("Bootstrap:AdminPassword", suppliedPassword);
         });

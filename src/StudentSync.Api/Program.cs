@@ -97,9 +97,15 @@ builder.Services.AddRateLimiter(o =>
     // Gateway webhooks: their own bucket, so sign-in traffic never throttles payment confirmations (and vice versa).
     o.AddPolicy("webhooks", http => RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
-    // The public enquiry form is posted by the web server on the visitor's behalf, so the limit is for the whole form.
-    o.AddPolicy("enquiry", _ => RateLimitPartition.GetFixedWindowLimiter("enquiry",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("RateLimits:EnquiryPerMinute", 30), Window = TimeSpan.FromMinutes(1) }));
+    // Sending the public enquiry form, per visitor (the web server passes the visitor's address on, as for sign-in):
+    // a few at once, then one more every two hours. One visitor can therefore neither use up everybody's allowance
+    // nor reach the form's daily cap alone. Reading the form's class list is part of the website ("site" below).
+    o.AddPolicy("enquiry", http => RateLimitPartition.GetTokenBucketLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new TokenBucketRateLimiterOptions
+        {
+            TokenLimit = builder.Configuration.GetValue("RateLimits:EnquiryBurst", 5), TokensPerPeriod = 1,
+            ReplenishmentPeriod = TimeSpan.FromHours(2), QueueLimit = 0, AutoReplenishment = true,
+        }));
     // The public website. Behind the web server every visitor arrives from one address, so this is a ceiling for the
     // whole site rather than per person; pages are also cached for a short while by the web app.
     o.AddPolicy("site", http => RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",

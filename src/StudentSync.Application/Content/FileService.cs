@@ -63,6 +63,10 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
         _ => true,
     };
 
+    /// <summary>What somebody who does not teach may upload in 24 hours (see UploadAsync).</summary>
+    public const int DailyFilesPerPerson = 60;
+    public const long DailyBytesPerPerson = 300_000_000;
+
     public async Task<FileDto> UploadAsync(Stream content, string fileName, string contentType, long length, FilePurpose purpose, CancellationToken ct)
     {
         if (tenant.TenantId is not { } tenantId) throw new ForbiddenException("Files belong to an institution.");
@@ -83,6 +87,16 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
             var used = await db.Files.Where(f => f.DeletedAtUtc == null).SumAsync(f => (long?)f.SizeBytes, ct) ?? 0;
             if (used + length > maxMb * 1_000_000L)
                 throw new Domain.Common.DomainException("Your institution has reached its storage limit. Remove old files or upgrade the plan.", "storage_limit");
+        }
+        // People who do not teach (students, and the marketing and accounts teams) send small files now and then: homework,
+        // a photo with a doubt or a message. A daily allowance stops one account from filling the disk.
+        if (!user.Has(Permissions.ContentManage))
+        {
+            var since = clock.UtcNow.AddDays(-1);
+            var recent = await db.Files.Where(f => f.UploadedByUserId == user.UserId && f.CreatedAtUtc >= since)
+                .GroupBy(_ => 1).Select(g => new { Count = g.Count(), Bytes = g.Sum(f => f.SizeBytes) }).FirstOrDefaultAsync(ct);
+            if (recent is not null && (recent.Count >= DailyFilesPerPerson || recent.Bytes + length > DailyBytesPerPerson))
+                throw new Domain.Common.DomainException("You have sent a lot of files today. Please try again tomorrow, or ask your teacher.", "upload_allowance");
         }
         // A full disk stops the database, so an upload that would not leave room is refused before a byte is written.
         if (!HasRoomFor(length, storage.FreeBytes))
