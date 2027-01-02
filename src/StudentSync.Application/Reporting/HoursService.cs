@@ -91,6 +91,13 @@ public sealed class HoursService(IAppDbContext db, ICurrentUser user, AccessPoli
                               select new { p.StudentId, s.Id, s.StartUtc, s.EndUtc, s.Status, Subject = s.SubjectId != null ? db.Subjects.Where(x => x.Id == s.SubjectId).Select(x => x.Name).FirstOrDefault() : null })
             .Take(10000).ToListAsync(ct);
         var ids = students.Select(x => x.StudentId).Distinct().ToList();
+        // For the teacher themselves the list follows the same rule as everything else of theirs: students they teach
+        // now (see AccessPolicy.StudentsTaughtBy), not everybody they ever taught. The admin sees all of them.
+        if (!user.Has(Permissions.UsersManage))
+        {
+            var current = await access.StudentsTaughtBy(teacherId).ToListAsync(ct);
+            ids = ids.Intersect(current).ToList();
+        }
         var info = await db.Students.Where(s => ids.Contains(s.Id) && s.Status != PersonStatus.Archived) // a deleted student is no longer "their student"
             .Select(s => new { s.Id, s.User!.FullName, s.User.PhotoFileId, Grade = db.GradeLevels.Where(g => g.Id == s.GradeLevelId).Select(g => g.Name).FirstOrDefault() })
             .ToListAsync(ct);

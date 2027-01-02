@@ -34,9 +34,11 @@ public sealed class DoubtService(
         {
             var me = user.UserId;
             var taught = access.StudentsTaughtBy(me);
+            // The teacher of the class a doubt was asked in reads it while that class is recent, not for good.
+            var since = clock.UtcNow.AddDays(-AccessPolicy.TeachingWindowDays);
             return q.Where(d => d.AssignedTeacherId == me
                                 || (d.AssignedTeacherId == null && taught.Contains(d.StudentId))
-                                || db.Sessions.Any(s => s.Id == d.SessionId && s.TeacherId == me));
+                                || db.Sessions.Any(s => s.Id == d.SessionId && s.TeacherId == me && s.EndUtc >= since));
         }
         if (access.IsStudent) return q.Where(d => d.StudentId == user.UserId);
         if (access.IsParent)

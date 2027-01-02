@@ -267,6 +267,17 @@ public sealed class AiService(
         return new AssistantStatusDto(llm.IsConfigured && await db.Tenants.AnyAsync(t => t.Id == user.TenantId && t.AiAssistantEnabled, ct));
     }
 
+    public const int AssistantAnswersPerDay = 50;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, (DateOnly Day, int Count)> AskedToday = new();
+
+    private static bool MayAskToday(Guid userId, DateTime nowUtc)
+    {
+        var today = DateOnly.FromDateTime(nowUtc);
+        if (AskedToday.Count > 5000) foreach (var (id, v) in AskedToday) if (v.Day != today) AskedToday.TryRemove(id, out _);
+        var now = AskedToday.AddOrUpdate(userId, (today, 1), (_, v) => v.Day == today ? (today, v.Count + 1) : (today, 1));
+        return now.Count <= AssistantAnswersPerDay;
+    }
+
     public async Task<AssistantAnswerDto> AskAsync(AssistantAskRequest r, CancellationToken ct)
     {
         access.Require(Permissions.AiAssistantUse);
@@ -291,6 +302,10 @@ public sealed class AiService(
             return new AssistantAnswerDto(llm.IsConfigured, null, [], "No approved class notes match this question yet. You can send it to your teacher as a doubt.");
         if (!llm.IsConfigured)
             return new AssistantAnswerDto(false, null, sources, "No AI provider is configured, so here are the most relevant approved notes instead.");
+
+        // Each answer is paid for: one person gets so many a day, whatever the per-minute limit lets through.
+        if (!MayAskToday(user.UserId, clock.UtcNow))
+            return new AssistantAnswerDto(true, null, sources, $"You have asked {AssistantAnswersPerDay} questions today. Here are the notes that match; the assistant answers again tomorrow.");
 
         var prompt = new StringBuilder();
         prompt.AppendLine("Approved class notes:");

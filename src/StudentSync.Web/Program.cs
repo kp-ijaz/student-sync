@@ -80,7 +80,15 @@ builder.Services.AddRateLimiter(o =>
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     var perMinute = builder.Configuration.GetValue("RateLimits:PublicPagesPerMinute", 300);
     var livePerMinute = builder.Configuration.GetValue("RateLimits:LiveConnectionsPerMinute", 240);
-    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
+    var liveOpen = builder.Configuration.GetValue("RateLimits:LiveConnectionsOpen", 200);
+    // How many live connections one address may hold open at the same time (the per-minute limit below only says
+    // how fast they may be opened). A whole office behind one address fits; tens of thousands held open do not.
+    var openConnections = PartitionedRateLimiter.Create<HttpContext, string>(http =>
+        http.Request.Path.StartsWithSegments("/_blazor") && http.WebSockets.IsWebSocketRequest
+            ? RateLimitPartition.GetConcurrencyLimiter("open|" + (http.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+                _ => new ConcurrencyLimiterOptions { PermitLimit = liveOpen, QueueLimit = 0 })
+            : RateLimitPartition.GetNoLimiter(""));
+    var perVisitor = PartitionedRateLimiter.Create<HttpContext, string>(http =>
     {
         var path = http.Request.Path;
         var isPublicPage = path.StartsWithSegments("/tuition") || path.StartsWithSegments("/enquire")
@@ -90,10 +98,14 @@ builder.Services.AddRateLimiter(o =>
             return RateLimitPartition.GetFixedWindowLimiter(visitor, _ => new FixedWindowRateLimiterOptions { PermitLimit = perMinute, Window = TimeSpan.FromMinutes(1) });
         // Each live page holds a connection and memory on the server, and opening one needs no sign-in (the "not
         // found" page is live). One address may open so many a minute: far above a busy office, far below a flood.
+        // The brand's pictures, the app's manifest and the offline page need no sign-in either.
+        if (path.StartsWithSegments("/brand") || path.Equals("/manifest.webmanifest", StringComparison.OrdinalIgnoreCase) || path.Equals("/offline.html", StringComparison.OrdinalIgnoreCase))
+            return RateLimitPartition.GetFixedWindowLimiter("brand|" + visitor, _ => new FixedWindowRateLimiterOptions { PermitLimit = perMinute * 2, Window = TimeSpan.FromMinutes(1) });
         if (path.StartsWithSegments("/_blazor") && (HttpMethods.IsPost(http.Request.Method) || http.WebSockets.IsWebSocketRequest))
             return RateLimitPartition.GetFixedWindowLimiter("live|" + visitor, _ => new FixedWindowRateLimiterOptions { PermitLimit = livePerMinute, Window = TimeSpan.FromMinutes(1) });
         return RateLimitPartition.GetNoLimiter("");
     });
+    o.GlobalLimiter = PartitionedRateLimiter.CreateChained(perVisitor, openConnections);
 });
 builder.Services.AddScoped<PublicSiteReader>();
 builder.Services.AddSingleton<BrandReader>();
@@ -122,7 +134,7 @@ app.Use(async (ctx, next) =>
     // the one inline block, the import map, carries this request's nonce. Anything injected into a page does not run.
     var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));
     ctx.Items[CspNonce.Key] = nonce;
-    h.ContentSecurityPolicy = $"script-src 'self' https://cdnjs.cloudflare.com 'nonce-{nonce}'; object-src 'none'; base-uri 'self'";
+    h.ContentSecurityPolicy = $"script-src 'self' https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/ 'nonce-{nonce}'; object-src 'none'; base-uri 'self'; form-action 'self'";
     await next();
 });
 app.UseRateLimiter();

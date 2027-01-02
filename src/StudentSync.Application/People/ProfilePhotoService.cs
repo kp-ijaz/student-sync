@@ -13,7 +13,11 @@ namespace StudentSync.Application.People;
 public sealed class ProfilePhotoService(IAppDbContext db, ICurrentUser user, AccessPolicy access, FileService files, IClock clock, AuditService audit)
 {
     public async Task SetOwnAsync(Stream content, string fileName, string contentType, long length, CancellationToken ct)
-        => await ReplaceAsync(await OwnAccountAsync(ct), content, fileName, contentType, length, auditEntity: null, ct);
+    {
+        // A parent's sign-in is read-only and their photo is shown to nobody.
+        if (access.IsParent) throw new ForbiddenException("A parent's account has no photo.");
+        await ReplaceAsync(await OwnAccountAsync(ct), content, fileName, contentType, length, auditEntity: null, ct);
+    }
 
     public async Task RemoveOwnAsync(CancellationToken ct) => await RemoveAsync(await OwnAccountAsync(ct), auditEntity: null, ct);
 

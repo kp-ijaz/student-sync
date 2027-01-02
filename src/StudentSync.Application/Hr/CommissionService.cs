@@ -169,10 +169,17 @@ public sealed class CommissionService(IAppDbContext db, ICurrentUser user, Acces
 
     private static string Describe(CommissionRule r) => $"{(r.Basis == CommissionBasis.PerAdmission ? $"{r.Value:0.##} per admission" : $"{r.Value:0.##}% of first fee")} from {r.StartsOn:yyyy-MM-dd}";
 
+    /// <summary>Nobody but the admin enters, changes or pays a commission that is their own.</summary>
+    private void EnsureNotOwn(Guid payeeId)
+    {
+        if (payeeId == user.UserId && !access.IsAdmin) throw new ForbiddenException("This commission is your own. Ask the admin to enter, change or pay it.");
+    }
+
     /// <summary>A commission entered by hand, for a teacher or staff member.</summary>
     public async Task<Guid> AddAsync(SaveCommissionRequest r, CancellationToken ct)
     {
         access.Require(Permissions.FinanceManage);
+        EnsureNotOwn(r.UserId);
         var name = await db.Users.Where(u => u.Id == r.UserId && u.TenantId == user.TenantId && u.IsActive && PayeeRoles.Contains(u.Role)).Select(u => u.FullName).FirstOrDefaultAsync(ct)
             ?? throw RequestValidationException.For("userId", "Choose a teacher or staff member.");
         try { Expense.Validate(r.Amount); }
@@ -218,6 +225,8 @@ public sealed class CommissionService(IAppDbContext db, ICurrentUser user, Acces
             if (!await db.Users.AnyAsync(u => u.Id == r.UserId && u.TenantId == user.TenantId && u.IsActive && PayeeRoles.Contains(u.Role), ct))
                 throw RequestValidationException.For("userId", "Choose a teacher or staff member.");
         }
+        EnsureNotOwn(c.UserId);
+        EnsureNotOwn(r.UserId);
         var before = $"{c.Amount:0.##} · {c.Reason} · {c.EarnedOn:yyyy-MM-dd}";
         (c.UserId, c.Amount, c.Reason, c.EarnedOn) = (r.UserId, decimal.Round(r.Amount, 2), Text.Required(r.Reason, "reason", 300), day);
         audit.Record("hr.commission_updated", "Commission", id, $"{before} -> {c.Amount:0.##} · {c.Reason} · {c.EarnedOn:yyyy-MM-dd}");
@@ -246,6 +255,7 @@ public sealed class CommissionService(IAppDbContext db, ICurrentUser user, Acces
     {
         access.Require(Permissions.FinanceManage);
         var c = await FindAsync(id, ct);
+        EnsureNotOwn(c.UserId);
         if (c.Status != CommissionStatus.Due) throw new DomainException(c.Status == CommissionStatus.Paid ? "This commission is already paid." : "This commission cannot be paid.", "commission_not_due");
         if (!Enum.IsDefined(r.Method) || r.Method == PaymentMethod.Online) throw RequestValidationException.For("method", "Choose how it was paid.");
         var today = await centre.TodayAsync(ct);

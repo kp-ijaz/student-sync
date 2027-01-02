@@ -268,7 +268,8 @@ public sealed class HrService(IAppDbContext db, ICurrentUser user, AccessPolicy 
         var own = leave.UserId == user.UserId;
         if (!own && !user.Has(Permissions.HrManage)) throw new NotFoundException("Leave");
         if (leave.Status is LeaveStatus.Cancelled or LeaveStatus.Refused) throw new DomainException("This leave is already closed.", "leave_closed");
-        if (!user.Has(Permissions.HrManage) && leave.Status == LeaveStatus.Approved && leave.FromDay <= await centre.TodayAsync(ct))
+        // Nobody changes their own answered leave once it has started, HR & accounts included (only the admin does).
+        if ((!user.Has(Permissions.HrManage) || (own && !access.IsAdmin)) && leave.Status == LeaveStatus.Approved && leave.FromDay <= await centre.TodayAsync(ct))
             throw new DomainException("This leave has started. Ask the office to change it.", "leave_started");
         var before = leave.Status;
         leave.Status = LeaveStatus.Cancelled;

@@ -22,7 +22,7 @@ public static class WebsiteEndpoints
             // Short, so a picture or teacher taken off the website disappears from caches soon.
             http.Response.Headers.CacheControl = "public, max-age=300";
             return Results.File(content, type);
-        });
+        }).RequireRateLimiting("site-images");
 
         var w = api.MapGroup("/institution/website").WithTags("Website").RequirePermission(Permissions.InstitutionSettingsManage);
         w.MapGet("/", (WebsiteService s, CancellationToken ct) => s.EditorAsync(ct));

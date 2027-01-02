@@ -165,6 +165,7 @@ public sealed class ExamService(IAppDbContext db, ICurrentUser user, AccessPolic
                 : throw RequestValidationException.For("teacherId", "Choose the teacher who runs this assessment, or link it to a session or batch.");
         }
 
+        if (!access.IsAdmin) EnsureOpenNoLongerThanTeachersMay(r.OpensAtUtc, r.ClosesAtUtc);
         e.Title = Text.Required(r.Title, "title", 200);
         e.Instructions = Text.Optional(r.Instructions, "instructions", 10_000);
         e.SubjectId = r.SubjectId; e.SessionId = r.SessionId; e.BatchId = r.BatchId;
@@ -219,11 +220,29 @@ public sealed class ExamService(IAppDbContext db, ICurrentUser user, AccessPolic
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>How long a teacher's exam may stay open. (An admin may set a longer one.)</summary>
+    public const int TeacherExamOpenDays = 60;
+
+    private static void EnsureOpenNoLongerThanTeachersMay(DateTime opensAtUtc, DateTime closesAtUtc)
+    {
+        if (closesAtUtc - opensAtUtc > TimeSpan.FromDays(TeacherExamOpenDays))
+            throw RequestValidationException.For("closesAtUtc", $"An exam can stay open for up to {TeacherExamOpenDays} days. Ask the admin for a longer one.");
+    }
+
     public async Task PublishAsync(Guid id, CancellationToken ct)
     {
         var e = await GetManageableExamAsync(id, ct);
         if (e.Status != ExamStatus.Draft) throw new DomainException("Only draft exams can be published.", "exam_published");
         e.ValidateForPublish();
+        // A draft may have waited: its students must still be the teacher's when it goes out, and an exam that stays
+        // open for months would keep their records open as long.
+        if (!access.IsAdmin)
+        {
+            var students = e.Recipients.Select(r => r.StudentId).ToList();
+            if (await access.StudentsTaughtBy(e.TeacherId).CountAsync(x => students.Contains(x), ct) != students.Count)
+                throw RequestValidationException.For("studentIds", "You can only set exams for students you teach.");
+            EnsureOpenNoLongerThanTeachersMay(e.OpensAtUtc, e.ClosesAtUtc);
+        }
         e.Status = ExamStatus.Published;
         audit.Record("exam.published", "Exam", e.Id, e.Title);
         await notify.NotifyAsync(await notify.WithGuardiansAsync(e.Recipients.Select(r => r.StudentId), ct), NotificationType.ExamPublished,

@@ -85,7 +85,20 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
         if (!needs.Any(user.Has)) throw new ForbiddenException("You cannot upload this kind of file.");
     }
 
+    // One upload at a time for a person with a daily allowance: twenty sent at once would each see room left.
+    private static readonly SemaphoreSlim[] AllowanceGates = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
+
     public async Task<FileDto> UploadAsync(Stream content, string fileName, string contentType, long length, FilePurpose purpose, CancellationToken ct)
+    {
+        if (user.Has(Permissions.ContentManage))
+            return await UploadOneAsync(content, fileName, contentType, length, purpose, ct);
+        var gate = AllowanceGates[(user.UserId.GetHashCode() & int.MaxValue) % AllowanceGates.Length];
+        await gate.WaitAsync(ct);
+        try { return await UploadOneAsync(content, fileName, contentType, length, purpose, ct); }
+        finally { gate.Release(); }
+    }
+
+    private async Task<FileDto> UploadOneAsync(Stream content, string fileName, string contentType, long length, FilePurpose purpose, CancellationToken ct)
     {
         if (tenant.TenantId is not { } tenantId) throw new ForbiddenException("Files belong to an institution.");
         if (!Rules.TryGetValue(purpose, out var rule)) throw RequestValidationException.For("purpose", "Unsupported upload purpose.");
@@ -118,6 +131,9 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
         }
         // A full disk stops the database, so an upload that would not leave room is refused before a byte is written.
         if (!HasRoomFor(length, storage.FreeBytes))
+            throw new Domain.Common.DomainException("The server is short of space for files. Please tell the centre's admin; nothing was uploaded.", "storage_full");
+        // The file is checked in the server's temporary folder first, which can be another disk.
+        if (TempFreeBytes() is { } tempFree && tempFree < length + TempReserveBytes)
             throw new Domain.Common.DomainException("The server is short of space for files. Please tell the centre's admin; nothing was uploaded.", "storage_full");
         var safeName = Path.GetFileName(fileName).Trim();
         if (safeName.Length is 0 or > 200) safeName = "file";
@@ -169,10 +185,24 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
                 UploadedByUserId = user.UserId,
             };
             db.Files.Add(file);
-            await db.SaveChangesAsync(ct);
+            try { await db.SaveChangesAsync(ct); }
+            catch
+            {
+                // Not recorded (the sender gave up, or the database refused): the stored bytes would be left with no owner.
+                try { await storage.DeleteAsync(key, CancellationToken.None); } catch (IOException) { }
+                throw;
+            }
             return new FileDto(file.Id, file.FileName, file.ContentType, file.SizeBytes);
         }
         finally { File.Delete(temp); }
+    }
+
+    private const long TempReserveBytes = 200_000_000;
+
+    private static long? TempFreeBytes()
+    {
+        try { return new DriveInfo(Path.GetTempPath()).AvailableFreeSpace; }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>Validates that files were uploaded by the caller for this purpose before they are attached to a record.</summary>

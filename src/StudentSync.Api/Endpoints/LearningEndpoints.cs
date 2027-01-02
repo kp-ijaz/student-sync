@@ -121,7 +121,8 @@ public static class LearningEndpoints
         {
             var (stream, name, type, length) = await Read(file);
             await using (stream) return new IdResponse(await s.CreateFileMaterialAsync(stream, name, type, length, title, description, sessionId, subjectId, chapterId, batchId, availableOffline ?? false, ct));
-        }).DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(60_000_000)); // a material may be 50 MB; the default limit is about 28 MB
+        }).DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(60_000_000)) // a material may be 50 MB; the default limit is about 28 MB
+            .RequirePermission(Permissions.ContentManage); // before the file is read, as for recordings
         m.MapPut("/{id:guid}", async (Guid id, UpdateMaterialRequest r, ContentService s, CancellationToken ct) => { await s.UpdateMaterialAsync(id, r, ct); return Results.NoContent(); });
         m.MapDelete("/{id:guid}", async (Guid id, ContentService s, CancellationToken ct) => { await s.DeleteMaterialAsync(id, ct); return Results.NoContent(); });
 
@@ -257,7 +258,7 @@ public static class LearningEndpoints
         m.MapPost("/devices", async (RegisterDeviceRequest r, NotificationQueryService s, CancellationToken ct) => { await s.RegisterDeviceAsync(r, ct); return Results.NoContent(); });
         m.MapGet("/notifications/push", (NotificationQueryService s) => s.PushSetup());
         m.MapGet("/notifications/reach", (NotificationQueryService s, CancellationToken ct) => s.ReachAsync(ct));
-        m.MapPost("/notifications/push/test", (NotificationQueryService s, CancellationToken ct) => s.SendTestAsync(ct));
+        m.MapPost("/notifications/push/test", (NotificationQueryService s, CancellationToken ct) => s.SendTestAsync(ct)).RequireRateLimiting("ai");
         // A browser subscription's token is a web address, which does not fit in a path.
         m.MapPost("/devices/remove", async (UnregisterDeviceRequest r, NotificationQueryService s, CancellationToken ct) => { await s.UnregisterDeviceAsync(r.Token ?? "", ct); return Results.NoContent(); });
         m.MapDelete("/devices/{token}", async (string token, NotificationQueryService s, CancellationToken ct) => { await s.UnregisterDeviceAsync(token, ct); return Results.NoContent(); });

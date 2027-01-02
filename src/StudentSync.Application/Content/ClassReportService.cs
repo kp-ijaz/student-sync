@@ -125,7 +125,7 @@ public sealed class ClassReportService(IAppDbContext db, ICurrentUser user, Acce
                join s in db.Sessions on r.SessionId equals s.Id
                orderby s.StartUtc descending
                select new FamilyClassReportDto(s.Id, s.StartUtc, db.Subjects.Where(x => x.Id == s.SubjectId).Select(x => x.Name).FirstOrDefault(),
-                   db.Chapters.Where(c => c.Id == r.ChapterId).Select(c => c.Title).FirstOrDefault(), s.Teacher!.User!.FullName, r.Covered, r.Homework, r.NextSteps,
+                   db.Chapters.Where(c => c.Id == r.ChapterId).Select(c => c.Title).FirstOrDefault(), s.Teacher!.Status == Domain.People.PersonStatus.Archived ? DeletedPeople.TeacherName : s.Teacher.User!.FullName, r.Covered, r.Homework, r.NextSteps,
                    r.UnderstandingStudentId == studentId ? r.Understanding : null,
                    r.UnderstandingStudentId == studentId ? r.QuickCheckScore : null, r.UnderstandingStudentId == studentId ? r.QuickCheckOutOf : null))
             .Take(take).ToListAsync(ct);

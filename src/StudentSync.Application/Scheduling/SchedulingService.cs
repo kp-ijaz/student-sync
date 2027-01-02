@@ -708,12 +708,19 @@ public sealed class SchedulingService(
     /// decided per class: the teacher named in the request for every class when one is named, otherwise each class keeps
     /// its own. Clashes, history, audit and notifications all follow that per-class teacher.
     /// </remarks>
+    /// <summary>How long after a class ended its teacher may still move it (a forgotten reschedule, not a way back to a former student).</summary>
+    public const int TeacherMovesPastClassDays = 7;
+
     public async Task<RescheduleSessionResponse> ChangeAsync(Guid id, RescheduleSessionRequest r, CancellationToken ct, bool sameTeacherOnly = false)
     {
         var s = await access.GetManageableSessionAsync(id, ct, includeParticipants: true);
         RowVersions.Apply(db, s, r.RowVersion);
         if (r.DurationMinutes is < 15 or > 720) throw RequestValidationException.For("durationMinutes", "Duration must be between 15 and 720 minutes.");
         if (!ZonedTime.TryFind(r.TimeZoneId, out _)) throw RequestValidationException.For("timeZoneId", "Choose a valid time zone.");
+        // A class from long ago is not a teacher's to move: moved into the future it would count as a class that is
+        // coming up and open the student's record again. The office moves it, or books a new class.
+        if (!user.Has(Permissions.SessionsManageAll) && s.EndUtc < clock.UtcNow.AddDays(-TeacherMovesPastClassDays))
+            throw new DomainException("This class was a while ago. Ask the office to move it, or to add a new class.", "class_in_past");
         var reason = Text.Optional(r.Reason, "reason", 500);
         var warnings = new List<string>();
 
@@ -1032,6 +1039,9 @@ public sealed class SchedulingService(
         var cancelledBy = await CancelledByAsync(targets.Select(t => t.Id).ToList(), ct);
         if (!MayRestore(s, cancelledBy)) throw new ForbiddenException("This class was cancelled by the office. Ask the office to put it back.");
         targets = targets.Where(t => MayRestore(t, cancelledBy)).ToList();
+        // Putting a class back books it again: a teacher does that for their own students only, as for a new class.
+        if (!user.Has(Permissions.SessionsManageAll))
+            await access.EnsureMayBookAsync(targets.SelectMany(t => t.Participants.Select(p => p.StudentId)).Distinct().ToList(), "id", ct);
         var targetIds = targets.Select(t => t.Id).ToList();
 
         // The people must still be here: a class is never put back for someone who was deleted, has left or is on hold.
@@ -1235,7 +1245,7 @@ public sealed class SchedulingService(
         return sb.ToString();
     }
 
-    private static string IcsEscape(string s) => s.Replace("\\", "\\\\").Replace(";", "\\;").Replace(",", "\\,").Replace("\n", "\\n");
+    private static string IcsEscape(string s) => s.Replace("\\", "\\\\").Replace(";", "\\;").Replace(",", "\\,").Replace("\r\n", "\n").Replace("\r", "\n").Replace("\n", "\\n");
 
     public static string DescribeLocal(DateTime utc, string timeZoneId)
         => $"{ZonedTime.ToLocal(utc, timeZoneId):ddd d MMM yyyy, HH:mm} ({timeZoneId})";

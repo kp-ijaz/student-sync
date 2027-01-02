@@ -128,7 +128,7 @@ public sealed class FeeService(IAppDbContext db, ICurrentUser user, AccessPolicy
         var items = rows.Take(limit).Where(r => people.ContainsKey(r.StudentId)).Select(r =>
         {
             var p = people[r.StudentId];
-            return new FeeDueItemDto(r.StudentId, p.FullName, p.StudentCode, photos.For(p.PhotoFileId), r.Due, r.DueOn, r.OverdueDays, r.Left, p.Status);
+            return new FeeDueItemDto(r.StudentId, p.FullName, p.StudentCode, access.IsAdmin ? photos.For(p.PhotoFileId) : null, r.Due, r.DueOn, r.OverdueDays, r.Left, p.Status);
         }).ToList();
 
         return new FeesDueDto(currency, rows.Sum(r => r.Due), rows.Count(r => r.Due > 0), rows.Count(r => r.OverdueDays > 0), rows.Count(r => r.Active && r.Left <= LowHoursAt),

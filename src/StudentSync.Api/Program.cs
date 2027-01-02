@@ -119,6 +119,12 @@ builder.Services.AddRateLimiter(o =>
     // whole site rather than per person; pages are also cached for a short while by the web app.
     o.AddPolicy("site", http => RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("RateLimits:SitePerMinute", 6000), Window = TimeSpan.FromMinutes(1) }));
+    // Pictures of the public website are fetched by visitors' browsers straight from this host: per visitor.
+    o.AddPolicy("site-images", http => RateLimitPartition.GetFixedWindowLimiter("img|" + (http.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("RateLimits:SiteImagesPerMinute", 600), Window = TimeSpan.FromMinutes(1) }));
+    // The readiness check asks the database each time: the platform calls it now and then, nobody needs it in a loop.
+    o.AddPolicy("health", http => RateLimitPartition.GetFixedWindowLimiter("health|" + (http.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy("ai", http => RateLimitPartition.GetFixedWindowLimiter(http.User.FindFirst("sub")?.Value ?? "anon",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
 });
@@ -143,6 +149,23 @@ var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeader
 foreach (var (prefix, length) in new[] { ("10.0.0.0", 8), ("172.16.0.0", 12), ("192.168.0.0", 16), ("fc00::", 7) })
     forwarded.KnownIPNetworks.Add(new System.Net.IPNetwork(System.Net.IPAddress.Parse(prefix), length));
 app.UseForwardedHeaders(forwarded);
+
+// A request body is read into memory before anything looks at it. Addresses that need no sign-in take a few kilobytes
+// (an email and a password, a token, a gateway's notice); every other body that is not a file upload is JSON of modest
+// size. File uploads (multipart) keep the limits set on their own addresses.
+app.Use((http, next) =>
+{
+    var path = http.Request.Path;
+    long? most = path.StartsWithSegments("/api/v1/auth") || path.StartsWithSegments("/api/v1/public") ? 64_000
+        : path.StartsWithSegments("/api/v1/webhooks") ? 512_000
+        : http.Request.HasFormContentType ? null : 4_000_000;
+    if (most is { } bytes)
+    {
+        if (http.Request.ContentLength > bytes) { http.Response.StatusCode = StatusCodes.Status413PayloadTooLarge; return Task.CompletedTask; }
+        if (http.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = bytes;
+    }
+    return next(http);
+});
 
 // ---------- Command-line maintenance commands ----------
 // push-keys: prints a new key pair for push notifications (Push__Vapid__PublicKey / PrivateKey). Needs no database.
@@ -189,8 +212,9 @@ if (!app.Environment.IsProduction())
     app.UseSwaggerUI(o => { o.SwaggerEndpoint("/openapi/v1.json", "BellMates API v1"); o.DocumentTitle = "BellMates API"; });
 }
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
-app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") }).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") }).AllowAnonymous().RequireRateLimiting("health");
 app.MapHub<NotificationHub>("/hubs/notifications");
+app.Services.GetRequiredService<StudentSync.Infrastructure.Identity.AccountAccess>().SessionsEnded += NotificationHub.CloseFor;
 
 if (jobsMode != "Inline")
 {

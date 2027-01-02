@@ -200,8 +200,12 @@ public sealed class HrAccountsTests(ApiFixture api)
         Assert.Empty((await hr.Get<FinanceEntriesDto>($"finance/entries?kind=Expense&search=C-{tag}&from={Today:yyyy-MM-dd}&to={Today:yyyy-MM-dd}")).Page.Items);
         Assert.Contains((await hr.Get<CommissionsDto>("hr/commissions?status=Due")).Items, c => c.Id == commission.Id);
 
-        // Reopening the lead cancels the unpaid commission.
-        await marketer.Put($"marketing/leads/{lead}", new SaveLeadRequest($"Commission {tag}", "+91 90000 22222", LeadSource.WalkIn, AssignedToUserId: marketerId, Status: LeadStatus.Contacted));
+        // Reopening the lead cancels the unpaid commission. Once the lead is linked to the admitted student that is the
+        // admin's to do: the marketing owner cannot reopen it (or hand it to somebody else) themselves.
+        var reopen = new SaveLeadRequest($"Commission {tag}", "+91 90000 22222", LeadSource.WalkIn, AssignedToUserId: marketerId, Status: LeadStatus.Contacted);
+        Assert.Equal(HttpStatusCode.Forbidden, (await marketer.PutRaw($"marketing/leads/{lead}", reopen)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await marketer.DeleteRaw($"marketing/leads/{lead}")).StatusCode);
+        await admin.Put($"marketing/leads/{lead}", reopen);
         Assert.Equal(CommissionStatus.Cancelled, (await hr.Get<CommissionsDto>("hr/commissions")).Items.Single(c => c.Id == commission.Id).Status);
 
         // A commission added by hand for a teacher, cancelled with a reason.

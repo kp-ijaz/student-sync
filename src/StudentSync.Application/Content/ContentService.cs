@@ -331,7 +331,11 @@ public sealed class ContentService(
         string method;
         if (access.IsStudent && r.StudentId == user.UserId) method = "Student in app";
         else if (access.IsParent && (await access.ChildIdsAsync(ct)).Contains(r.StudentId)) method = "Guardian in app";
-        else if (access.CanManageSession(s)) method = "Recorded by staff from signed form";
+        // From a signed paper form: recorded by the office, not by the teacher who wants to record the class.
+        else if (access.IsAdmin) method = "Recorded by staff from signed form";
+        // The teacher of the class may only record that consent was taken back (that can never open anything).
+        else if (access.CanManageSession(s) && !r.Granted) method = "Withdrawal recorded by the teacher";
+        else if (access.CanManageSession(s)) throw new ForbiddenException("Consent is given by the student or their guardian, or recorded by the office from a signed form.");
         else throw new ForbiddenException();
         db.Consents.Add(new ConsentRecord
         {

@@ -227,6 +227,24 @@ First verify compatibility with the existing repository and the master specifica
   removed nightly (`OldRecords`; the audit log is never purged). The email of a failed sign-in goes back to the form
   in a two-minute cookie, **never in the address**. An institute's mail server must be on the public internet. One
   address may open 240 live connections a minute. Covered by `SmallNotesTests`.
+  **Second check (2027-01-02, "fix all the issues the audits find"):** a sign-in try is counted *before* the password
+  is checked and given back when it is right (`SignInAttempts.Begin`/`Succeeded`), so tries sent together cannot pass
+  the limit; while an account waits for everybody, an address its owner signed in from in the last 90 days still gets
+  in. Emails over 256 and passwords over 200 characters are refused before anything is remembered. Requests without
+  a file are small: 64 KB for sign-in and the public addresses, 512 KB for payment webhooks, 4 MB elsewhere. The API
+  host serves nothing of `/api/v1/public` to the outside but the website's pictures (the web app reads the rest over
+  the private network and keeps it for a minute). The script policy names the maths library's folder, not the whole
+  CDN, and forms post to the site only. A changed password, a switched-off account and a new password from the admin
+  end every other sign-in at once and for good (`AppUser.SessionsEndedAtUtc`, also after a restart) and close the
+  person's live connections. One person keeps 20 devices and 20 live connections, and asks the assistant 50 times a
+  day. A teacher moves a class that ended more than 7 days ago only through the admin, restores a class only for a
+  student they may book, keeps an exam open 60 days at most and publishes it only to their own students. **Consent
+  is the family's:** a teacher may record that it was taken back, never that it was given (the admin records a signed
+  form). Student photos are not shown on the accounts team's fee list. Nobody but the admin enters, changes or pays
+  their own commission, cancels their own approved leave once it has started, or changes the owner or status of a
+  lead linked to an admitted student. A parent cannot set a photo. `/plans` is the admin's. Notes never carry
+  styles other than a table column's alignment, a calendar file never a bare line break, a spreadsheet cell never a
+  formula hidden behind invisible or full-width characters. Covered by `SecondCheckTests`.
 - **Student status "On hold" (owner decision 2026-11-24):** a paused student keeps their sign-in and stays on the fee
   lists, but cannot be booked into new classes until set Active again.
 - **Deleted students and teachers (owner decision 2026-11-24):** deleting someone with records sets them to "Deleted"

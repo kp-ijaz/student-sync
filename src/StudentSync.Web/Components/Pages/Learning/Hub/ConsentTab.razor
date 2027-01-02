@@ -21,20 +21,23 @@
                             {
                                 <td data-label="@type">
                                     <span class="badge @(value == true ? "green" : value == false ? "red" : "slate")">@(value == true ? "Granted" : value == false ? "Declined" : "Not given")</span>
-                                    <button class="btn btn-ghost btn-sm" @onclick="() => Give(s.StudentId, type, value != true)">@(value == true ? "Withdraw" : "Grant")</button>
+                                    @* Granting is the family's, or the office's from a signed form; the teacher of the class may only record a withdrawal. *@
+                                    @if (value == true || MayGrant(s.StudentId)) { <button class="btn btn-ghost btn-sm" @onclick="() => Give(s.StudentId, type, value != true)">@(value == true ? "Withdraw" : "Grant")</button> }
                                 </td>
                             }
                         </tr>
                     }
                 </tbody>
             </table></div>
-            @if (Session.CanManage) { <p class="caption" style="margin-top:12px">Staff may record consent collected on a signed form; the method and your name are stored with each record.</p> }
+            @if (Me.Role == UserRole.InstitutionAdmin) { <p class="caption" style="margin-top:12px">The office may record consent collected on a signed form; the method and your name are stored with each record.</p> }
+            else if (Session.CanManage) { <p class="caption" style="margin-top:12px">Consent is given by the student or their guardian in the app, or recorded by the office from a signed form. You can record that it was withdrawn.</p> }
         }
     </DataView>
 </div>
 
 @code {
     [Parameter, EditorRequired] public SessionDetailDto Session { get; set; } = default!;
+    private bool MayGrant(Guid studentId) => Me.Role == UserRole.InstitutionAdmin || Me.Id == studentId;
     private ConsentStatusDto? _c;
     private ApiException? _error;
     protected override Task OnInitializedAsync() => Load();

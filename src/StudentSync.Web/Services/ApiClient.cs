@@ -43,7 +43,8 @@ public sealed record SessionTokens(string AccessToken, DateTime AccessExpiresUtc
 public sealed class SessionStore(IDistributedCache cache, IDataProtectionProvider dataProtection)
 {
     private readonly IDataProtector _protector = dataProtection.CreateProtector("StudentSync.Web.SessionStore.v1");
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new();
+    // A fixed set of locks shared by all sessions: one per session would grow for as long as the server runs.
+    private static readonly SemaphoreSlim[] Locks = [.. Enumerable.Range(0, 256).Select(_ => new SemaphoreSlim(1, 1))];
     public static readonly JsonSerializerOptions Json = CreateJson();
 
     private static JsonSerializerOptions CreateJson()
@@ -66,7 +67,7 @@ public sealed class SessionStore(IDistributedCache cache, IDataProtectionProvide
 
     public Task RemoveAsync(string sid) => cache.RemoveAsync(Key(sid));
 
-    public static SemaphoreSlim LockFor(string sid) => Locks.GetOrAdd(sid, _ => new SemaphoreSlim(1, 1));
+    public static SemaphoreSlim LockFor(string sid) => Locks[(sid.GetHashCode() & int.MaxValue) % Locks.Length];
 
     private static string Key(string sid) => "ss-session:" + sid;
 }

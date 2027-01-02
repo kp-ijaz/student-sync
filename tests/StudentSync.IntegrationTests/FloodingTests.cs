@@ -89,12 +89,12 @@ public class FloodingTests(ApiFixture api)
         const string email = "SOMEONE@HORIZON.EXAMPLE.TEST";
 
         // One address is stopped at its own limit and never reaches the account's.
-        for (var i = 0; i < 40; i++) if (!attempts.MustWait(email, "203.0.113.1")) attempts.Failed(email, "203.0.113.1");
+        for (var i = 0; i < 40; i++) attempts.Begin(email, "203.0.113.1");
         Assert.True(attempts.MustWait(email, "203.0.113.1"));
         Assert.False(attempts.MustWait(email, "198.51.100.1"));
 
         // Guessing from many addresses at once: everybody waits for that email, for a quarter of an hour.
-        for (var i = 0; i < SignInAttempts.PerAccount; i++) attempts.Failed(email, $"192.0.2.{i}");
+        for (var i = 0; i < SignInAttempts.PerAccount; i++) attempts.Begin(email, $"192.0.2.{i}");
         Assert.True(attempts.MustWait(email, "198.51.100.1"));
         Assert.False(attempts.MustWait("OTHER@HORIZON.EXAMPLE.TEST", "198.51.100.1"));
         clock.UtcNow += SignInAttempts.Wait + TimeSpan.FromSeconds(1);

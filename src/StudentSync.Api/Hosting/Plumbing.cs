@@ -105,10 +105,34 @@ public sealed class SecurityHeaders(RequestDelegate next)
 [Authorize]
 public sealed class NotificationHub(ICurrentUser user) : Hub
 {
+    /// <summary>Most live connections one person may hold (phone, tablet, a few browser tabs).</summary>
+    public const int PerPerson = 20;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, System.Collections.Concurrent.ConcurrentDictionary<string, HubCallerContext>> Open = new();
+
     public override async Task OnConnectedAsync()
     {
+        var mine = Open.GetOrAdd(user.UserId, _ => new());
+        if (mine.Count >= PerPerson) { Context.Abort(); return; }
+        mine[Context.ConnectionId] = Context;
         await Groups.AddToGroupAsync(Context.ConnectionId, GroupFor(user.UserId));
         await base.OnConnectedAsync();
+    }
+
+    public override Task OnDisconnectedAsync(Exception? exception)
+    {
+        if (Open.TryGetValue(user.UserId, out var mine))
+        {
+            mine.TryRemove(Context.ConnectionId, out _);
+            if (mine.IsEmpty) Open.TryRemove(new KeyValuePair<Guid, System.Collections.Concurrent.ConcurrentDictionary<string, HubCallerContext>>(user.UserId, mine));
+        }
+        return base.OnDisconnectedAsync(exception);
+    }
+
+    /// <summary>Closes every live connection of a person whose sessions were ended (account switched off, new password).</summary>
+    public static void CloseFor(Guid userId)
+    {
+        if (!Open.TryGetValue(userId, out var mine)) return;
+        foreach (var connection in mine.Values) connection.Abort();
     }
 
     public static string GroupFor(Guid userId) => $"user:{userId:N}";

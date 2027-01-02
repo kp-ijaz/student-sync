@@ -42,6 +42,13 @@ http://{$API_HOST}:8080 {
 	# sends enquiries itself, with the form's checks; nobody else has a reason to call it).
 	@private path /swagger* /openapi* /hangfire* /api/v1/public/enquiry*
 	respond @private 404
+	# The website's and the brand's public data are read by the web app over the private network, which keeps a copy
+	# for a short while. From outside only the website's pictures are needed (the pages link to them here).
+	@public_data {
+		path /api/v1/public/sites /api/v1/public/brand /api/v1/public/brand/* /api/v1/public/site/*
+		not path /api/v1/public/site/*/images/*
+	}
+	respond @public_data 404
 	# Browsers are told to use HTTPS for this host as well (the web app says so itself for its hosts).
 	header Strict-Transport-Security "max-age=2592000"
 	import to {$API_UPSTREAM}

@@ -45,8 +45,17 @@ public sealed class MessagingService(IAppDbContext db, ICurrentUser user, Access
             .Select(u => new ContactDto(u.Id, u.FullName, u.Role.ToString(), null)).ToListAsync(ct);
     }
 
-    private IQueryable<Guid> TeachersOf(ICollection<Guid> studentIds) =>
-        db.SessionParticipants.Where(p => studentIds.Contains(p.StudentId) && p.Status == ParticipantStatus.Active && p.Session!.Status != SessionStatus.Cancelled)
+    /// <summary>A student's teachers, by the same window as a teacher's students (AccessPolicy.TeachingWindowDays): not every teacher they ever had.</summary>
+    private IQueryable<Guid> TeachersOf(ICollection<Guid> studentIds)
+    {
+        var since = clock.UtcNow.AddDays(-AccessPolicy.TeachingWindowDays);
+        var until = clock.UtcNow.AddDays(AccessPolicy.TeachingWindowDays);
+        return TeachersOf(studentIds, since, until);
+    }
+
+    private IQueryable<Guid> TeachersOf(ICollection<Guid> studentIds, DateTime since, DateTime until) =>
+        db.SessionParticipants.Where(p => studentIds.Contains(p.StudentId) && p.Status == ParticipantStatus.Active && p.Session!.Status != SessionStatus.Cancelled
+                                          && p.Session.EndUtc >= since && p.Session.StartUtc <= until)
             .Select(p => p.Session!.TeacherId)
             .Union(db.BatchEnrolments.Where(e => studentIds.Contains(e.StudentId) && e.Status == EnrolmentStatus.Active).Select(e => e.Batch!.TeacherId))
             .Union(db.ArrangementStudents.Where(a => studentIds.Contains(a.StudentId) && a.Status == EnrolmentStatus.Active)

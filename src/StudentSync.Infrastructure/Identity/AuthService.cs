@@ -33,7 +33,7 @@ public sealed class AuthException(string message, string code, int status = 401)
     public int Status { get; } = status;
 }
 
-public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOptions<JwtOptions> options, IClock clock, ICurrentUser current, PhotoUrls photos, SignInAttempts attempts)
+public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOptions<JwtOptions> options, IClock clock, ICurrentUser current, PhotoUrls photos, SignInAttempts attempts, AccountAccess access)
 {
     private readonly JwtOptions _jwt = options.Value;
 
@@ -47,11 +47,16 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
         const string wait = "Too many failed attempts. Try again in 15 minutes.";
         // PostgreSQL text cannot hold a zero character; no real email or password has one.
         if (email.Contains('\0') || r.Password.Contains('\0')) throw new AuthException("The email or password is incorrect.", "invalid_credentials");
+        // Nothing this long is a real email or password; it is refused before anything is remembered or hashed.
+        if (email.Length > SignInAttempts.MaxEmailLength || r.Password.Length > MaxPasswordLength) throw new AuthException("The email or password is incorrect.", "invalid_credentials");
         var normalized = users.NormalizeEmail(email) ?? email.ToUpperInvariant();
         // Asked before anything is looked up, and counted for emails nobody has too, so the answer never shows whether
         // an email exists. The wait is this visitor's own (see SignInAttempts): a stranger's wrong passwords do not
         // keep the owner of the account out.
-        if (attempts.MustWait(normalized, ip)) throw new AuthException(wait, "locked_out", 423);
+        // The try is counted now, before the password is checked (tries sent together cannot slip past), and given
+        // back when the password is right.
+        var attempt = attempts.Begin(normalized, ip);
+        if (attempt == SignInAttempts.Try.VisitorWaits) throw new AuthException(wait, "locked_out", 423);
         var candidates = await db.Users.Where(u => u.NormalizedEmail == normalized).ToListAsync(ct);
         if (!string.IsNullOrWhiteSpace(r.InstitutionCode))
         {
@@ -68,13 +73,20 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
         if (user is null)
         {
             // Do the same work as for a real account, so the time taken does not show that the email is unknown.
+            if (attempt == SignInAttempts.Try.AccountWaits) throw new AuthException(wait, "locked_out", 423);
             users.PasswordHasher.VerifyHashedPassword(new AppUser(), NobodysPassword.Value, r.Password);
-            attempts.Failed(normalized, ip);
             throw new AuthException(invalid, "invalid_credentials");
+        }
+        // Wrong passwords from many addresses make the account wait for everybody, except for an address its owner
+        // has signed in from before (home, the centre): guessing from elsewhere cannot keep the owner out.
+        if (attempt == SignInAttempts.Try.AccountWaits)
+        {
+            var since = clock.UtcNow.AddDays(-KnownAddressDays);
+            var known = ip is not null && await db.AuditLogs.AnyAsync(a => a.UserId == user.Id && a.Action == "auth.login" && a.IpAddress == ip && a.CreatedAtUtc >= since, ct);
+            if (!known) throw new AuthException(wait, "locked_out", 423);
         }
         if (!await users.CheckPasswordAsync(user, r.Password))
         {
-            attempts.Failed(normalized, ip);
             await AuditAsync(user, "auth.login_failed", ip, ct);
             throw new AuthException(invalid, "invalid_credentials");
         }
@@ -100,6 +112,10 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
         return response;
     }
 
+    public const int MaxPasswordLength = 200;
+    /// <summary>How long an address counts as one the account's owner signs in from (see LoginAsync).</summary>
+    public const int KnownAddressDays = 90;
+
     /// <summary>A password hash that belongs to nobody: checked when the email is unknown (see LoginAsync).</summary>
     private static readonly Lazy<string> NobodysPassword = new(() =>
         new PasswordHasher<AppUser>().HashPassword(new AppUser(), Convert.ToHexString(RandomNumberGenerator.GetBytes(24))));
@@ -122,6 +138,8 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
         if (token.ExpiresAtUtc <= now) throw new AuthException("Your session has expired. Please sign in again.", "invalid_refresh_token");
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == token.UserId, ct);
         if (user is null || !user.IsActive) throw new AuthException("Your account is not active.", "invalid_refresh_token");
+        // A session from before the account's sessions were ended (new password, switched off and on again) is not renewed.
+        if (user.SessionsEndedAtUtc is { } ended && token.CreatedAtUtc < ended) throw new AuthException("Your session has expired. Please sign in again.", "invalid_refresh_token");
         await EnsureTenantActiveAsync(user, ct);
 
         // One renewal per token: two requests that arrive together must not both get a new session. The token is
@@ -153,10 +171,11 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
             throw RequestValidationException.For("newPassword", "Choose a password that is different from the current one.");
         // Somebody at an unlocked device must not be able to guess the current password: five wrong tries, then a wait.
         var tries = $"change-password|{user.Id:N}";
-        if (attempts.MustWait(tries, null)) throw new AuthException("Too many wrong tries. Try again in 15 minutes.", "locked_out", 423);
+        if ((r.CurrentPassword?.Length ?? 0) > MaxPasswordLength || (r.NewPassword?.Length ?? 0) > MaxPasswordLength)
+            throw RequestValidationException.For("newPassword", $"A password can be up to {MaxPasswordLength} characters.");
+        if (attempts.Begin(tries, null) != SignInAttempts.Try.Allowed) throw new AuthException("Too many wrong tries. Try again in 15 minutes.", "locked_out", 423);
         if (!await users.CheckPasswordAsync(user, r.CurrentPassword ?? ""))
         {
-            attempts.Failed(tries, null);
             await AuditAsync(user, "auth.password_change_refused", current.IpAddress, ct);
             throw RequestValidationException.For("currentPassword", "The current password is not right.");
         }
@@ -166,6 +185,8 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
             throw new RequestValidationException(new Dictionary<string, string[]> { ["newPassword"] = result.Errors.Select(e => e.Description).ToArray() });
         user.MustChangePassword = false;
         user.TemporaryPasswordSetAtUtc = null;
+        // Every other device is out at once (a session somebody else holds does not get another quarter of an hour).
+        user.SessionsEndedAtUtc = access.EndSessions(user.Id);
         await users.UpdateAsync(user);
         // Sign out every other session.
         await db.RefreshTokens.Where(t => t.UserId == user.Id && t.RevokedAtUtc == null)
@@ -322,7 +343,7 @@ public sealed class UserAccountService(UserManager<AppUser> users, AppDbContext 
     {
         var user = await db.Users.FirstAsync(u => u.Id == userId, ct);
         user.IsActive = active;
-        if (!active) access.EndSessions(userId); // the sign-ins already out there stop at once, not when they run out
+        if (!active) user.SessionsEndedAtUtc = access.EndSessions(userId); // the sign-ins already out there stop at once, not when they run out
         if (!active)
             await db.RefreshTokens.Where(t => t.UserId == userId && t.RevokedAtUtc == null)
                 .ExecuteUpdateAsync(u => u.SetProperty(t => t.RevokedAtUtc, clock.UtcNow).SetProperty(t => t.RevokedReason, "deactivated"), ct);
@@ -349,9 +370,9 @@ public sealed class UserAccountService(UserManager<AppUser> users, AppDbContext 
         user.TemporaryPasswordSetAtUtc = clock.UtcNow;
         await users.ResetAccessFailedCountAsync(user);
         await users.SetLockoutEndDateAsync(user, null);
+        user.SessionsEndedAtUtc = access.EndSessions(userId); // whoever was signed in with the old password is out now
         await users.UpdateAsync(user);
         if (user.NormalizedEmail is { } email) attempts.Forgive(email);
-        access.EndSessions(userId); // whoever was signed in with the old password is out now
         await db.RefreshTokens.Where(t => t.UserId == userId && t.RevokedAtUtc == null)
             .ExecuteUpdateAsync(u => u.SetProperty(t => t.RevokedAtUtc, clock.UtcNow).SetProperty(t => t.RevokedReason, "password_reset"), ct);
         return password;

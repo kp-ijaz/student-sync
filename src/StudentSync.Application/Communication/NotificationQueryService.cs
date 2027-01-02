@@ -82,6 +82,8 @@ public sealed class NotificationQueryService(IAppDbContext db, ICurrentUser user
     /// Remembers a device for the signed-in person. A device has one owner: registering it again (someone else signs
     /// in on the same phone) moves it, so nobody receives the previous person's notifications.
     /// </summary>
+    public const int DevicesPerPerson = 20;
+
     public async Task RegisterDeviceAsync(RegisterDeviceRequest r, CancellationToken ct)
     {
         var token = Text.Required(r.Token, "token", 1000);
@@ -108,7 +110,15 @@ public sealed class NotificationQueryService(IAppDbContext db, ICurrentUser user
             if (updated > 0) return;
             var d = new DeviceRegistration { UserId = me, Platform = platform, Token = token, P256dh = p256dh, Auth = auth, RegisteredAtUtc = now, LastSeenAtUtc = now };
             db.Devices.Add(d);
-            try { await db.SaveChangesAsync(ct); return; }
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                // A person has a handful of devices. Beyond that the ones not seen for longest go, so nobody can pile
+                // up thousands of made-up ones that every notification would then be sent to.
+                var extra = await db.Devices.Where(x => x.UserId == me).OrderByDescending(x => x.LastSeenAtUtc).Skip(DevicesPerPerson).Select(x => x.Id).ToListAsync(ct);
+                if (extra.Count > 0) await db.Devices.Where(x => extra.Contains(x.Id)).ExecuteDeleteAsync(ct);
+                return;
+            }
             catch (DbUpdateException) when (attempt == 0) { db.Devices.Remove(d); } // the other tab added it: update it
         }
     }

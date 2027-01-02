@@ -65,7 +65,10 @@ public static class CoreEndpoints
         p.MapGet("/audit", ([AsParameters] AuditQuery q, PlatformService s, CancellationToken ct) => s.AuditAsync(q, null, ct)).RequirePermission(Permissions.PlatformAuditView);
         p.MapGet("/flags", (PlatformService s, CancellationToken ct) => s.FlagsAsync(ct));
         p.MapPut("/flags/{id:guid}", async (Guid id, SetFeatureFlagRequest r, PlatformService s, CancellationToken ct) => { await s.SetFlagAsync(id, r, ct); return Results.NoContent(); });
-        api.MapGet("/plans", (PlatformService s, CancellationToken ct) => s.PlansAsync(ct)).WithTags("Platform administration");
+        // Plan names and limits: for whoever manages the institute's settings or the platform's plans, nobody else.
+        api.MapGet("/plans", (PlatformService s, ICurrentUser u, CancellationToken ct) =>
+            u.Has(Permissions.InstitutionSettingsManage) || u.Has(Permissions.PlatformPlansManage) || u.Has(Permissions.PlatformTenantsManage)
+                ? s.PlansAsync(ct) : throw new ForbiddenException()).WithTags("Platform administration");
     }
 
     public static void MapInstitution(this RouteGroupBuilder api)

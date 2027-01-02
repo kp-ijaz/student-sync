@@ -194,7 +194,15 @@ public static class StatusStyles
 /// <summary>Markdown → sanitised HTML for notes and instructions.</summary>
 public sealed class MarkdownRenderer
 {
-    private readonly MarkdownPipeline _pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml().Build();
+    private readonly MarkdownPipeline _pipeline = BuildPipeline();
+
+    private static MarkdownPipeline BuildPipeline()
+    {
+        var builder = new MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml();
+        // "{.class style=...}" after a line would let a note put any of the app's classes or styles on its text.
+        builder.Extensions.RemoveAll(e => e is Markdig.Extensions.GenericAttributes.GenericAttributesExtension);
+        return builder.Build();
+    }
     private readonly HtmlSanitizer _sanitizer = new();
 
     public MarkdownRenderer()
@@ -203,6 +211,9 @@ public sealed class MarkdownRenderer
         _sanitizer.AllowedTags.Add("details");
         _sanitizer.AllowedTags.Add("summary");
         _sanitizer.AllowedAttributes.Add("class");
+        // The only style a note needs is a table column's alignment; position, size and the rest could cover the page.
+        _sanitizer.AllowedCssProperties.Clear();
+        _sanitizer.AllowedCssProperties.Add("text-align");
     }
 
     public string ToHtml(string? markdown) => _sanitizer.Sanitize(Markdown.ToHtml(markdown ?? "", _pipeline));

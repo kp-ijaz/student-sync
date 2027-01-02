@@ -44,9 +44,12 @@ public static class AutomationEndpoints
                 var tenantId = await db.Tenants.Where(t => t.Slug == institution.ToLower()).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(ct);
                 if (tenantId is null) return Results.NotFound();
                 if (request.ContentLength > 512_000) return Results.BadRequest();
-                using var reader = new StreamReader(request.Body);
-                var body = await reader.ReadToEndAsync(ct);
-                if (body.Length > 512_000) return Results.BadRequest();
+                // Read at most the limit, whatever the sender says about the length (a body sent in pieces declares none).
+                var bytes = new byte[512_001];
+                var read = 0;
+                while (read < bytes.Length && await request.Body.ReadAsync(bytes.AsMemory(read), ct) is > 0 and var n) read += n;
+                if (read > 512_000) return Results.BadRequest();
+                var body = System.Text.Encoding.UTF8.GetString(bytes, 0, read);
                 var headers = request.Headers.ToDictionary(x => x.Key.ToLowerInvariant(), x => x.Value.ToString());
                 using var _ = tenant.BeginScope(tenantId.Value);
                 var ok = await services.GetRequiredService<PaymentLinkService>().HandleWebhookAsync(provider, body, headers, ct);

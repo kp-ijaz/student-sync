@@ -4439,6 +4439,9 @@ namespace StudentSync.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<DateTime?>("SessionsEndedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime?>("TemporaryPasswordSetAtUtc")
                         .HasColumnType("timestamp with time zone");
 

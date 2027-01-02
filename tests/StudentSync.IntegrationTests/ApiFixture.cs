@@ -92,10 +92,17 @@ public sealed class ApiFixture : IAsyncLifetime
         if (_container is not null) await _container.DisposeAsync();
     }
 
+    private static int _visitors;
+
     public async Task<Client> LoginAsync(string email, string? password = null, string? institution = null)
     {
         var http = Factory.CreateClient();
-        var r = await http.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(email, password ?? Password, institution, "tests"), Json);
+        // Each sign-in of the tests is a visitor of its own: many tests sign in as the same person at the same moment,
+        // which from one address would look like somebody sending tries all at once (SignInAttempts).
+        var n = Interlocked.Increment(ref _visitors);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/login") { Content = JsonContent.Create(new LoginRequest(email, password ?? Password, institution, "tests"), options: Json) };
+        request.Headers.Add("X-Forwarded-For", $"198.18.{n / 256 % 256}.{n % 256}");
+        var r = await http.SendAsync(request);
         Assert.True(r.IsSuccessStatusCode, $"Login failed for {email}: {(int)r.StatusCode} {await r.Content.ReadAsStringAsync()}");
         var auth = (await r.Content.ReadFromJsonAsync<AuthResponse>(Json))!;
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);

@@ -20,29 +20,46 @@ public sealed class SignInAttempts(IClock clock)
     public const int PerVisitor = 5;
     public const int PerAccount = 50;
     public static readonly TimeSpan Wait = TimeSpan.FromMinutes(15);
-    private const int SweepAbove = 20_000;
+    /// <summary>Above this many counts, finished ones are cleared (at most once a minute). Keys are short: see MaxKeyLength.</summary>
+    private const int SweepAbove = 2_000;
+    private DateTime nextSweepUtc;
+    /// <summary>Longest email the counter will hold; sign-in refuses longer ones before they get here.</summary>
+    public const int MaxEmailLength = 256;
 
-    private sealed class Count { public int Failures; public DateTime WindowEndsUtc; public DateTime? BlockedUntilUtc; }
+    // Tries holds the wrong passwords of the window and the tries still being checked; a right one is taken out again.
+    private sealed class Count { public int Tries; public DateTime WindowEndsUtc; }
 
     private readonly ConcurrentDictionary<string, Count> counts = new();
 
-    private static string Visitor(string email, string? address) => $"v|{email}|{address ?? "unknown"}";
+    private static string Visitor(string email, string? address) => $"v|{email}|{(address is { Length: <= 64 } ? address : "unknown")}";
     private static string Account(string email) => $"a|{email}";
+
+    /// <summary>What <see cref="Begin"/> decided about one try.</summary>
+    public enum Try { Allowed, VisitorWaits, AccountWaits }
 
     /// <summary>True while this visitor, or everybody, has to wait before trying this email again.</summary>
     public bool MustWait(string normalizedEmail, string? address) =>
-        Blocked(Visitor(normalizedEmail, address)) || Blocked(Account(normalizedEmail));
+        Blocked(Visitor(normalizedEmail, address), PerVisitor) || Blocked(Account(normalizedEmail), PerAccount);
 
-    /// <summary>Counts one wrong password for this email from this address.</summary>
-    public void Failed(string normalizedEmail, string? address)
+    /// <summary>
+    /// Counts one try <b>before</b> the password is checked, in one step with the question "may this try go ahead?",
+    /// so tries sent all at once cannot slip past the limit together. A right password gives the try back
+    /// (<see cref="Succeeded"/>). <see cref="Try.AccountWaits"/> means only the all-addresses limit is reached: the
+    /// caller may still let through somebody known to be the owner.
+    /// </summary>
+    public Try Begin(string normalizedEmail, string? address)
     {
-        Add(Visitor(normalizedEmail, address), PerVisitor);
-        Add(Account(normalizedEmail), PerAccount);
-        if (counts.Count > SweepAbove) Sweep();
+        if (counts.Count > SweepAbove && clock.UtcNow >= nextSweepUtc) Sweep();
+        if (!Take(Visitor(normalizedEmail, address), PerVisitor)) return Try.VisitorWaits;
+        return Take(Account(normalizedEmail), PerAccount) ? Try.Allowed : Try.AccountWaits;
     }
 
-    /// <summary>A right password: this visitor starts from nothing again for this email.</summary>
-    public void Succeeded(string normalizedEmail, string? address) => counts.TryRemove(Visitor(normalizedEmail, address), out _);
+    /// <summary>A right password: this visitor starts from nothing again for this email, and the try is not held against the account.</summary>
+    public void Succeeded(string normalizedEmail, string? address)
+    {
+        counts.TryRemove(Visitor(normalizedEmail, address), out _);
+        if (counts.TryGetValue(Account(normalizedEmail), out var c)) lock (c) if (c.Tries > 0) c.Tries--;
+    }
 
     /// <summary>An admin issued a new password: nobody waits for this email any more.</summary>
     public void Forgive(string normalizedEmail)
@@ -52,30 +69,37 @@ public sealed class SignInAttempts(IClock clock)
         counts.TryRemove(Account(normalizedEmail), out _);
     }
 
-    private bool Blocked(string key)
+    private bool Blocked(string key, int limit)
     {
         if (!counts.TryGetValue(key, out var c)) return false;
-        lock (c) return c.BlockedUntilUtc is { } until && until > clock.UtcNow;
+        lock (c) return c.Tries >= limit && c.WindowEndsUtc > clock.UtcNow;
     }
 
-    private void Add(string key, int limit)
+    /// <summary>
+    /// False when this key is waiting; otherwise counts one try. The try that reaches the limit still goes ahead, and
+    /// the wait starts with it: the next one is refused unless a right password has given a try back meanwhile.
+    /// </summary>
+    private bool Take(string key, int limit)
     {
         var now = clock.UtcNow;
         var c = counts.GetOrAdd(key, _ => new Count { WindowEndsUtc = now + Wait });
         lock (c)
         {
-            if (c.WindowEndsUtc <= now) { c.Failures = 0; c.WindowEndsUtc = now + Wait; c.BlockedUntilUtc = null; }
-            if (++c.Failures >= limit) { c.BlockedUntilUtc = now + Wait; c.WindowEndsUtc = now + Wait; c.Failures = 0; }
+            if (c.WindowEndsUtc <= now) { c.Tries = 0; c.WindowEndsUtc = now + Wait; }
+            if (c.Tries >= limit) return false;
+            if (++c.Tries >= limit) c.WindowEndsUtc = now + Wait;
+            return true;
         }
     }
 
     private void Sweep()
     {
         var now = clock.UtcNow;
+        nextSweepUtc = now.AddMinutes(1);
         foreach (var (key, c) in counts)
         {
             bool over;
-            lock (c) over = c.WindowEndsUtc <= now && (c.BlockedUntilUtc is null || c.BlockedUntilUtc <= now);
+            lock (c) over = c.WindowEndsUtc <= now;
             if (over) counts.TryRemove(key, out _);
         }
     }

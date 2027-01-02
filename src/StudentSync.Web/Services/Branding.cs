@@ -83,11 +83,23 @@ public sealed class BrandReader(IHttpClientFactory clients, IMemoryCache cache, 
     /// <summary>Called when the admin saves the brand, so the next page shows it.</summary>
     public void Forget() => _kept.Clear();
 
+    private const int UnknownImagesPerMinute = 300;
+    private long _askWindow; private int _asked;
+    private bool MayAskForUnknownImage()
+    {
+        var minute = DateTime.UtcNow.Ticks / TimeSpan.TicksPerMinute;
+        if (Interlocked.Exchange(ref _askWindow, minute) != minute) Interlocked.Exchange(ref _asked, 0);
+        return Interlocked.Increment(ref _asked) <= UnknownImagesPerMinute;
+    }
+
     /// <summary>The bytes of a brand picture, or null when it is not part of a brand. Pictures never change under their id.</summary>
     public async Task<(byte[] Bytes, string ContentType)?> ImageAsync(Guid id, CancellationToken ct)
     {
         var key = "brand-image:" + id.ToString("N");
         if (cache.TryGetValue(key, out (byte[], string)? kept)) return kept;
+        // Real pictures are few and stay in memory for hours. Ids nobody has seen are asked of the API only so many
+        // times a minute, all visitors together, so made-up ids cannot use up the website's shared allowance there.
+        if (!MayAskForUnknownImage()) return null;
         try
         {
             using var response = await clients.CreateClient("api-anon").GetAsync($"api/v1/public/brand/images/{id}", ct);

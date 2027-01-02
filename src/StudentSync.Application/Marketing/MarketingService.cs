@@ -181,6 +181,7 @@ public sealed class MarketingService(IAppDbContext db, ICurrentUser user, Access
         lead.Interest = Text.Optional(r.Interest, "interest", 300);
         lead.Source = r.Source;
         lead.CampaignId = r.CampaignId;
+        if (lead.AssignedToUserId != r.AssignedToUserId) EnsureMayChangeLinked(lead);
         lead.AssignedToUserId = r.AssignedToUserId;
         lead.Notes = Text.Optional(r.Notes, "notes", 2000);
         lead.EnquiredOn = enquired;
@@ -199,9 +200,20 @@ public sealed class MarketingService(IAppDbContext db, ICurrentUser user, Access
         return lead.Id;
     }
 
+    /// <summary>
+    /// Once the admin has linked an enquiry to the admitted student, a commission hangs on who owns it and on its
+    /// status: from then on only the admin changes its owner or status, or deletes it.
+    /// </summary>
+    private void EnsureMayChangeLinked(Lead lead)
+    {
+        if (lead.ConvertedStudentId is not null && !user.Has(Permissions.UsersManage))
+            throw new ForbiddenException("This enquiry is linked to an admitted student. Ask the admin to change its owner or status, or to delete it.");
+    }
+
     /// <summary>A closed lead has no follow-up left; reopening one clears the link made when it was admitted.</summary>
     private void ApplyStatus(Lead lead, LeadStatus status)
     {
+        if (lead.Status != status) EnsureMayChangeLinked(lead);
         if (lead.Status == LeadStatus.Admitted && status != LeadStatus.Admitted) lead.ConvertedStudentId = null;
         lead.Status = status;
         if (MarketingRules.IsOpen(status)) lead.ClosedAtUtc = null;
@@ -216,6 +228,7 @@ public sealed class MarketingService(IAppDbContext db, ICurrentUser user, Access
     {
         Require();
         var lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("Lead");
+        EnsureMayChangeLinked(lead);
         db.Leads.Remove(lead); // its contact log goes with it (cascade)
         // A notification about this lead would now open "Not found": it goes with the lead.
         var link = $"/marketing/leads/{id}";
