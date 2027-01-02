@@ -6,6 +6,7 @@ using StudentSync.Domain.Academics;
 using StudentSync.Domain.Communication;
 using StudentSync.Domain.Content;
 using StudentSync.Domain.Identity;
+using StudentSync.Domain.Scheduling;
 
 namespace StudentSync.Application.Communication;
 
@@ -45,7 +46,8 @@ public sealed class MessagingService(IAppDbContext db, ICurrentUser user, Access
     }
 
     private IQueryable<Guid> TeachersOf(ICollection<Guid> studentIds) =>
-        db.SessionParticipants.Where(p => studentIds.Contains(p.StudentId)).Select(p => p.Session!.TeacherId)
+        db.SessionParticipants.Where(p => studentIds.Contains(p.StudentId) && p.Status == ParticipantStatus.Active && p.Session!.Status != SessionStatus.Cancelled)
+            .Select(p => p.Session!.TeacherId)
             .Union(db.BatchEnrolments.Where(e => studentIds.Contains(e.StudentId) && e.Status == EnrolmentStatus.Active).Select(e => e.Batch!.TeacherId))
             .Union(db.ArrangementStudents.Where(a => studentIds.Contains(a.StudentId) && a.Status == EnrolmentStatus.Active)
                 .Join(db.Arrangements, a => a.ArrangementId, x => x.Id, (a, x) => x.TeacherId));
@@ -118,6 +120,14 @@ public sealed class MessagingService(IAppDbContext db, ICurrentUser user, Access
         access.Require(Permissions.MessagesSend);
         var convo = await db.Conversations.Include(c => c.Participants).FirstOrDefaultAsync(c => c.Id == conversationId && c.Participants.Any(p => p.UserId == user.UserId), ct)
                     ?? throw new NotFoundException("Conversation");
+        // The rule that decides who may start a conversation also decides who may go on writing in one: a student and
+        // a teacher who no longer have classes together, or after the centre switched student messages off, stop here.
+        if (!access.IsAdmin)
+        {
+            var contacts = (await ContactsAsync(ct)).Select(c => c.UserId).ToHashSet();
+            if (convo.Participants.Any(p => p.UserId != user.UserId && !contacts.Contains(p.UserId)))
+                throw new ForbiddenException("You can no longer write in this conversation. Ask the centre if you need to reach this person.");
+        }
         var attachment = r.AttachmentFileId is { } fid ? (await files.ClaimAsync([fid], FilePurpose.MessageAttachment, ct)).Single() : (Guid?)null;
         var msg = new Message { ConversationId = convo.Id, SenderUserId = user.UserId, Body = Text.Required(r.Body, "body", 5000), AttachmentFileId = attachment };
         db.Messages.Add(msg);

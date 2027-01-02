@@ -69,6 +69,6 @@ public sealed class TeacherProfileTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.Forbidden, (await daniel.PutRaw($"teachers/{amira.Id}", Update())).StatusCode);
         var asTeacher = await daniel.GetRaw("teachers?pageSize=100");
         if (asTeacher.StatusCode == HttpStatusCode.OK)
-            Assert.Null((await daniel.Get<PagedResult<TeacherDto>>("teachers?pageSize=100")).Items.Single(t => t.Email == Accounts.Amira).Phone);
+            Assert.Null((await daniel.Get<PagedResult<TeacherDto>>("teachers?pageSize=100")).Items.Single(t => t.Id == amira.Id).Phone);
     }
 }

@@ -70,7 +70,7 @@ public sealed partial class IntegrationSettingsService(IAppDbContext db, ICurren
         var cfg = Read<EmailConfig>(row);
         if (cfg.Host is null || cfg.FromAddress is null) throw RequestValidationException.For("host", "Save the SMTP server and the from address first.");
         var password = secrets.Unprotect(row.EncryptedSecrets).GetValueOrDefault("password");
-        var settings = new SmtpSettings(cfg.Host, cfg.Port, cfg.UseStartTls, cfg.Username, password, cfg.FromAddress, cfg.FromName ?? await InstitutionNameAsync(ct));
+        var settings = new SmtpSettings(cfg.Host, cfg.Port, cfg.UseStartTls, cfg.Username, password, cfg.FromAddress, cfg.FromName ?? await InstitutionNameAsync(ct), PublicOnly: true);
         var result = await clients.SendEmailAsync(settings, new EmailMessage(to, to, "Test email",
             $"This is a test email from {settings.FromName}. If you can read it, the institute's email settings work.", user.TenantId), ct);
         return await RecordCheckAsync(row, result, $"Test email accepted by {cfg.Host} for {to}. Check the inbox (and spam).", "The email could not be sent", ct);

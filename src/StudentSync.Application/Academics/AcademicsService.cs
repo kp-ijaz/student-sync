@@ -260,7 +260,8 @@ public sealed class AcademicsService(IAppDbContext db, ICurrentUser user, Access
     /// <summary>Every active subject with its syllabus, class, teachers, students, classes and hours (Academics ▸ Subjects).</summary>
     public async Task<List<SubjectOverviewDto>> SubjectsOverviewAsync(CancellationToken ct)
     {
-        View();
+        // Centre-wide figures (who teaches what, how many students, hours done): the admin's page only.
+        access.Require(Permissions.AcademicsManage);
         var subjects = await db.Subjects.Where(s => s.Status == CatalogStatus.Active)
             .Select(s => new
             {

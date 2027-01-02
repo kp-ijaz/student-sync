@@ -211,7 +211,8 @@ public interface IIntegrationSecrets
     Dictionary<string, string> Unprotect(string? protectedValue);
 }
 
-public sealed record SmtpSettings(string Host, int Port, bool UseStartTls, string? Username, string? Password, string FromAddress, string FromName);
+/// <param name="PublicOnly">The host was typed by an institute: it must be a server on the public internet, never one inside the hosting network.</param>
+public sealed record SmtpSettings(string Host, int Port, bool UseStartTls, string? Username, string? Password, string FromAddress, string FromName, bool PublicOnly = false);
 public sealed record SmsSettings(SmsProvider Provider, string? AccountId, string? Sender, string? TemplateId, string Secret);
 public sealed record PaymentSettings(PaymentProvider Provider, string KeyId, string Secret);
 /// <summary>The web app's public address (null in tests / when unknown).</summary>

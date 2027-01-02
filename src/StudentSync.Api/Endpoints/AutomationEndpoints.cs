@@ -43,6 +43,7 @@ public static class AutomationEndpoints
             {
                 var tenantId = await db.Tenants.Where(t => t.Slug == institution.ToLower()).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(ct);
                 if (tenantId is null) return Results.NotFound();
+                if (request.ContentLength > 512_000) return Results.BadRequest();
                 using var reader = new StreamReader(request.Body);
                 var body = await reader.ReadToEndAsync(ct);
                 if (body.Length > 512_000) return Results.BadRequest();

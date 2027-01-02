@@ -52,7 +52,8 @@
         <div class="card" id="details">
             <div class="card-head"><h2>Your details</h2></div>
             <div class="stack">
-                <div class="field"><label for="pn">Full name</label><input id="pn" class="input" @bind="_name" /></div>
+                <div class="field"><label for="pn">Full name</label><input id="pn" class="input" @bind="_name" readonly="@NameIsTheCentres" aria-describedby="@(NameIsTheCentres ? "pn-help" : null)" />
+                    @if (NameIsTheCentres) { <p class="help" id="pn-help">Ask the centre to change your name.</p> }</div>
                 <div class="field" id="ptz" role="group" aria-labelledby="ptz-l"><span class="label" id="ptz-l">Time zone</span><div><strong>@Time.ZoneName(Me?.TimeZoneId ?? "UTC")</strong> <span class="caption">@TimeZoneLabel</span></div>
                     <span class="help">Times follow this device: when you travel, classes and notifications show in the time where you are.</span></div>
                 <div class="field"><label for="pl">Language</label><select id="pl" class="select" @bind="_lang"><option value="en">English</option><option value="ar">العربية (Arabic)</option><option value="ml">മലയാളം (Malayalam)</option></select>
@@ -98,6 +99,7 @@
 
 @code {
     private string _name = "", _tz = "UTC", _lang = "en";
+    private bool NameIsTheCentres => IsStudent || IsParent;
     private NotificationPreferencesDto? _prefs;
     private bool _email, _push;
     private TimeOnly? _quietStart, _quietEnd;

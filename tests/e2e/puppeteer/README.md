@@ -34,6 +34,8 @@ BASE_URL=none npm run puppeteer:smoke        # no app needed: proves Chrome laun
 * `security-policy.mjs` — the Content-Security-Policy: walks the public pages and the main pages of admin, teacher and
   student and fails if the browser refused a script; an injected inline script must not run, the maths renderer must
   load with its integrity hash, the offline page and the print button must still work. Changes nothing.
+* `small-notes.mjs` — a failed sign-in keeps the email in the form and never in the address; a student's name on
+  Profile is read-only and says to ask the centre, a teacher's is their own.
 * `family.mjs` — the parent portal: the admin admits a student with a parent's email (two one-time passwords), the
   teacher shares a class report with a chapter and a quick check, the parent signs in, must choose a password, sees the
   family home at 375/768/1440 with no Join link and can open nothing else, rates the teacher and asks for a meeting,

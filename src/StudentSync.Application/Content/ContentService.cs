@@ -466,7 +466,42 @@ public sealed class ContentService(
             audit.Record("recording.retention_deleted", "ClassRecording", rec.Id, rec.Title);
         }
         await db.SaveChangesAsync(ct);
-        return expired.Count + await PurgeNoteFilesAsync(storage, ct);
+        return expired.Count + await PurgeNoteFilesAsync(storage, ct) + await PurgeLooseFilesAsync(storage, ct);
+    }
+
+    /// <summary>
+    /// Housekeeping for files sent for homework, a doubt, a message, a question or a school report and then never
+    /// used (the form was closed, or somebody only wanted to fill the disk): after three days such a file is retired,
+    /// and a week later, if still used by nothing, its stored bytes are removed (the record stays, marked as purged).
+    /// </summary>
+    public async Task<int> PurgeLooseFilesAsync(IFileStorage storage, CancellationToken ct)
+    {
+        var now = clock.UtcNow;
+        var waitedSince = now - UnattachedNoteFileLife;
+        var loose = db.Files.Where(f =>
+            (f.Purpose == FilePurpose.Submission && !db.SubmissionFiles.Any(x => x.FileId == f.Id))
+            || (f.Purpose == FilePurpose.DoubtAttachment && !db.DoubtAttachments.Any(x => x.FileId == f.Id))
+            || (f.Purpose == FilePurpose.MessageAttachment && !db.Messages.Any(x => x.AttachmentFileId == f.Id))
+            || (f.Purpose == FilePurpose.QuestionImage && !db.Questions.Any(x => x.ImageFileId == f.Id))
+            || (f.Purpose == FilePurpose.SchoolReport && !db.StudentSchoolReports.Any(x => x.FileId == f.Id))
+            || f.Purpose == FilePurpose.Transcript || (f.Purpose == FilePurpose.NoteImage && !db.Notes.Any(n => n.BodyMarkdown.Contains(f.Id.ToString()))));
+        var unused = await loose.Where(f => f.DeletedAtUtc == null && f.CreatedAtUtc < waitedSince).OrderBy(f => f.CreatedAtUtc).Take(200).ToListAsync(ct);
+        foreach (var f in unused) f.DeletedAtUtc = now;
+
+        var retiredBefore = now - RetiredNoteFileGrace;
+        var retired = await loose.Where(f => f.DeletedAtUtc != null && f.DeletedAtUtc < retiredBefore && !f.StorageKey.StartsWith(PurgedKey))
+            .OrderBy(f => f.DeletedAtUtc).Take(200).ToListAsync(ct);
+        foreach (var f in retired)
+        {
+            await storage.DeleteAsync(f.StorageKey, ct);
+            f.StorageKey = PurgedKey + f.Id.ToString("N");
+        }
+        if (unused.Count + retired.Count > 0)
+        {
+            audit.Record("loose_files.purged", "StoredFile", null, $"{unused.Count} never used, {retired.Count} removed from storage");
+            await db.SaveChangesAsync(ct);
+        }
+        return unused.Count + retired.Count;
     }
 
     /// <summary>How long a file uploaded for a note may wait for the note to be saved.</summary>

@@ -124,7 +124,14 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
         if (user is null || !user.IsActive) throw new AuthException("Your account is not active.", "invalid_refresh_token");
         await EnsureTenantActiveAsync(user, ct);
 
+        // One renewal per token: two requests that arrive together must not both get a new session. The token is
+        // taken in the database first (only one request can), and given back if issuing the new one fails.
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var taken = await db.RefreshTokens.Where(t => t.Id == token.Id && t.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(u => u.SetProperty(t => t.RevokedAtUtc, now).SetProperty(t => t.RevokedReason, "rotated"), ct);
+        if (taken == 0) throw new AuthException("Your session has expired. Please sign in again.", "invalid_refresh_token");
         var response = await IssueAsync(user, token.FamilyId, ip, token.ClientName, ct, previous: token);
+        await tx.CommitAsync(ct);
         return response;
     }
 
@@ -144,6 +151,16 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
         // The password the centre issued (or the one in use) is known to somebody else or may be: a new one must be new.
         if (!string.IsNullOrEmpty(r.NewPassword) && r.NewPassword == r.CurrentPassword)
             throw RequestValidationException.For("newPassword", "Choose a password that is different from the current one.");
+        // Somebody at an unlocked device must not be able to guess the current password: five wrong tries, then a wait.
+        var tries = $"change-password|{user.Id:N}";
+        if (attempts.MustWait(tries, null)) throw new AuthException("Too many wrong tries. Try again in 15 minutes.", "locked_out", 423);
+        if (!await users.CheckPasswordAsync(user, r.CurrentPassword ?? ""))
+        {
+            attempts.Failed(tries, null);
+            await AuditAsync(user, "auth.password_change_refused", current.IpAddress, ct);
+            throw RequestValidationException.For("currentPassword", "The current password is not right.");
+        }
+        attempts.Succeeded(tries, null);
         var result = await users.ChangePasswordAsync(user, r.CurrentPassword ?? "", r.NewPassword ?? "");
         if (!result.Succeeded)
             throw new RequestValidationException(new Dictionary<string, string[]> { ["newPassword"] = result.Errors.Select(e => e.Description).ToArray() });
@@ -167,7 +184,9 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
         var user = await db.Users.FirstAsync(u => u.Id == current.UserId, ct);
         var name = Text.Required(r.FullName, "fullName", 150);
         if (!Domain.Scheduling.ZonedTime.TryFind(r.TimeZoneId, out _)) throw RequestValidationException.For("timeZoneId", "Choose a valid time zone.");
-        user.FullName = name;
+        // A name is how others know who wrote a message or whose report this is: the centre sets a student's and a
+        // parent's name, they do not (a student could otherwise write as somebody else).
+        if (user.Role is not (UserRole.Student or UserRole.Parent)) user.FullName = name;
         user.TimeZoneId = r.TimeZoneId;
         user.PreferredLanguage = r.PreferredLanguage is "ar" or "ml" ? r.PreferredLanguage : "en";
         await db.SaveChangesAsync(ct);

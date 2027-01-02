@@ -67,6 +67,24 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
     public const int DailyFilesPerPerson = 60;
     public const long DailyBytesPerPerson = 300_000_000;
 
+    /// <summary>
+    /// The general upload address takes only these kinds of file, each from the people who use it
+    /// (the other kinds have an address of their own, which checks the class or the person).
+    /// </summary>
+    public void EnsureMayUploadLoose(FilePurpose purpose)
+    {
+        string[] needs = purpose switch
+        {
+            FilePurpose.Submission => [Permissions.AssignmentsSubmit],
+            FilePurpose.DoubtAttachment => [Permissions.DoubtsAsk, Permissions.DoubtsAnswer],
+            FilePurpose.MessageAttachment => [Permissions.MessagesSend],
+            FilePurpose.QuestionImage => [Permissions.ExamsManage],
+            FilePurpose.SchoolReport => [Permissions.UsersManage],
+            _ => throw RequestValidationException.For("purpose", "Use the dedicated upload endpoint for this file type."),
+        };
+        if (!needs.Any(user.Has)) throw new ForbiddenException("You cannot upload this kind of file.");
+    }
+
     public async Task<FileDto> UploadAsync(Stream content, string fileName, string contentType, long length, FilePurpose purpose, CancellationToken ct)
     {
         if (tenant.TenantId is not { } tenantId) throw new ForbiddenException("Files belong to an institution.");
@@ -229,7 +247,8 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
             case FilePurpose.BrandImage:
                 return access.IsAdmin;
             case FilePurpose.Transcript:
-                return staff && await db.Transcripts.AnyAsync(t => sessions.Any(s => s.Id == t.SessionId && (access.IsAdmin || s.TeacherId == user.UserId)), ct);
+                // A transcript is kept as text on its class, never as a file: a file with this purpose belongs to nothing.
+                return false;
             case FilePurpose.AssignmentAttachment:
                 {
                     var assignmentIds = db.AssignmentAttachments.Where(a => a.FileId == id).Select(a => a.AssignmentId);
@@ -284,9 +303,11 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
                 }
             case FilePurpose.NoteImage:
                 {
-                    // Note images are referenced from note Markdown; access follows the note.
+                    // Note images are referenced from note Markdown; access follows the note, and only a note of the person
+                    // who uploaded the picture counts (naming somebody else's picture in a note opens nothing).
                     var marker = id.ToString();
-                    return await db.Notes.AnyAsync(n => n.BodyMarkdown.Contains(marker) && sessions.Any(s => s.Id == n.SessionId)
+                    var uploader = file.UploadedByUserId;
+                    return await db.Notes.AnyAsync(n => n.BodyMarkdown.Contains(marker) && n.AuthorUserId == uploader && sessions.Any(s => s.Id == n.SessionId)
                         && (staff || (n.Status == PublicationStatus.Published && n.Visibility == NoteVisibility.Participants)), ct);
                 }
             default:

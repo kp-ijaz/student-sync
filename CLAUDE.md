@@ -216,6 +216,17 @@ First verify compatibility with the existing repository and the master specifica
   a finished or cancelled class. Releasing exam results closes the exam and waits for anyone still writing. Each
   wrong try at a brain question costs a star after the first; five wrong tries earn none. The API's description
   (`/openapi`, `/swagger`) is not served in Production. Covered by `AccessEndsTests` and `PlayRulesTests`.
+  **Fourth batch (2027-01-02, "fix the remaining small audit notes too"):** a student's and a parent's name is set
+  by the centre (they change time zone and language only). Sign-in emails of students and teachers are shown to the
+  admin only, as phone numbers are. The subject overview is the admin's. A teacher builds an exam from questions of
+  their own subjects. Writing in a conversation follows the same rule as starting one (no classes together any more,
+  or student messages switched off: it stops; the admin is always reachable). The general upload (`POST /files`)
+  takes each kind of file from the people who use it (`EnsureMayUploadLoose`); a file never used is retired after
+  three days and its bytes removed a week later (`PurgeLooseFilesAsync`). Five wrong tries at the current password
+  make `/me/password` wait. A session is renewed once per token. Ended sessions and remembered repeat-answers are
+  removed nightly (`OldRecords`; the audit log is never purged). The email of a failed sign-in goes back to the form
+  in a two-minute cookie, **never in the address**. An institute's mail server must be on the public internet. One
+  address may open 240 live connections a minute. Covered by `SmallNotesTests`.
 - **Student status "On hold" (owner decision 2026-11-24):** a paused student keeps their sign-in and stays on the fee
   lists, but cannot be booked into new classes until set Active again.
 - **Deleted students and teachers (owner decision 2026-11-24):** deleting someone with records sets them to "Deleted"

@@ -40,6 +40,11 @@ public sealed class FilesBackupJob(IOptions<BackupOptions> backup, IOptions<Stor
         var root = Path.GetFullPath(storage.Value.LocalRootPath);
         Directory.CreateDirectory(root);
         var count = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Count();
+        // The archive is written to the temp folder first: without room for it the backup would fill the disk half-way.
+        var needed = new DirectoryInfo(root).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
+        var free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Path.GetTempPath()))!).AvailableFreeSpace;
+        if (free < needed + 200_000_000)
+            throw new InvalidOperationException($"Files backup not made: it needs about {needed / 1_000_000} MB of temporary space and {free / 1_000_000} MB is free.");
         var archive = Path.Combine(Path.GetTempPath(), $"files-backup-{Guid.NewGuid():N}.tar.gz");
         try
         {

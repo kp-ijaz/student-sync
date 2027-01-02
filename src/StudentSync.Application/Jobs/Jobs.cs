@@ -201,7 +201,9 @@ public sealed class MaintenanceJobs(TenantJobRunner runner)
         ForEachTenantAsync("exam-finalise", (sp, c) => sp.GetRequiredService<ExamService>().FinaliseExpiredAsync(c), ct);
 
     public Task RecordingRetentionAsync(CancellationToken ct) =>
-        ForEachTenantAsync("recording-retention", (sp, c) => sp.GetRequiredService<ContentService>().ApplyRetentionAsync(sp.GetRequiredService<IFileStorage>(), c), ct);
+        ForEachTenantAsync("recording-retention", async (sp, c) =>
+            await sp.GetRequiredService<ContentService>().ApplyRetentionAsync(sp.GetRequiredService<IFileStorage>(), c)
+            + await OldRecords.RemoveAsync(sp.GetRequiredService<IAppDbContext>(), sp.GetRequiredService<IClock>().UtcNow, c), ct);
 
     /// <summary>
     /// The weekly summary for families (Friday afternoon), built only from the week's records of each student: classes
@@ -281,5 +283,24 @@ public static class WeeklySummary
         text = text.ReplaceLineEndings(" ").Trim();
         if (text.Length > max) text = text[..(max - 1)].TrimEnd() + "…";
         return text.EndsWith('.') || text.EndsWith('…') || text.EndsWith('!') || text.EndsWith('?') ? text : text + ".";
+    }
+}
+
+/// <summary>
+/// Rows that are only needed for a while and would otherwise grow for ever: sign-in sessions that ended (one row is
+/// written each time a session is renewed) and the remembered answers that stop a request from being saved twice.
+/// The audit log is never touched here.
+/// </summary>
+public static class OldRecords
+{
+    public static readonly TimeSpan EndedSessionsKept = TimeSpan.FromDays(14);
+    public static readonly TimeSpan RepeatAnswersKept = TimeSpan.FromDays(7);
+
+    public static async Task<int> RemoveAsync(IAppDbContext db, DateTime nowUtc, CancellationToken ct)
+    {
+        var sessionsBefore = nowUtc - EndedSessionsKept;
+        var answersBefore = nowUtc - RepeatAnswersKept;
+        return await db.RefreshTokens.Where(t => t.ExpiresAtUtc < sessionsBefore || (t.RevokedAtUtc != null && t.RevokedAtUtc < sessionsBefore)).ExecuteDeleteAsync(ct)
+               + await db.IdempotencyRecords.Where(r => r.CreatedAtUtc < answersBefore).ExecuteDeleteAsync(ct);
     }
 }

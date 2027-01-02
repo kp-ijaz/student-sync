@@ -44,7 +44,8 @@ public sealed class PeopleService(
         // Deleted teachers are hidden unless an admin asks for them (Teachers ▸ Deleted); nobody else can list them.
         if (q.Status == PersonStatus.Archived && !user.Has(Permissions.UsersManage)) throw new ForbiddenException();
         items = q.Status is { } st ? items.Where(t => t.Status == st) : items.Where(t => t.Status != PersonStatus.Archived);
-        if (!string.IsNullOrWhiteSpace(q.Search)) items = items.Where(t => t.User!.FullName.ToLower().Contains(q.Search.ToLowerInvariant()) || t.User.Email!.ToLower().Contains(q.Search.ToLowerInvariant()));
+        var byEmail = user.Has(Permissions.UsersManage); // only the admin finds somebody by their sign-in email
+        if (!string.IsNullOrWhiteSpace(q.Search)) items = items.Where(t => t.User!.FullName.ToLower().Contains(q.Search.ToLowerInvariant()) || (byEmail && t.User.Email!.ToLower().Contains(q.Search.ToLowerInvariant())));
         // The admin's notice "N teachers have no class link" opens exactly those teachers.
         if (q.NoClassLink == true) items = items.Where(t => Scheduling.SchedulingService.TeachersWithNoWayToJoin(db, clock.UtcNow).Contains(t.Id));
         var total = await items.CountAsync(ct);
@@ -74,7 +75,8 @@ public sealed class PeopleService(
         // Staff photos may be shown to anyone signed in at the institution; the phone number only to admins.
         var admin = user.Has(Permissions.UsersManage);
         // The class link reaches students only through their own classes (the Join button), never through a teacher list.
-        return rows.Select(r => r.Dto with { PhotoUrl = photos.For(r.PhotoFileId), Phone = admin ? r.Dto.Phone : null, MeetingUrl = admin || r.Dto.Id == user.UserId ? r.Dto.MeetingUrl : null }).ToList();
+        // The sign-in email is a contact detail too: the admin's, and each teacher's own.
+        return rows.Select(r => r.Dto with { PhotoUrl = photos.For(r.PhotoFileId), Phone = admin ? r.Dto.Phone : null, Email = admin || r.Dto.Id == user.UserId ? r.Dto.Email : "", MeetingUrl = admin || r.Dto.Id == user.UserId ? r.Dto.MeetingUrl : null }).ToList();
     }
 
     public async Task<CreatedPersonResponse> CreateTeacherAsync(CreateTeacherRequest r, CancellationToken ct)
@@ -212,7 +214,8 @@ public sealed class PeopleService(
         // Deleted students are hidden unless an admin asks for them (Students ▸ Deleted); nobody else can list them.
         if (q.Status == PersonStatus.Archived && !user.Has(Permissions.UsersManage)) throw new ForbiddenException();
         items = q.Status is { } st ? items.Where(s => s.Status == st) : items.Where(s => s.Status != PersonStatus.Archived);
-        if (!string.IsNullOrWhiteSpace(q.Search)) items = items.Where(s => s.User!.FullName.ToLower().Contains(q.Search.ToLowerInvariant()) || s.StudentCode.ToLower().Contains(q.Search.ToLowerInvariant()) || s.User.Email!.ToLower().Contains(q.Search.ToLowerInvariant()));
+        var byEmail = user.Has(Permissions.UsersManage); // only the admin finds somebody by their sign-in email
+        if (!string.IsNullOrWhiteSpace(q.Search)) items = items.Where(s => s.User!.FullName.ToLower().Contains(q.Search.ToLowerInvariant()) || s.StudentCode.ToLower().Contains(q.Search.ToLowerInvariant()) || (byEmail && s.User.Email!.ToLower().Contains(q.Search.ToLowerInvariant())));
         var total = await items.CountAsync(ct);
         var rows = await items.OrderBy(s => s.User!.FullName).Skip((q.SafePage - 1) * q.SafePageSize).Take(q.SafePageSize)
             .Select(s => new
@@ -230,9 +233,9 @@ public sealed class PeopleService(
         return new PagedResult<StudentDto>(page, q.SafePage, q.SafePageSize, total);
     }
 
-    /// <summary>Phone numbers and the guardian's name are for the centre's admins only (least privilege).</summary>
+    /// <summary>Phone numbers, the sign-in email and the guardian's name are for the centre's admins only (least privilege).</summary>
     private StudentDto HideContactUnlessAdmin(StudentDto d) =>
-        user.Has(Permissions.UsersManage) ? d : d with { Phone = null, GuardianName = null, GuardianPhone = null };
+        user.Has(Permissions.UsersManage) ? d : d with { Phone = null, GuardianName = null, GuardianPhone = null, Email = "" };
 
     /// <summary>
     /// Minimal directory (name and code only) for pickers: every active student for the admin, a teacher's own students

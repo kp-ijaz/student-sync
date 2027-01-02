@@ -18,7 +18,7 @@
         }
         <div class="field">
             <label for="email">Email</label>
-            <div class="input-icon"><Icon Name="mail" /><input id="email" name="email" type="email" class="input" autocomplete="username" required value="@Email" autofocus /></div>
+            <div class="input-icon"><Icon Name="mail" /><input id="email" name="email" type="email" class="input" autocomplete="username" required value="@(Email ?? TriedEmail.Read(Http))" autofocus /></div>
         </div>
         <div class="field">
             <label for="password">Password</label>
@@ -39,6 +39,7 @@
 @code {
     [SupplyParameterFromQuery] public string? Error { get; set; }
     [SupplyParameterFromQuery] public string? Email { get; set; }
+    [CascadingParameter] public HttpContext? Http { get; set; }
     [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
     [SupplyParameterFromQuery] public string? SignedOut { get; set; }
     [SupplyParameterFromQuery] public string? Keep { get; set; }

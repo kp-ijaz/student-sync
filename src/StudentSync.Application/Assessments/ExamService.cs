@@ -175,7 +175,10 @@ public sealed class ExamService(IAppDbContext db, ICurrentUser user, AccessPolic
 
         var questionIds = r.Questions.Select(q => q.QuestionId).Distinct().ToList();
         if (questionIds.Count != r.Questions.Count) throw RequestValidationException.For("questions", "Each question can be used once.");
-        var bank = await db.Questions.Where(q => questionIds.Contains(q.Id) && !q.IsArchived).ToDictionaryAsync(q => q.Id, ct);
+        // Only questions the person may manage (a teacher: their own subjects), plus those already on this assessment.
+        var already = e.Questions.Select(x => x.QuestionId).ToList();
+        var manageable = ManageableQuestions().Select(q => q.Id);
+        var bank = await db.Questions.Where(q => questionIds.Contains(q.Id) && !q.IsArchived && (manageable.Contains(q.Id) || already.Contains(q.Id))).ToDictionaryAsync(q => q.Id, ct);
         if (bank.Count != questionIds.Count) throw RequestValidationException.For("questions", "One or more questions were not found.");
         db.ExamQuestions.RemoveRange(e.Questions);
         e.Questions.Clear();

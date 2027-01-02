@@ -39,6 +39,28 @@ public sealed class IntegrationSecrets(IDataProtectionProvider provider, ILogger
 /// <summary>SMTP sending shared by the server-wide sender and institute connections. Accepted only when the server took it.</summary>
 public static class SmtpMail
 {
+    private static async Task<bool> IsOnThePublicInternetAsync(string host, CancellationToken ct)
+    {
+        System.Net.IPAddress[] addresses;
+        try { addresses = await System.Net.Dns.GetHostAddressesAsync(host, ct); }
+        catch (System.Net.Sockets.SocketException) { return false; }
+        return addresses.Length > 0 && addresses.All(IsPublic);
+    }
+
+    public static bool IsPublic(System.Net.IPAddress a)
+    {
+        if (a.IsIPv4MappedToIPv6) a = a.MapToIPv4();
+        if (System.Net.IPAddress.IsLoopback(a)) return false;
+        if (a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            var b = a.GetAddressBytes();
+            return !(b[0] is 0 or 10 or 127 || (b[0] == 100 && b[1] is >= 64 and <= 127) || (b[0] == 169 && b[1] == 254)
+                     || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168) || b[0] >= 224);
+        }
+        // IPv6: link-local, site-local, unique local (fc00::/7, Railway's private network is here) and multicast are not public.
+        return !(a.IsIPv6LinkLocal || a.IsIPv6SiteLocal || a.IsIPv6UniqueLocal || a.IsIPv6Multicast || a.Equals(System.Net.IPAddress.IPv6None));
+    }
+
     public static async Task<DeliveryResult> SendAsync(SmtpSettings s, EmailMessage m, ILogger logger, CancellationToken ct)
     {
         var message = new MimeMessage();
@@ -48,6 +70,10 @@ public static class SmtpMail
         message.Body = new TextPart("plain") { Text = m.TextBody };
         try
         {
+            // An institute's own server is a name somebody typed: it may not point inside the hosting network
+            // (this server, the database, other services), or the test would tell what answers in there.
+            if (s.PublicOnly && !await IsOnThePublicInternetAsync(s.Host, ct))
+                return new DeliveryResult(false, null, $"{s.Host} is not a mail server on the public internet");
             using var client = new SmtpClient { Timeout = 20_000 };
             // StartTLS when asked; otherwise Auto (implicit TLS on 465, STARTTLS when the server offers it).
             await client.ConnectAsync(s.Host, s.Port, s.UseStartTls ? SecureSocketOptions.StartTls : SecureSocketOptions.Auto, ct);
@@ -102,7 +128,7 @@ public sealed class InstitutionEmailSender(IAppDbContext db, IIntegrationSecrets
         var port = c.TryGetProperty("port", out var p) && p.TryGetInt32(out var n) ? n : 587;
         var startTls = c.TryGetProperty("useStartTls", out var t) && t.ValueKind == JsonValueKind.True;
         var name = Str("fromName") ?? await db.Tenants.IgnoreQueryFilters().Where(x => x.Id == tenantId).Select(x => x.Name).FirstOrDefaultAsync(ct) ?? StudentSync.Contracts.BrandDefaults.Name;
-        return new SmtpSettings(host, port, startTls, Str("username"), secrets.Unprotect(row.EncryptedSecrets).GetValueOrDefault("password"), from, name);
+        return new SmtpSettings(host, port, startTls, Str("username"), secrets.Unprotect(row.EncryptedSecrets).GetValueOrDefault("password"), from, name, PublicOnly: true);
     }
 }
 

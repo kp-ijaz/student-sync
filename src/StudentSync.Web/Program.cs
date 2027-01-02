@@ -79,15 +79,20 @@ builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     var perMinute = builder.Configuration.GetValue("RateLimits:PublicPagesPerMinute", 300);
+    var livePerMinute = builder.Configuration.GetValue("RateLimits:LiveConnectionsPerMinute", 240);
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
     {
         var path = http.Request.Path;
         var isPublicPage = path.StartsWithSegments("/tuition") || path.StartsWithSegments("/enquire")
                            || path.Equals("/sitemap.xml", StringComparison.OrdinalIgnoreCase) || path.Equals("/llms.txt", StringComparison.OrdinalIgnoreCase);
-        return isPublicPage
-            ? RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                _ => new FixedWindowRateLimiterOptions { PermitLimit = perMinute, Window = TimeSpan.FromMinutes(1) })
-            : RateLimitPartition.GetNoLimiter("");
+        var visitor = http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        if (isPublicPage)
+            return RateLimitPartition.GetFixedWindowLimiter(visitor, _ => new FixedWindowRateLimiterOptions { PermitLimit = perMinute, Window = TimeSpan.FromMinutes(1) });
+        // Each live page holds a connection and memory on the server, and opening one needs no sign-in (the "not
+        // found" page is live). One address may open so many a minute: far above a busy office, far below a flood.
+        if (path.StartsWithSegments("/_blazor") && (HttpMethods.IsPost(http.Request.Method) || http.WebSockets.IsWebSocketRequest))
+            return RateLimitPartition.GetFixedWindowLimiter("live|" + visitor, _ => new FixedWindowRateLimiterOptions { PermitLimit = livePerMinute, Window = TimeSpan.FromMinutes(1) });
+        return RateLimitPartition.GetNoLimiter("");
     });
 });
 builder.Services.AddScoped<PublicSiteReader>();
@@ -286,6 +291,10 @@ app.MapPost("/account/login", async ([FromForm] string email, [FromForm] string 
     var keep = remember == "true";
     var client = factory.CreateClient("api-anon");
     var safeReturn = !string.IsNullOrEmpty(returnUrl) && Uri.IsWellFormedUriString(returnUrl, UriKind.Relative) && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//") ? returnUrl : "/";
+    // After a failed attempt the form is shown again with the email filled in. It travels in a two-minute cookie that
+    // only the sign-in page receives, never in the address (addresses end up in browser history and server logs).
+    void RememberEmail() => http.Response.Cookies.Append(TriedEmail.Cookie, Uri.EscapeDataString(email.Length > 256 ? "" : email),
+        new CookieOptions { HttpOnly = true, Secure = http.Request.IsHttps, SameSite = SameSiteMode.Lax, Path = "/login", MaxAge = TimeSpan.FromMinutes(2), IsEssential = true });
     HttpResponseMessage response;
     try
     {
@@ -296,12 +305,14 @@ app.MapPost("/account/login", async ([FromForm] string email, [FromForm] string 
     }
     catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) // unreachable, or no answer in time
     {
-        return Results.Redirect($"/login?error=unavailable&email={Uri.EscapeDataString(email)}&returnUrl={Uri.EscapeDataString(safeReturn)}{(keep ? "" : "&keep=0")}");
+        RememberEmail();
+        return Results.Redirect($"/login?error=unavailable&returnUrl={Uri.EscapeDataString(safeReturn)}{(keep ? "" : "&keep=0")}");
     }
     if (!response.IsSuccessStatusCode)
     {
         var error = await ApiClient.ToExceptionAsync(response);
-        return Results.Redirect($"/login?error={Uri.EscapeDataString(error.Code)}&email={Uri.EscapeDataString(email)}&institution={Uri.EscapeDataString(institutionCode ?? "")}&returnUrl={Uri.EscapeDataString(safeReturn)}{(keep ? "" : "&keep=0")}");
+        RememberEmail();
+        return Results.Redirect($"/login?error={Uri.EscapeDataString(error.Code)}&institution={Uri.EscapeDataString(institutionCode ?? "")}&returnUrl={Uri.EscapeDataString(safeReturn)}{(keep ? "" : "&keep=0")}");
     }
     var auth = (await response.Content.ReadFromJsonAsync<AuthResponse>(ApiClient.Json))!;
     var sid = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
