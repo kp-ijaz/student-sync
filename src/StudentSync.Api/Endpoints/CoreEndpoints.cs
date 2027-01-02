@@ -212,6 +212,9 @@ public static class CoreEndpoints
         var f = api.MapGroup("/family").WithTags("Families");
         f.MapGet("/", (Guid? childId, FamilyService s, CancellationToken ct) => s.HomeAsync(childId, ct)).RequirePermission(Permissions.ChildrenView);
         f.MapGet("/teachers", (FamilyService s, CancellationToken ct) => s.MyTeachersAsync(ct)).RequirePermission(Permissions.FamilyUse);
+        // A child's admission test: marks and every answer once it is done (the service checks the child is theirs).
+        f.MapGet("/children/{studentId:guid}/admission-test", async (Guid studentId, StudentSync.Application.Assessments.AdmissionTestService s, CancellationToken ct) =>
+            new AdmissionTestAnswer(await s.ForStudentAsync(studentId, ct))).RequirePermission(Permissions.ChildrenView);
         f.MapPost("/ratings", async (RateTeacherRequest r, FamilyService s, CancellationToken ct) => { await s.RateAsync(r, ct); return Results.NoContent(); }).RequirePermission(Permissions.FamilyUse);
         f.MapPost("/requests", async (AskFamilyRequest r, FamilyService s, CancellationToken ct) => new IdResponse(await s.AskAsync(r, ct))).RequirePermission(Permissions.FamilyUse);
         f.MapDelete("/requests/{id:guid}", async (Guid id, FamilyService s, CancellationToken ct) => { await s.WithdrawAsync(id, ct); return Results.NoContent(); }).RequirePermission(Permissions.FamilyUse);

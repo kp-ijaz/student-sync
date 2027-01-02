@@ -125,6 +125,7 @@ builder.Services.AddSingleton<PushKeyReader>();
 builder.Services.AddScoped<BrandState>();
 builder.Services.AddScoped<ToastService>();
 builder.Services.AddScoped<ShellState>();
+builder.Services.AddScoped<AdmissionTestSession>();
 builder.Services.AddScoped<RealtimeService>();
 builder.Services.AddHealthChecks();
 

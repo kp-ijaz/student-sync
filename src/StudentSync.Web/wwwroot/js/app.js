@@ -608,3 +608,11 @@ document.addEventListener("click", (e) => {
   btn.classList.toggle("on", show);
   input.focus({ preventScroll: true });
 });
+
+// While a test is being taken (the page carries data-leave-warning), closing or reloading the page asks first. The
+// browser words the question itself. The clock is the server's and keeps running either way.
+window.addEventListener("beforeunload", (e) => {
+  if (!document.querySelector("[data-leave-warning]")) return;
+  e.preventDefault();
+  e.returnValue = "";
+});

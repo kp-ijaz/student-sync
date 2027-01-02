@@ -1,0 +1,57 @@
+@inject AdmissionTestSession Session
+@inject NavigationManager Nav
+
+@* "Attend your exam" on the student home (owner request 2027-01-02): a card at the very top while the admission test
+   waits, and a popup the first time the home opens on this visit. Start begins the test at once; Later closes the
+   popup and the card stays. Once the test is done the card shows the marks until the student has seen them a while
+   (30 days), then it goes. *@
+@if (Test is { } t)
+{
+    @if (t.State is AdmissionTestState.Waiting or AdmissionTestState.InProgress)
+    {
+        <section class="card adm-call" aria-labelledby="adm-call-h">
+            <IconTile Icon="clipboard-check" Tone="navy" Size="md" />
+            <div class="grow">
+                <h2 id="adm-call-h">Attend your exam</h2>
+                <p class="adm-call-text">@t.Title · @t.QuestionCount questions · @t.DurationMinutes minutes.
+                    @(t.State == AdmissionTestState.InProgress ? "Your test has started: the clock is running." : $"Take it by {Time.Short(t.ClosesAtUtc, Tz)}.")</p>
+            </div>
+            @if (t.State == AdmissionTestState.InProgress) { <a class="btn btn-accent" href="/admission-test"><Icon Name="timer" /> Go back to the test</a> }
+            else { <button type="button" class="btn btn-primary" @onclick="() => _open = true"><Icon Name="timer" /> Attend your exam</button> }
+        </section>
+    }
+    else if (t.State == AdmissionTestState.Done && t.SubmittedAtUtc > DateTime.UtcNow.AddDays(-30))
+    {
+        <section class="card adm-call done" aria-labelledby="adm-done-h">
+            <IconTile Icon="check-circle" Tone="green" Size="md" />
+            <div class="grow">
+                <h2 id="adm-done-h">Your admission test: @t.Score?.ToString("0.##") of @t.TotalMarks.ToString("0.##")</h2>
+                <p class="adm-call-text">@t.Title · handed in @Time.Short(t.SubmittedAtUtc!.Value, Tz)</p>
+            </div>
+            <a class="btn btn-secondary" href="/admission-test">See every answer</a>
+        </section>
+    }
+
+    <Modal @bind-Open="_open" Title="@t.Title">
+        <p class="caption" style="margin-top:0">Admission test@(t.GradeName is { } g ? $" · {g}" : "")</p>
+        <AdmissionTestIntro Test="t" Tz="@Tz" />
+        <div class="form-actions">
+            <button type="button" class="btn btn-secondary" @onclick="() => _open = false">Later</button>
+            <a class="btn btn-primary" href="/admission-test?start=1"><Icon Name="timer" /> Start the test</a>
+        </div>
+    </Modal>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Tz { get; set; } = "UTC";
+    private AdmissionTestDto? Test;
+    private bool _open;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { Test = await Session.GetAsync(refresh: true); }
+        catch (ApiException) { return; } // the home screen still opens; the card appears on the next visit
+        // The popup comes by itself once per visit; after "Later" the card is the way in.
+        if (Test?.State == AdmissionTestState.Waiting && !Session.Prompted) { Session.Prompted = true; _open = true; }
+    }
+}

@@ -1,0 +1,393 @@
+@page "/admin/admission-tests/{Id:guid}"
+@attribute [Authorize(Roles = "InstitutionAdmin")]
+@inherits AppPage
+
+@* One admission paper (admin only): its details, its questions with the right answers, and sending it to a newly
+   admitted student. Questions are typed, pasted or uploaded as text; the right answer of every question is marked
+   here by the admin before it can be saved (owner decision 2027-01-02: nothing is guessed). *@
+<PageHeader Title="@(_paper?.Title ?? "Admission paper")" Subtitle="@(_paper is { } h ? $"{h.GradeName} · {h.DurationMinutes} minutes · {h.Questions.Count} question{(h.Questions.Count == 1 ? "" : "s")} · {h.TotalMarks:0.##} marks" : null)">
+    <Breadcrumb><a href="/admin/admission-tests">Admission tests</a></Breadcrumb>
+    <Actions>
+        @if (_paper is not null)
+        {
+            <button class="btn btn-secondary" id="adm-edit" @onclick="OpenDetails"><Icon Name="pencil" /> Details</button>
+            <button class="btn btn-secondary" id="adm-add" @onclick="OpenAdd"><Icon Name="plus" /> Add questions</button>
+            <button class="btn btn-primary" id="adm-send" @onclick="OpenSendAsync" disabled="@(_paper.Questions.Count == 0)"><Icon Name="send" /> Send to a student</button>
+        }
+    </Actions>
+</PageHeader>
+
+<DataView Loading="_paper is null && _error is null" Error="_error" OnRetry="LoadAsync">
+    @if (_paper is { } p)
+    {
+        @if (!string.IsNullOrWhiteSpace(p.Instructions))
+        {
+            <div class="card tight"><h2 class="adm-h3" style="margin-top:0">Instructions the student reads first</h2><p class="adm-instructions">@p.Instructions</p></div>
+        }
+        @if (p.Sent > 0)
+        {
+            <div class="info-panel">Sent to @p.Sent student@(p.Sent == 1 ? "" : "s") so far. Changes here reach the students you send it to from now on: a test already sent keeps the questions it had.</div>
+        }
+        @if (p.Questions.Count == 0)
+        {
+            <div class="card"><StateView Icon="list-checks" Title="No questions yet" Message="Type or paste the questions, or upload them as a text file. You mark the right answer of each one before it is saved." Compact="true"><button class="btn btn-primary" @onclick="OpenAdd"><Icon Name="plus" /> Add questions</button></StateView></div>
+        }
+        else
+        {
+            var n = 0;
+            @foreach (var group in p.Questions.GroupBy(q => q.SubjectName))
+            {
+                <section class="adm-group" aria-label="@group.Key">
+                    <h2 class="adm-h">@group.Key <span class="caption">@group.Count() question@(group.Count() == 1 ? "" : "s")</span></h2>
+                    <ol class="adm-answers">
+                        @foreach (var q in group)
+                        {
+                            n++;
+                            <li class="card tight adm-keyed">
+                                <div class="row-between adm-answer-head">
+                                    <strong class="adm-stem">@n. @q.Stem</strong>
+                                    <span class="btn-group">
+                                        <button class="icon-btn icon-btn-sm" aria-label="Change question @n" @onclick="() => OpenEdit(q)"><Icon Name="pencil" /></button>
+                                        <button class="icon-btn icon-btn-sm" aria-label="Remove question @n" @onclick="() => _remove = q"><Icon Name="trash" /></button>
+                                    </span>
+                                </div>
+                                <ul class="adm-key">
+                                    @for (var i = 0; i < q.Options.Count; i++)
+                                    {
+                                        var o = q.Options[i];
+                                        <li class="@(o.IsCorrect ? "right" : "")"><span class="adm-bubble" aria-hidden="true">@((char)('A' + i))</span><span>@o.Text</span>@if (o.IsCorrect) { <span class="badge green"><Icon Name="check" /> Right answer</span> }</li>
+                                    }
+                                </ul>
+                                <div class="caption">@q.Marks.ToString("0.##") mark@(q.Marks == 1 ? "" : "s")</div>
+                            </li>
+                        }
+                    </ol>
+                </section>
+            }
+        }
+        <div class="adm-end"><button class="btn btn-danger-outline" @onclick="() => _delete = true"><Icon Name="trash" /> Delete this paper</button></div>
+    }
+</DataView>
+
+<Modal @bind-Open="_details" Title="Paper details">
+    <AdmissionPaperForm Model="_form" Grades="_grades" Curricula="_curricula" />
+    <div class="form-actions">
+        <button class="btn btn-secondary" @onclick="() => _details = false">Cancel</button>
+        <button class="btn btn-primary" @onclick="SaveDetailsAsync" disabled="@Busy">Save</button>
+    </div>
+</Modal>
+
+<Modal @bind-Open="_add" Title="Add questions" Wide="true">
+    @if (_read is null)
+    {
+        <p style="margin-top:0">Type or paste the questions below, or choose a text file. Number each question and put each option on its own line:</p>
+        <pre class="adm-sample">Accountancy
+1. Goodwill is an example of:
+A. Current asset
+B. Intangible asset
+C. Fictitious asset
+D. Liability</pre>
+        <div class="field"><label for="adm-text">Questions</label><textarea id="adm-text" class="textarea adm-text" @bind="_text" @bind:event="oninput" maxlength="200000"></textarea></div>
+        <div class="field" style="margin-top:12px"><label for="adm-file">Or upload a text file (.txt)</label><FilePicker id="adm-file" accept=".txt,text/plain" OnChange="ReadFileAsync" /></div>
+        <div class="form-actions">
+            <button class="btn btn-ghost" @onclick="() => { _add = false; OpenEdit(null); }">Write one question by hand</button>
+            <button class="btn btn-secondary" @onclick="() => _add = false">Cancel</button>
+            <button class="btn btn-primary" id="adm-read" @onclick="ReadAsync" disabled="@(Busy || string.IsNullOrWhiteSpace(_text))">Read the questions</button>
+        </div>
+    }
+    else
+    {
+        var total = _read.Sum(s => s.Questions.Count);
+        var unmarked = _read.Sum(s => s.Questions.Count(q => q.Correct.Count == 0));
+        <p style="margin-top:0">Found <strong>@total question@(total == 1 ? "" : "s")</strong>. Choose the subject of each part and <strong>tick the right answer of every question</strong> (tick more than one if several are right).</p>
+        <div class="adm-read">
+            @for (var si = 0; si < _read.Count; si++)
+            {
+                var s = _read[si];
+                var sid = $"adm-sub-{si}";
+                <section class="adm-read-section">
+                    <div class="field"><label for="@sid">Subject of @(string.IsNullOrWhiteSpace(s.Heading) ? "these questions" : $"“{s.Heading}”") *</label>
+                        <select id="@sid" class="select" @bind="s.SubjectId"><option value="">Choose the subject</option>@foreach (var o in _subjects) { <option value="@o.Id">@o.Label</option> }</select></div>
+                    <ol class="adm-answers">
+                        @foreach (var q in s.Questions)
+                        {
+                            <li class="card tight adm-keyed @(q.Correct.Count == 0 ? "todo" : "")">
+                                <div class="row-between adm-answer-head">
+                                    <strong class="adm-stem">@q.Stem</strong>
+                                    <button class="icon-btn icon-btn-sm" aria-label="Leave this question out" @onclick="() => s.Questions.Remove(q)"><Icon Name="x" /></button>
+                                </div>
+                                <div class="adm-options" role="group" aria-label="Right answer">
+                                    @for (var i = 0; i < q.Options.Count; i++)
+                                    {
+                                        var index = i;
+                                        var on = q.Correct.Contains(index);
+                                        <label class="adm-option @(on ? "picked" : "")">
+                                            <input type="checkbox" checked="@on" @onchange="e => q.Mark(index, e.Value is true)" />
+                                            <span class="adm-bubble" aria-hidden="true">@((char)('A' + index))</span>
+                                            <span class="adm-option-text">@q.Options[index]</span>
+                                        </label>
+                                    }
+                                </div>
+                                @if (q.Correct.Count == 0) { <div class="caption adm-todo">Tick the right answer.</div> }
+                            </li>
+                        }
+                    </ol>
+                </section>
+            }
+        </div>
+        <div class="form-actions">
+            <span class="grow small muted" aria-live="polite">@(unmarked > 0 ? $"{unmarked} question{(unmarked == 1 ? " has" : "s have")} no right answer ticked yet." : "Every question has its right answer.")</span>
+            <button class="btn btn-secondary" @onclick="() => _read = null">Back</button>
+            <button class="btn btn-primary" id="adm-save-questions" @onclick="SaveReadAsync" disabled="@(Busy || total == 0)">Add @total question@(total == 1 ? "" : "s")</button>
+        </div>
+    }
+</Modal>
+
+<Modal @bind-Open="_edit" Title="@(_editing is null ? "New question" : "Change the question")" Wide="true">
+    <div class="stack">
+        <div class="form-grid">
+            <div class="field"><label for="aq-sub">Subject *</label>
+                <select id="aq-sub" class="select" @bind="_draft.SubjectId"><option value="">Choose the subject</option>@foreach (var o in _subjects) { <option value="@o.Id">@o.Label</option> }</select></div>
+            <div class="field"><label for="aq-marks">Marks *</label><input id="aq-marks" class="input" type="number" min="0.5" max="100" step="0.5" @bind="_draft.Marks" /></div>
+        </div>
+        <div class="field"><label for="aq-stem">Question *</label><textarea id="aq-stem" class="textarea" maxlength="2000" @bind="_draft.Stem"></textarea></div>
+        <fieldset class="field adm-edit-options">
+            <legend>Options: tick the right answer *</legend>
+            @for (var i = 0; i < _draft.Options.Count; i++)
+            {
+                var index = i;
+                <div class="adm-edit-option">
+                    <label class="check"><input type="checkbox" checked="@_draft.Correct.Contains(index)" @onchange="e => _draft.Mark(index, e.Value is true)" aria-label="Option @((char)('A' + index)) is right" /><span class="adm-bubble" aria-hidden="true">@((char)('A' + index))</span></label>
+                    <input class="input" maxlength="500" aria-label="Option @((char)('A' + index))" value="@_draft.Options[index]" @onchange="e => _draft.Options[index] = e.Value?.ToString() ?? string.Empty" />
+                    <button class="icon-btn icon-btn-sm" aria-label="Remove option @((char)('A' + index))" disabled="@(_draft.Options.Count <= 2)" @onclick="() => _draft.RemoveOption(index)"><Icon Name="x" /></button>
+                </div>
+            }
+            @if (_draft.Options.Count < 8) { <div><button class="btn btn-ghost btn-sm" @onclick="() => _draft.Options.Add(string.Empty)"><Icon Name="plus" /> Add an option</button></div> }
+        </fieldset>
+    </div>
+    <div class="form-actions">
+        <button class="btn btn-secondary" @onclick="() => _edit = false">Cancel</button>
+        <button class="btn btn-primary" @onclick="SaveQuestionAsync" disabled="@Busy">Save</button>
+    </div>
+</Modal>
+
+<Modal @bind-Open="_send" Title="Send to a student">
+    @if (_candidates.Count == 0)
+    {
+        <p style="margin-top:0">No newly admitted student of @(_paper?.GradeName) is waiting for a test. The test is for students admitted in the last 60 days, and each student gets it once.</p>
+        <div class="form-actions"><button class="btn btn-secondary" @onclick="() => _send = false">Close</button><a class="btn btn-primary" href="/admin/students/new">Admit a student</a></div>
+    }
+    else
+    {
+        <div class="stack">
+            <div class="field"><label for="as-student">Student *</label>
+                <select id="as-student" class="select" @bind="_studentId"><option value="">Choose the student</option>
+                    @foreach (var c in _candidates) { <option value="@c.Id">@c.FullName (@c.StudentCode)@(c.GradeName is null ? " · class not set" : "") · admitted @Time.Short(c.AdmittedAtUtc, Tz)</option> }</select>
+                <span class="help">Students admitted in the last 60 days who have not been sent a test.</span></div>
+            <div class="field"><label for="as-last">Last day to take it *</label><input id="as-last" class="input" type="date" min="@Today.ToString("yyyy-MM-dd")" max="@Today.AddDays(30).ToString("yyyy-MM-dd")" @bind="_lastDay" @bind:format="yyyy-MM-dd" />
+                <span class="help">Until the end of that day. The student and their parents are told at once, and “Attend your exam” stays on the student's home screen until then.</span></div>
+        </div>
+        <div class="form-actions">
+            <button class="btn btn-secondary" @onclick="() => _send = false">Cancel</button>
+            <button class="btn btn-primary" id="adm-send-go" @onclick="SendAsync" disabled="@Busy"><Icon Name="send" /> Send the test</button>
+        </div>
+    }
+</Modal>
+
+<ConfirmDialog Open="_remove is not null" OpenChanged="_ => _remove = null" Title="Remove this question?" ConfirmText="Remove" Busy="Busy" OnConfirm="RemoveAsync">
+    “@(_remove?.Stem)” leaves this paper. Tests already sent keep it.
+</ConfirmDialog>
+<ConfirmDialog @bind-Open="_delete" Title="Delete this paper?" Busy="Busy" OnConfirm="DeleteAsync">
+    @(_paper?.Sent > 0 ? "The paper leaves your list. The tests already sent and their marks stay." : "The paper and its questions are deleted.")
+</ConfirmDialog>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    /// <summary>A question while the admin works on it: its options as text and the positions marked right.</summary>
+    private sealed class Draft
+    {
+        public string SubjectId { get; set; } = "";
+        public string Stem { get; set; } = "";
+        public List<string> Options { get; set; } = ["", "", "", ""];
+        public HashSet<int> Correct { get; } = [];
+        public decimal Marks { get; set; } = 1;
+
+        public void Mark(int index, bool on) { if (on) Correct.Add(index); else Correct.Remove(index); }
+
+        public void RemoveOption(int index)
+        {
+            Options.RemoveAt(index);
+            var kept = Correct.Where(i => i != index).Select(i => i > index ? i - 1 : i).ToList();
+            Correct.Clear();
+            foreach (var i in kept) Correct.Add(i);
+        }
+
+        public NewAdmissionQuestion ToRequest(Guid subjectId) => new(subjectId, Stem.Trim(), Options.Select(o => o.Trim()).ToList(), Correct.Order().ToList(), Marks);
+    }
+
+    private sealed class Section
+    {
+        public string Heading { get; init; } = "";
+        public string SubjectId { get; set; } = "";
+        public List<Draft> Questions { get; init; } = [];
+    }
+
+    private sealed record SubjectOption(Guid Id, string Label, string Name);
+
+    private AdmissionPaperDetailDto? _paper;
+    private ApiException? _error;
+    private List<GradeLevelDto> _grades = [];
+    private List<CurriculumDto> _curricula = [];
+    private List<SubjectOption> _subjects = [];
+    private bool _details, _add, _edit, _send, _delete;
+    private AdmissionPaperForm.Values _form = new();
+    private string _text = "";
+    private List<Section>? _read;
+    private Draft _draft = new();
+    private AdmissionQuestionDto? _editing, _remove;
+    private List<AdmissionCandidateDto> _candidates = [];
+    private string _studentId = "";
+    private DateOnly _lastDay;
+    private DateOnly Today => DateOnly.FromDateTime(Time.ToLocal(DateTime.UtcNow, Tz));
+
+    protected override async Task LoadAsync()
+    {
+        (var data, _error) = await Fetch(async () =>
+        {
+            var paper = Api.GetAsync<AdmissionPaperDetailDto>($"admission-tests/papers/{Id}");
+            var grades = Api.GetAsync<List<GradeLevelDto>>("academics/grades");
+            var curricula = Api.GetAsync<List<CurriculumDto>>("academics/curricula");
+            var courses = Api.GetAsync<List<CourseDto>>("academics/courses");
+            var subjects = Api.GetAsync<List<SubjectDto>>("academics/subjects");
+            return (await paper, await grades, await curricula, await courses, await subjects);
+        });
+        if (_error is not null) return;
+        (_paper, _grades, _curricula, var allCourses, var allSubjects) = data;
+        // Subjects of the paper's class come first (and alone when the class has any); the course tells same-named subjects apart.
+        var ofClass = allCourses.Where(c => c.GradeLevelId == _paper.GradeLevelId && (_paper.CurriculumId is null || c.CurriculumId is null || c.CurriculumId == _paper.CurriculumId)).Select(c => c.Id).ToHashSet();
+        var used = _paper.Questions.Select(q => q.SubjectId).ToHashSet();
+        var active = allSubjects.Where(s => s.Status == CatalogStatus.Active || used.Contains(s.Id)).ToList();
+        var shown = active.Any(s => ofClass.Contains(s.CourseId)) ? active.Where(s => ofClass.Contains(s.CourseId) || used.Contains(s.Id)).ToList() : active;
+        _subjects = shown.OrderBy(s => s.Name).ThenBy(s => s.CourseName).Select(s => new SubjectOption(s.Id, $"{s.Name} · {s.CourseName}", s.Name)).ToList();
+    }
+
+    private async Task ReloadAsync()
+    {
+        var (paper, error) = await Fetch(() => Api.GetAsync<AdmissionPaperDetailDto>($"admission-tests/papers/{Id}"));
+        if (paper is not null) _paper = paper;
+        else if (error is not null) Toasts.Show(error.Describe(), ToastKind.Error);
+    }
+
+    private void OpenDetails() { _form = AdmissionPaperForm.Values.From(_paper!); _details = true; }
+
+    private async Task SaveDetailsAsync()
+    {
+        if (_form.Problem() is { } problem) { Toasts.Show(problem, ToastKind.Error); return; }
+        if (await Run(() => Api.PutAsync($"admission-tests/papers/{Id}", _form.ToRequest()), "Saved.")) { _details = false; await ReloadAsync(); }
+    }
+
+    private void OpenAdd() { _text = ""; _read = null; _add = true; }
+
+    private async Task ReadFileAsync(InputFileChangeEventArgs e)
+    {
+        // A question file is words only: anything over 200 KB is not one.
+        if (e.File.Size > 200_000) { Toasts.Show("That file is too large for a list of questions. Choose a text file under 200 KB.", ToastKind.Error); return; }
+        try
+        {
+            using var reader = new StreamReader(e.File.OpenReadStream(200_000));
+            _text = await reader.ReadToEndAsync();
+        }
+        catch (IOException) { Toasts.Show("The file could not be read. Try again, or paste the questions.", ToastKind.Error); return; }
+        await ReadAsync();
+    }
+
+    private async Task ReadAsync()
+    {
+        List<ReadSectionDto> sections = [];
+        if (!await Run(async () => sections = await Api.PostAsync<List<ReadSectionDto>>("admission-tests/read", new ReadQuestionsRequest(_text)))) return;
+        if (sections.Sum(s => s.Questions.Count) == 0) { Toasts.Show("No question was found. Number each question (1. 2. 3.) and put each option on its own line (A. B. C. D.).", ToastKind.Error); return; }
+        _read = sections.Where(s => s.Questions.Count > 0).Select(s =>
+        {
+            var section = new Section { Heading = s.Heading, SubjectId = Guess(s.Heading) };
+            foreach (var q in s.Questions)
+            {
+                var d = new Draft { Stem = q.Stem, Options = q.Options.ToList() };
+                foreach (var i in q.Correct) d.Correct.Add(i);
+                section.Questions.Add(d);
+            }
+            return section;
+        }).ToList();
+    }
+
+    /// <summary>The subject a heading names ("Class 12 · Accountancy" → Accountancy), when exactly one subject fits.</summary>
+    private string Guess(string heading)
+    {
+        if (string.IsNullOrWhiteSpace(heading)) return _subjects.Count == 1 ? _subjects[0].Id.ToString() : "";
+        var fits = _subjects.Where(s => heading.Contains(s.Name, StringComparison.OrdinalIgnoreCase)).ToList();
+        return fits.Count == 1 ? fits[0].Id.ToString() : "";
+    }
+
+    private async Task SaveReadAsync()
+    {
+        var sections = _read!.Where(s => s.Questions.Count > 0).ToList();
+        if (sections.Any(s => !Guid.TryParse(s.SubjectId, out _))) { Toasts.Show("Choose the subject of every part.", ToastKind.Error); return; }
+        if (sections.Any(s => s.Questions.Any(q => q.Correct.Count == 0))) { Toasts.Show("Tick the right answer of every question first.", ToastKind.Error); return; }
+        var request = new AddAdmissionQuestionsRequest(sections.SelectMany(s => s.Questions.Select(q => q.ToRequest(Guid.Parse(s.SubjectId)))).ToList());
+        if (await Run(() => Api.PostAsync($"admission-tests/papers/{Id}/questions", request), $"{request.Questions.Count} question{(request.Questions.Count == 1 ? "" : "s")} added.")) { _add = false; _read = null; await ReloadAsync(); }
+    }
+
+    private void OpenEdit(AdmissionQuestionDto? q)
+    {
+        _editing = q;
+        _draft = new Draft();
+        if (q is not null)
+        {
+            _draft = new Draft { SubjectId = q.SubjectId.ToString(), Stem = q.Stem, Options = q.Options.Select(o => o.Text).ToList(), Marks = q.Marks };
+            for (var i = 0; i < q.Options.Count; i++) if (q.Options[i].IsCorrect) _draft.Correct.Add(i);
+        }
+        else if (_subjects.Count == 1) _draft.SubjectId = _subjects[0].Id.ToString();
+        _edit = true;
+    }
+
+    private async Task SaveQuestionAsync()
+    {
+        if (!Guid.TryParse(_draft.SubjectId, out var subject)) { Toasts.Show("Choose the subject.", ToastKind.Error); return; }
+        if (string.IsNullOrWhiteSpace(_draft.Stem)) { Toasts.Show("Write the question.", ToastKind.Error); return; }
+        if (_draft.Correct.Count == 0) { Toasts.Show("Tick the right answer.", ToastKind.Error); return; }
+        var request = _draft.ToRequest(subject);
+        var done = _editing is { } q
+            ? await Run(() => Api.PutAsync($"admission-tests/papers/{Id}/questions/{q.Id}", request), "Saved.")
+            : await Run(() => Api.PostAsync($"admission-tests/papers/{Id}/questions", new AddAdmissionQuestionsRequest([request])), "Question added.");
+        if (done) { _edit = false; await ReloadAsync(); }
+    }
+
+    private async Task RemoveAsync()
+    {
+        var q = _remove!;
+        if (await Run(() => Api.DeleteAsync($"admission-tests/papers/{Id}/questions/{q.Id}"), "Question removed.")) { _remove = null; await ReloadAsync(); }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (await Run(() => Api.DeleteAsync($"admission-tests/papers/{Id}"), "Paper deleted.")) Nav.NavigateTo("/admin/admission-tests");
+    }
+
+    private async Task OpenSendAsync()
+    {
+        List<AdmissionCandidateDto> list = [];
+        if (!await Run(async () => list = await Api.GetAsync<List<AdmissionCandidateDto>>($"admission-tests/candidates?gradeLevelId={_paper!.GradeLevelId}"))) return;
+        (_candidates, _studentId, _lastDay, _send) = (list, list.Count == 1 ? list[0].Id.ToString() : "", Today.AddDays(7), true);
+    }
+
+    private async Task SendAsync()
+    {
+        if (!Guid.TryParse(_studentId, out var student)) { Toasts.Show("Choose the student.", ToastKind.Error); return; }
+        if (_lastDay < Today || _lastDay > Today.AddDays(30)) { Toasts.Show("The last day must be within the next 30 days.", ToastKind.Error); return; }
+        // "Until the end of that day" on the admin's own clock; never later than the server's 30 days.
+        var last = ZonedTime.ToUtc(_lastDay, new TimeOnly(23, 59), Tz).Utc;
+        var limit = DateTime.UtcNow.AddDays(30).AddMinutes(-5);
+        var name = _candidates.FirstOrDefault(c => c.Id == student)?.FullName;
+        if (await Run(() => Api.PostAsync<IdResponse>($"admission-tests/papers/{Id}/send", new SendAdmissionTestRequest(student, last > limit ? limit : last)), $"Sent to {name}.")) { _send = false; await ReloadAsync(); }
+    }
+}

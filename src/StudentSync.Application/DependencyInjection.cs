@@ -31,6 +31,7 @@ public static class DependencyInjection
         services.AddScoped<AttendanceService>();
         services.AddScoped<AssignmentService>();
         services.AddScoped<ExamService>();
+        services.AddScoped<AdmissionTestService>();
         services.AddScoped<DoubtService>();
         services.AddScoped<MessagingService>();
         services.AddScoped<NotificationQueryService>();

@@ -1,0 +1,24 @@
+@* What a student reads before the admission test starts: how many questions, how long, until when, the centre's own
+   instructions, and the four rules of the test. Used by the popup on the home screen and by the test page. *@
+<ul class="adm-facts" aria-label="About the test">
+    <li><Icon Name="list-checks" /><span><strong>@Test.QuestionCount</strong> question@(Test.QuestionCount == 1 ? "" : "s")</span></li>
+    <li><Icon Name="timer" /><span><strong>@Test.DurationMinutes</strong> minute@(Test.DurationMinutes == 1 ? "" : "s")</span></li>
+    <li><Icon Name="calendar" /><span>Take it by <strong>@Time.Short(Test.ClosesAtUtc, Tz)</strong></span></li>
+</ul>
+@if (!string.IsNullOrWhiteSpace(Test.Instructions))
+{
+    <h3 class="adm-h3">Instructions</h3>
+    <p class="adm-instructions">@Test.Instructions</p>
+}
+<h3 class="adm-h3">Before you start</h3>
+<ul class="adm-rules">
+    <li>The clock starts when you press Start and does not stop, also if you close the page.</li>
+    <li>You cannot leave the test until you hand it in. Have @Test.DurationMinutes quiet minutes ready.</li>
+    <li>Your answers are saved as you choose them. You can change an answer until you hand the test in.</li>
+    <li>You take it once. Your marks are shown as soon as you hand it in.</li>
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public AdmissionTestDto Test { get; set; } = default!;
+    [Parameter, EditorRequired] public string Tz { get; set; } = "UTC";
+}

@@ -771,6 +771,22 @@ internal static class ModelConfiguration
         Fk<Question, StoredFile>(b, x => x.ImageFileId);
         Fk<ExamAttempt, AppUser>(b, x => x.EnteredByUserId);
         Fk<Exam, LearningSession>(b, x => x.SessionId);
+        // Admission tests: a paper per class; a sent test points back to its paper (so a sent paper is retired, not deleted).
+        b.Entity<AdmissionPaper>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.Instructions).HasMaxLength(10_000);
+            e.HasMany(x => x.Questions).WithOne().HasForeignKey(x => x.PaperId).OnDelete(C);
+            e.ToTable(t => t.HasCheckConstraint("CK_AdmissionPapers_Duration", "\"DurationMinutes\" BETWEEN 1 AND 600"));
+        });
+        Fk<AdmissionPaper, GradeLevel>(b, x => x.GradeLevelId);
+        Fk<AdmissionPaper, Curriculum>(b, x => x.CurriculumId);
+        b.Entity<AdmissionPaperQuestion>(e =>
+        {
+            e.HasIndex(x => new { x.PaperId, x.QuestionId }).IsUnique();
+            e.HasOne(x => x.Question).WithMany().HasForeignKey(x => x.QuestionId).OnDelete(R);
+        });
+        Fk<Exam, AdmissionPaper>(b, x => x.AdmissionPaperId);
         Fk<Exam, Batch>(b, x => x.BatchId);
         b.Entity<ExamQuestion>(e =>
         {

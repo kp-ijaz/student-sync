@@ -1,0 +1,123 @@
+Accountancy – Class 11
+
+1. The main objective of accounting is:
+   A. To increase sales
+   B. To maintain financial records
+   C. To recruit employees
+   D. To reduce expenses
+
+2. Which accounting concept assumes that a business will continue its operations for the foreseeable future?
+   A. Dual aspect concept
+   B. Going concern concept
+   C. Matching concept
+   D. Money measurement concept
+
+3. A business purchases furniture for cash. Which accounts are affected?
+   A. Debtors and Creditors
+   B. Furniture and Cash
+   C. Capital and Drawings
+   D. Purchases and Sales
+
+4. Which book is used to record credit purchases of goods?
+   A. Cash book
+   B. Journal proper
+   C. Sales book
+   D. Purchase book
+
+5. The accounting equation is Assets = Capital + Liabilities.
+   A. True
+   B. False
+
+Business Studies – Class 11
+
+6. Which of the following is an economic objective of business?
+   A. Political campaigning
+   B. Entertainment
+   C. Charity only
+   D. Earning profit
+
+7. Which form of business organisation has a separate legal identity from its owner?
+   A. Partnership
+   B. Joint Hindu Family Business
+   C. Sole proprietorship
+   D. Company
+
+8. Which of the following are characteristics of a sole proprietorship? Select all correct answers.
+   A. Single ownership
+   B. Separate legal identity from owner
+   C. Unlimited liability
+   D. Direct control by proprietor
+
+9. A partnership firm must have at least 2 partners.
+   A. True
+   B. False
+
+Economics – Class 11
+
+10. Which is the central economic problem faced by every economy?
+   A. Unlimited wants and scarce resources
+   B. No consumer demand
+   C. Unlimited resources
+   D. Only population growth
+
+11. Which of the following is a microeconomic variable?
+   A. National income
+   B. General price level
+   C. Total national commodity
+   D. Price of an individual commodity
+
+12. Which of the following are factors of production? Select all correct answers.
+   A. Labour
+   B. Consumer demand
+   C. Capital
+   D. Land
+
+13. What does opportunity cost mean?
+   A. Value of the next best alternative forgone
+   B. Market price of every product
+   C. Total money spent
+   D. Total profit earned
+
+Computer Science – Class 11
+
+14. What is the main function of the CPU in a computer?
+   A. Printing documents
+   B. Storing files permanently
+   C. Displaying images
+   D. Processing instructions
+
+15. Which of the following is an example of an operating system?
+   A. Google Chrome
+   B. PowerPoint
+   C. Microsoft Word
+   D. Windows 11
+
+16. Which of the following is an input device?
+   A. Keyboard
+   B. Monitor
+   C. Printer
+   D. Speakers
+
+17. What does RAM stand for?
+   A. Run Active Memory
+   B. Read Access Memory
+   C. Remote Access Machine
+   D. Random Access Memory
+
+18. Which component of the CPU performs arithmetic and logical operations?
+   A. Hard disk
+   B. Control unit
+   C. Arithmetic Logic Unit
+   D. Input unit
+
+19. Which of the following is an example of secondary storage?
+   A. CPU register
+   B. Hard disk drive
+   C. RAM
+   D. Cache memory
+
+20. What is the full form of URL?
+   A. Universal Record Link
+   B. United Resource Location
+   C. Uniform Resource Locator
+   D. Uniform Reference Language

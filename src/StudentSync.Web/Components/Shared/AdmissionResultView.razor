@@ -1,0 +1,51 @@
+@* The result of an admission test, the same for its three readers (the student, their parents, the admin): the marks,
+   the marks by subject, then every question with the answer given and the right one. Shown only once the test is done. *@
+@{ var t = Test; var percent = t.TotalMarks > 0 && t.Score is { } sc ? Math.Round(sc / t.TotalMarks * 100) : 0; }
+<section class="card adm-score" aria-labelledby="adm-score-h">
+    <div>
+        <h2 id="adm-score-h" class="caption">@(Own ? "Your marks" : "Marks")</h2>
+        <div class="adm-score-num"><span class="num">@t.Score?.ToString("0.##")</span> <span class="adm-score-of">of @t.TotalMarks.ToString("0.##")</span></div>
+        <div class="caption">@percent% · handed in @(t.SubmittedAtUtc is { } at ? Time.Short(at, Tz) : "")</div>
+    </div>
+    <ul class="adm-subjects" aria-label="Marks by subject">
+        @foreach (var s in t.Subjects)
+        {
+            <li>
+                <span class="adm-subject-name">@s.Subject</span>
+                <span class="adm-bar" aria-hidden="true"><span style="width:@(s.TotalMarks > 0 ? Math.Round(s.Marks / s.TotalMarks * 100) : 0)%"></span></span>
+                <strong class="num">@s.Marks.ToString("0.##") of @s.TotalMarks.ToString("0.##")</strong>
+            </li>
+        }
+    </ul>
+</section>
+
+@if (t.Answers.Count > 0)
+{
+    <section aria-labelledby="adm-answers-h">
+        <h2 id="adm-answers-h" class="adm-h">Every answer</h2>
+        <ol class="adm-answers">
+            @foreach (var a in t.Answers)
+            {
+                var right = a.IsCorrect == true;
+                var given = string.IsNullOrWhiteSpace(a.AnswerText) ? null : a.AnswerText;
+                <li class="card tight adm-answer @(right ? "right" : "wrong")">
+                    <div class="row-between adm-answer-head">
+                        <strong class="adm-stem">@a.Stem</strong>
+                        <span class="badge @(right ? "green" : given is null ? "slate" : "red")"><Icon Name="@(right ? "check" : "x")" /> @(right ? "Right" : given is null ? "Not answered" : "Wrong")</span>
+                    </div>
+                    <dl class="adm-kv">
+                        <div><dt>@(Own ? "Your answer" : "Answer given")</dt><dd>@(given ?? "None")</dd></div>
+                        @if (!right) { <div><dt>Right answer</dt><dd>@a.CorrectAnswer</dd></div> }
+                    </dl>
+                </li>
+            }
+        </ol>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public AdmissionTestDto Test { get; set; } = default!;
+    [Parameter, EditorRequired] public string Tz { get; set; } = "UTC";
+    /// <summary>The reader is the student who took it ("Your marks", "Your answer").</summary>
+    [Parameter] public bool Own { get; set; }
+}

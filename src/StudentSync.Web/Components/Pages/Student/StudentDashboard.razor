@@ -11,6 +11,8 @@
     <Actions><a class="btn btn-primary btn-pill" href="/doubts/new"><Icon Name="help" /> Ask a doubt</a></Actions>
 </HomeGreeting>
 
+<AdmissionTestPrompt Tz="@Tz" />
+
 <LiveRefresh OnRefresh="RefreshAsync" Seconds="@(ClassIsNear ? 60 : 300)" />
 <DataView Loading="_d is null && _error is null" Error="_error" OnRetry="LoadAsync" LoadingLabel="Loading your day">
     @if (_d is not null)

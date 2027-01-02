@@ -6,6 +6,7 @@
 @inject ShellState Shell
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@inject AdmissionTestSession AdmissionTest
 
 @* Desktop (≥ 1024 px): docked grouped side menu. Phones and tablets: the side menu becomes a drawer and the shell
    mirrors the mobile app — page title in the app bar with the bell and the photo avatar, and a floating four-tab
@@ -131,6 +132,8 @@
             Nav.LocationChanged += OnLocationChanged;
             Shell.Changed += OnShellChanged;
             if (_me.MustChangePassword && !Nav.Uri.Contains("/change-password")) { Nav.NavigateTo("/change-password"); return; }
+            // A student in the middle of their admission test cannot wander off: every page leads back to it.
+            if (_me.Role == UserRole.Student) { await AdmissionTest.GetAsync(); if (BackToTheTest()) return; }
             await RefreshUnread();
         }
         catch (ApiException ex) when (ex.Status == 401) { Nav.NavigateTo("/login", forceLoad: true); }
@@ -179,7 +182,14 @@
         if (_items.FirstOrDefault(g => g.Children?.Contains(_active) == true) is { } group) _expanded.Add(group.Label);
     }
 
-    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(() => { UpdateActive(); StateHasChanged(); });
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(() => { if (BackToTheTest()) return; UpdateActive(); StateHasChanged(); });
+
+    private bool BackToTheTest()
+    {
+        if (!AdmissionTest.InProgress || new Uri(Nav.Uri).AbsolutePath.StartsWith("/admission-test", StringComparison.OrdinalIgnoreCase)) return false;
+        Nav.NavigateTo("/admission-test");
+        return true;
+    }
     private void OnShellChanged() => InvokeAsync(StateHasChanged);
 
     private void OnNotification(string title) => InvokeAsync(async () => { Toasts.Show(title, ToastKind.Info); await RefreshUnread(); });

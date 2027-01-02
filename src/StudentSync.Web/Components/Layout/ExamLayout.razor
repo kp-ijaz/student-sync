@@ -1,0 +1,8 @@
+@inherits LayoutComponentBase
+@* The admission test fills the screen: the brand, the test, nothing to wander off to (no menu, no tabs, no bell).
+   The student leaves by handing the test in. *@
+<div class="exam-shell">
+    <header class="exam-top"><BrandLockup OnDark="true" /></header>
+    <main class="exam-main" id="main">@Body</main>
+</div>
+<Toasts />

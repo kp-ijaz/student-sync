@@ -430,7 +430,7 @@ public static class Navigation
                 new("Calendar", "/sessions", "calendar"), new("Add classes", "/sessions/new", "plus"),
                 new("Change requests", "/class-requests", "calendar-clock"), new("Pre-recorded videos", "/videos", "video")),
             NavItem.Group("People", "users",
-                new("Students", "/admin/students", "users"),
+                new("Students", "/admin/students", "users"), new("Admission tests", "/admin/admission-tests", "clipboard-check"),
                 new("Teachers", "/admin/teachers", "user-check"),
                 new("Parents", "/admin/parents", "heart"), new("Family requests", "/admin/family", "star"),
                 new("Notifications on devices", "/admin/devices", "bell")),

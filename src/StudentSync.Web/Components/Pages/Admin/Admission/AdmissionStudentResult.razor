@@ -1,0 +1,40 @@
+@page "/admin/admission-tests/students/{StudentId:guid}"
+@attribute [Authorize(Roles = "InstitutionAdmin")]
+@inherits AppPage
+
+@* One student's admission test as the admin reads it: where it stands, and once handed in the marks and every answer. *@
+<PageHeader Title="@(_test is null ? "Admission test" : $"{_test.StudentName}: admission test")" Subtitle="@_test?.Title">
+    <Breadcrumb><a href="/admin/admission-tests">Admission tests</a></Breadcrumb>
+    <Actions><a class="btn btn-secondary" href="/students/@StudentId"><Icon Name="user" /> Student's page</a></Actions>
+</PageHeader>
+
+<DataView Loading="!_loaded && _error is null" Error="_error" OnRetry="LoadAsync">
+    @if (_test is null)
+    {
+        <StateView Icon="clipboard-check" Title="No admission test" Message="This student has not been sent an admission test."><a class="btn btn-primary" href="/admin/admission-tests">Go to admission tests</a></StateView>
+    }
+    else if (_test.State == AdmissionTestState.Done)
+    {
+        <div class="adm-page"><AdmissionResultView Test="_test" Tz="@Tz" /></div>
+    }
+    else
+    {
+        <div class="card">
+            <div class="row"><Badge Style="AdmissionStyles.For(_test.State)" /><strong>@AdmissionStyles.When(_test, Tz)</strong></div>
+            <p class="muted" style="margin:8px 0 0">Sent @Time.Short(_test.SentAtUtc, Tz) · @_test.QuestionCount questions · @_test.DurationMinutes minutes. The marks appear here as soon as the test is handed in.</p>
+        </div>
+    }
+</DataView>
+
+@code {
+    [Parameter] public Guid StudentId { get; set; }
+    private AdmissionTestDto? _test;
+    private ApiException? _error;
+    private bool _loaded;
+
+    protected override async Task LoadAsync()
+    {
+        (var answer, _error) = await Fetch(() => Api.GetAsync<AdmissionTestAnswer>($"admission-tests/students/{StudentId}"));
+        if (_error is null) { _test = answer!.Test; _loaded = true; }
+    }
+}

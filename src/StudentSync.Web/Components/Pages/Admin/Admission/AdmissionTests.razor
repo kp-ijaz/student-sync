@@ -1,0 +1,119 @@
+@page "/admin/admission-tests"
+@attribute [Authorize(Roles = "InstitutionAdmin")]
+@inherits AppPage
+
+@* People ▸ Admission tests (admin only; owner request 2027-01-02). A paper per class holds the questions; the admin
+   sends it once to a newly admitted student, who takes it against the clock. The marks are ready the moment it is
+   handed in and are read by the student, their parents and the admin. *@
+<PageHeader Title="Admission tests" Subtitle="A short test for a newly admitted student: you keep one paper per class, send it to the student, and see the marks as soon as they hand it in.">
+    <Actions><button class="btn btn-primary" id="adm-new" @onclick="OpenNew"><Icon Name="plus" /> New paper</button></Actions>
+</PageHeader>
+
+<DataView Loading="_papers is null && _error is null" Error="_error" OnRetry="LoadAsync">
+    @if (_papers is { } papers)
+    {
+        <section aria-labelledby="adm-papers-h">
+            <h2 id="adm-papers-h" class="adm-h">Papers</h2>
+            @if (papers.Count == 0)
+            {
+                <div class="card"><InlineEmpty Icon="clipboard-check" Text="No paper yet. Press New paper, choose the class, then add its questions." /></div>
+            }
+            else
+            {
+                <div class="adm-papers" id="adm-papers">
+                    @foreach (var p in papers)
+                    {
+                        <a class="card tight adm-paper" href="/admin/admission-tests/@p.Id">
+                            <div class="row-between">
+                                <strong class="adm-paper-title">@p.Title</strong>
+                                <span class="badge @(p.Ready ? "green" : "amber")">@(p.Ready ? "Ready to send" : "No questions yet")</span>
+                            </div>
+                            <div class="caption">@p.GradeName@(p.CurriculumName is { } c ? $" · {c}" : "")</div>
+                            <div class="small adm-paper-facts"><span><strong class="num">@p.QuestionCount</strong> question@(p.QuestionCount == 1 ? "" : "s")</span><span><strong class="num">@p.DurationMinutes</strong> minutes</span><span><strong class="num">@p.Taken</strong> of <strong class="num">@p.Sent</strong> sent taken</span></div>
+                        </a>
+                    }
+                </div>
+            }
+        </section>
+
+        <section aria-labelledby="adm-sent-h">
+            <h2 id="adm-sent-h" class="adm-h">Sent to students</h2>
+            @if (_sent.Count == 0)
+            {
+                <div class="card"><InlineEmpty Icon="send" Text="Nothing sent yet. Open a paper and press Send to a student." /></div>
+            }
+            else
+            {
+                <div class="table-wrap"><table class="table stack-mobile" id="adm-sent">
+                    <thead><tr><th>Student</th><th>Paper</th><th>Where it stands</th><th>Marks</th><th><span class="sr-only">Actions</span></th></tr></thead>
+                    <tbody>
+                        @foreach (var t in _sent)
+                        {
+                            <tr>
+                                <td data-label="Student"><a href="/students/@t.StudentId"><strong>@t.StudentName</strong></a><div class="caption">Sent @Time.Short(t.SentAtUtc, Tz)</div></td>
+                                <td data-label="Paper">@t.Title<div class="caption">@t.GradeName</div></td>
+                                <td data-label="Where it stands"><Badge Style="AdmissionStyles.For(t.State)" /><div class="caption">@AdmissionStyles.When(t, Tz)</div></td>
+                                <td data-label="Marks" class="num">@(t.State == AdmissionTestState.Done ? $"{t.Score:0.##} of {t.TotalMarks:0.##}" : "—")</td>
+                                <td data-label="">
+                                    @if (t.State == AdmissionTestState.Done) { <a class="btn btn-secondary btn-sm" href="/admin/admission-tests/students/@t.StudentId">See the answers</a> }
+                                    else if (t.State is AdmissionTestState.Waiting or AdmissionTestState.Missed) { <button class="btn btn-danger-outline btn-sm" @onclick="() => _takeBack = t">Take back</button> }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table></div>
+            }
+        </section>
+    }
+</DataView>
+
+<Modal @bind-Open="_new" Title="New paper">
+    <AdmissionPaperForm Model="_form" Grades="_grades" Curricula="_curricula" />
+    <div class="form-actions">
+        <button class="btn btn-secondary" @onclick="() => _new = false">Cancel</button>
+        <button class="btn btn-primary" id="adm-new-save" @onclick="CreateAsync" disabled="@Busy">Save and add questions</button>
+    </div>
+</Modal>
+
+<ConfirmDialog Open="_takeBack is not null" OpenChanged="_ => _takeBack = null" Title="Take the test back?" ConfirmText="Take back" Busy="Busy" OnConfirm="TakeBackAsync">
+    @(_takeBack?.StudentName) has not started “@(_takeBack?.Title)”. Taking it back removes it from their home screen, and you can send a paper again later.
+</ConfirmDialog>
+
+@code {
+    private List<AdmissionPaperDto>? _papers;
+    private List<AdmissionTestDto> _sent = [];
+    private List<GradeLevelDto> _grades = [];
+    private List<CurriculumDto> _curricula = [];
+    private ApiException? _error;
+    private bool _new;
+    private AdmissionPaperForm.Values _form = new();
+    private AdmissionTestDto? _takeBack;
+
+    protected override async Task LoadAsync()
+    {
+        (var data, _error) = await Fetch(async () =>
+        {
+            var papers = Api.GetAsync<List<AdmissionPaperDto>>("admission-tests/papers");
+            var sent = Api.GetAsync<List<AdmissionTestDto>>("admission-tests/sent");
+            var grades = Api.GetAsync<List<GradeLevelDto>>("academics/grades");
+            var curricula = Api.GetAsync<List<CurriculumDto>>("academics/curricula");
+            return (await papers, await sent, await grades, await curricula);
+        });
+        if (_error is null) (_papers, _sent, _grades, _curricula) = data;
+    }
+
+    private void OpenNew() { _form = new(); _new = true; }
+
+    private async Task CreateAsync()
+    {
+        if (_form.Problem() is { } problem) { Toasts.Show(problem, ToastKind.Error); return; }
+        Guid id = default;
+        if (await Run(async () => id = (await Api.PostAsync<IdResponse>("admission-tests/papers", _form.ToRequest())).Id)) Nav.NavigateTo($"/admin/admission-tests/{id}");
+    }
+
+    private async Task TakeBackAsync()
+    {
+        var t = _takeBack!;
+        if (await Run(() => Api.DeleteAsync($"admission-tests/sent/{t.ExamId}"), "The test was taken back.")) { _takeBack = null; await LoadAsync(); }
+    }
+}

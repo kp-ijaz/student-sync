@@ -24,6 +24,8 @@
             <span class="caption">@string.Join(" · ", new[] { c.GradeName, c.Mentor is { } mentor ? $"Mentor: {mentor.Name}" : null }.Where(x => x is not null))</span>
         </div>
 
+        <FamilyAdmissionTest ChildId="c.StudentId" ChildName="@FirstName(c.Name)" Tz="@Tz" />
+
         <div class="home-main">
             <div class="home-stack">
                 <section class="card" aria-labelledby="next-h">

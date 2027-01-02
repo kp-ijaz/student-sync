@@ -20,6 +20,7 @@ Student Sync can be installed from the browser and then opens from the home scre
 2. *Settings → Holidays*: add closure dates; recurring schedules can skip them.
 3. *Academics*: add academic years and terms, grades, courses, and the subjects/chapters/topics inside each course. Assign teachers to subjects.
 4. *Students → open a student → Diagnostic assessments → New diagnostic*: build a short entry test from the question bank (any subjects, basic questions, optionally with a diagram), name the teacher who runs it, publish it, then either let the student take it online or use *Enter paper answers* to type in what they marked on the paper sheet. The result page shows a breakdown by subject and chapter; tick the weak rows and *Record as weak areas* to add them to the learning plan with the source "Diagnostic test". Results are recommendations: staff decide what to record and can resolve it later.
+   **Admission test:** for a newly admitted student, *People → Admission tests* holds one paper per class. Press *New paper* (name, class, time allowed, instructions), then *Add questions*: type or paste them, or upload a text file (numbered questions, one lettered option per line; ready lists for Class 11 and Class 12 are in `docs/admission-tests`). Tick the right answer of every question, then *Send to a student* (students admitted in the last 60 days, once each) and choose the last day. The student sees *Attend your exam* on their home screen; the marks appear for you, the student and their parents the moment the test is handed in.
 5. *Students → open a student*: record the subjects or chapters they find hard (what the student, a parent or a teacher told you), set goals the student will see, and keep staff-only observations. Resolve a weak subject with a reason when it is no longer a problem; the history stays.
 
 **Teachers first** — *People ▸ Teachers ▸ Add teacher*: name, email (for sign-in), phone/WhatsApp, the **subjects they teach** (one class, or *Whole subject (every class)* such as Mathematics for Class 1–12), qualifications (e.g. B.Ed, University of Calicut, 2016), years of experience, joining date, teaching languages and a short introduction. A teacher is offered in *Add classes* only for the subjects chosen here. Phone numbers are visible to admins only.
@@ -76,6 +77,8 @@ Student Sync can be installed from the browser and then opens from the home scre
 * **AI assistant** — answers only from notes your teachers approved; it tells you when it can't help and lets you send the question to your teacher.
 * **Consent** — on a class's *Consent* tab you can grant or withdraw consent for recording, transcription and AI processing.
 * **My learning plan** (side menu or *Profile*) — your syllabus and class, the goals your teachers set with you, and the subjects you find hard. Add a subject (and chapter) yourself when something feels difficult; your teachers see it and plan around it. You can remove what you added, but not what a parent or the institute recorded.
+
+* **Admission test** — when the centre sends you one, your home screen says *Attend your exam*. Press *Start* when you have the time free: the clock does not stop and you cannot leave the test until you hand it in. Your marks and every answer are shown at once; your parents and the centre see them too.
 
 ## Parents and guardians
 

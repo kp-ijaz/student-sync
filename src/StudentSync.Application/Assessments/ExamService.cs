@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using StudentSync.Application.Automation;
 using StudentSync.Application.Common;
 using StudentSync.Contracts;
 using StudentSync.Domain.Academics;
@@ -22,7 +23,8 @@ public sealed class ExamService(IAppDbContext db, ICurrentUser user, AccessPolic
     private IQueryable<Question> ManageableQuestions()
     {
         access.Require(Permissions.ExamsManage);
-        var q = db.Questions.Where(x => !x.IsArchived);
+        // Questions written for an admission paper are the admin's, kept with the paper (Admission tests), not in the bank.
+        var q = db.Questions.Where(x => !x.IsArchived && !x.AdmissionOnly);
         return access.IsAdmin ? q : q.Where(x => db.TeacherSubjects.Any(t => t.SubjectId == x.SubjectId && t.TeacherId == user.UserId));
     }
 
@@ -99,7 +101,9 @@ public sealed class ExamService(IAppDbContext db, ICurrentUser user, AccessPolic
     public async Task<IReadOnlyList<ExamListItemDto>> ListAsync(Guid? studentId, ExamPurpose? purpose, CancellationToken ct)
     {
         var exams = await VisibleExamsAsync(ct);
-        if (purpose is { } p) exams = exams.Where(e => e.Purpose == p);
+        // An admission test has its own place (the student's home, the family's home, Admission tests): it is listed
+        // among the exams only when asked for by name.
+        exams = purpose is { } p ? exams.Where(e => e.Purpose == p) : exams.Where(e => e.Purpose != ExamPurpose.Admission);
         var target = access.IsStudent ? user.UserId : studentId;
         if (studentId is { } sid) { await access.EnsureCanViewStudentAsync(sid, ct); exams = exams.Where(e => e.Recipients.Any(r => r.StudentId == sid)); }
         return await exams.OrderByDescending(e => e.OpensAtUtc).Take(200).Select(e => new ExamListItemDto(
@@ -196,7 +200,7 @@ public sealed class ExamService(IAppDbContext db, ICurrentUser user, AccessPolic
             : r.BatchId is { } b3 ? await db.BatchEnrolments.Where(x => x.BatchId == b3 && x.Status == EnrolmentStatus.Active).Select(x => x.StudentId).ToListAsync(ct)
             : [];
         if (await db.Students.CountAsync(s => students.Contains(s.Id), ct) != students.Count) throw RequestValidationException.For("studentIds", "One or more students were not found.");
-        if (!access.IsAdmin && await access.StudentsInClassWith(e.TeacherId).CountAsync(x => students.Contains(x), ct) != students.Count)
+        if (!access.IsAdmin && await access.StudentsInClassWith(e.TeacherId ?? Guid.Empty).CountAsync(x => students.Contains(x), ct) != students.Count)
             throw RequestValidationException.For("studentIds", "You can only set exams for students you teach.");
         db.ExamRecipients.RemoveRange(e.Recipients);
         e.Recipients.Clear();
@@ -244,7 +248,7 @@ public sealed class ExamService(IAppDbContext db, ICurrentUser user, AccessPolic
         if (!access.IsAdmin)
         {
             var students = e.Recipients.Select(r => r.StudentId).ToList();
-            if (await access.StudentsInClassWith(e.TeacherId).CountAsync(x => students.Contains(x), ct) != students.Count)
+            if (await access.StudentsInClassWith(e.TeacherId ?? Guid.Empty).CountAsync(x => students.Contains(x), ct) != students.Count)
                 throw RequestValidationException.For("studentIds", "You can only set exams for students you teach.");
             EnsureOpenNoLongerThanTeachersMay(e.OpensAtUtc, e.ClosesAtUtc);
         }
@@ -386,6 +390,26 @@ public sealed class ExamService(IAppDbContext db, ICurrentUser user, AccessPolic
         a.RequiresManualGrading = manual;
         a.Status = manual ? AttemptStatus.Submitted : AttemptStatus.Graded;
         a.Score = manual ? null : all.Sum(x => x.AwardedMarks ?? 0);
+        await AnnounceAdmissionResultAsync(a, questions.Sum(q => q.Marks), ct);
+    }
+
+    /// <summary>
+    /// An admission test is marked the moment it is handed in (or its time runs out): the student's parents and the
+    /// admins are told the marks then. The student has just seen them on the screen.
+    /// </summary>
+    private async Task AnnounceAdmissionResultAsync(ExamAttempt a, decimal total, CancellationToken ct)
+    {
+        if (a.Score is not { } score) return;
+        var exam = await db.Exams.Where(e => e.Id == a.ExamId).Select(e => new { e.Purpose, e.Title }).FirstAsync(ct);
+        if (exam.Purpose != ExamPurpose.Admission) return;
+        var name = await db.Users.Where(u => u.Id == a.StudentId).Select(u => u.FullName).FirstAsync(ct);
+        var marks = $"{score:0.##} of {total:0.##}";
+        var parents = (await notify.WithGuardiansAsync([a.StudentId], ct)).Where(id => id != a.StudentId);
+        await notify.NotifyAsync(parents, NotificationType.ExamResultsReleased, $"{Fmt.FirstName(name)}'s admission test: {marks}",
+            $"{exam.Title}. Open it to see every answer.", $"/parent/admission-test/{a.StudentId}", $"admission-result:{a.Id}", ct);
+        var admins = await db.Users.Where(u => u.TenantId == a.TenantId && u.Role == Domain.Identity.UserRole.InstitutionAdmin && u.IsActive).Select(u => u.Id).ToListAsync(ct);
+        await notify.NotifyAsync(admins, NotificationType.ExamResultsReleased, $"Admission test done: {name}, {marks}",
+            exam.Title, $"/admin/admission-tests/students/{a.StudentId}", $"admission-result:{a.Id}", ct);
     }
 
     public async Task<AttemptResultDto> ResultAsync(Guid attemptId, CancellationToken ct)
@@ -475,7 +499,7 @@ public sealed class ExamService(IAppDbContext db, ICurrentUser user, AccessPolic
         if (!await db.Students.AnyAsync(s => s.Id == r.StudentId, ct)) throw new NotFoundException("Student");
         // A teacher may enter answers for the assessment's own students, or for students they teach (who are then added as recipients).
         var recipient = e.Recipients.Any(x => x.StudentId == r.StudentId);
-        if (!recipient && !access.IsAdmin && !await access.TeacherTeachesStudentAsync(e.TeacherId, r.StudentId, ct)) throw new NotFoundException("Student");
+        if (!recipient && !access.IsAdmin && !await access.TeacherTeachesStudentAsync(e.TeacherId ?? Guid.Empty, r.StudentId, ct)) throw new NotFoundException("Student");
         if (!recipient) e.Recipients.Add(new ExamRecipient { StudentId = r.StudentId });
 
         var attempts = await db.ExamAttempts.Where(a => a.ExamId == e.Id && a.StudentId == r.StudentId).ToListAsync(ct);

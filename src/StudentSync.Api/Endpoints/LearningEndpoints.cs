@@ -216,6 +216,26 @@ public static class LearningEndpoints
         // Paper / OMR-style answers entered by staff against the key (diagnostics); retried requests replay with Idempotency-Key.
         e.MapPost("/{id:guid}/paper-attempts", (Guid id, PaperAttemptRequest r, ExamService s, CancellationToken ct) => s.EnterPaperAttemptAsync(id, r, ct)).AddEndpointFilter<IdempotencyFilter>();
 
+        // Admission tests (owner request 2027-01-02): the admin's papers and sending; the student's own test; marking
+        // is the exam engine's (/exams/{id}/attempts, /attempts/{id}/answers, /attempts/{id}/submit).
+        var ad = api.MapGroup("/admission-tests").WithTags("Admission tests").RequirePermission(Permissions.UsersManage);
+        ad.MapGet("/papers", (AdmissionTestService s, CancellationToken ct) => s.PapersAsync(ct));
+        ad.MapPost("/papers", async (SaveAdmissionPaperRequest r, AdmissionTestService s, CancellationToken ct) => new IdResponse(await s.SavePaperAsync(null, r, ct)));
+        ad.MapGet("/papers/{id:guid}", (Guid id, AdmissionTestService s, CancellationToken ct) => s.GetPaperAsync(id, ct));
+        ad.MapPut("/papers/{id:guid}", async (Guid id, SaveAdmissionPaperRequest r, AdmissionTestService s, CancellationToken ct) => new IdResponse(await s.SavePaperAsync(id, r, ct)));
+        ad.MapDelete("/papers/{id:guid}", async (Guid id, AdmissionTestService s, CancellationToken ct) => { await s.DeletePaperAsync(id, ct); return Results.NoContent(); });
+        ad.MapPost("/read", (ReadQuestionsRequest r, AdmissionTestService s) => s.Read(r));
+        ad.MapPost("/papers/{id:guid}/questions", async (Guid id, AddAdmissionQuestionsRequest r, AdmissionTestService s, CancellationToken ct) => { await s.AddQuestionsAsync(id, r, ct); return Results.NoContent(); });
+        ad.MapPut("/papers/{id:guid}/questions/{questionId:guid}", async (Guid id, Guid questionId, NewAdmissionQuestion r, AdmissionTestService s, CancellationToken ct) => { await s.UpdateQuestionAsync(id, questionId, r, ct); return Results.NoContent(); });
+        ad.MapDelete("/papers/{id:guid}/questions/{questionId:guid}", async (Guid id, Guid questionId, AdmissionTestService s, CancellationToken ct) => { await s.RemoveQuestionAsync(id, questionId, ct); return Results.NoContent(); });
+        ad.MapGet("/candidates", (Guid? gradeLevelId, AdmissionTestService s, CancellationToken ct) => s.CandidatesAsync(gradeLevelId, ct));
+        ad.MapPost("/papers/{id:guid}/send", async (Guid id, SendAdmissionTestRequest r, AdmissionTestService s, CancellationToken ct) => new IdResponse(await s.SendAsync(id, r, ct)));
+        ad.MapGet("/sent", (AdmissionTestService s, CancellationToken ct) => s.SentAsync(ct));
+        ad.MapDelete("/sent/{examId:guid}", async (Guid examId, AdmissionTestService s, CancellationToken ct) => { await s.WithdrawAsync(examId, ct); return Results.NoContent(); });
+        ad.MapGet("/students/{studentId:guid}", async (Guid studentId, AdmissionTestService s, CancellationToken ct) => new AdmissionTestAnswer(await s.ForStudentAsync(studentId, ct)));
+        api.MapGet("/admission-test/mine", async (AdmissionTestService s, CancellationToken ct) => new AdmissionTestAnswer(await s.MineAsync(ct)))
+            .WithTags("Admission tests").RequirePermission(Permissions.ExamsTake);
+
         var at = api.MapGroup("/attempts").WithTags("Exams & question bank");
         at.MapGet("/{id:guid}", (Guid id, ExamService s, CancellationToken ct) => s.GetAttemptAsync(id, ct));
         at.MapPut("/{id:guid}/answers", async (Guid id, SaveAnswerRequest r, ExamService s, CancellationToken ct) => { await s.SaveAnswerAsync(id, r, ct); return Results.NoContent(); });

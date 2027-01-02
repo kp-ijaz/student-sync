@@ -111,6 +111,8 @@ public interface IAppDbContext
     DbSet<ExamRecipient> ExamRecipients { get; }
     DbSet<ExamAttempt> ExamAttempts { get; }
     DbSet<ExamAnswer> ExamAnswers { get; }
+    DbSet<AdmissionPaper> AdmissionPapers { get; }
+    DbSet<AdmissionPaperQuestion> AdmissionPaperQuestions { get; }
     DbSet<Doubt> Doubts { get; }
     DbSet<DoubtMessage> DoubtMessages { get; }
     DbSet<DoubtAttachment> DoubtAttachments { get; }

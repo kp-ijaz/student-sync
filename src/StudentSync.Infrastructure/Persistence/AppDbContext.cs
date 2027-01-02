@@ -114,6 +114,8 @@ public sealed class AppDbContext(
     public DbSet<ExamRecipient> ExamRecipients => Set<ExamRecipient>();
     public DbSet<ExamAttempt> ExamAttempts => Set<ExamAttempt>();
     public DbSet<ExamAnswer> ExamAnswers => Set<ExamAnswer>();
+    public DbSet<AdmissionPaper> AdmissionPapers => Set<AdmissionPaper>();
+    public DbSet<AdmissionPaperQuestion> AdmissionPaperQuestions => Set<AdmissionPaperQuestion>();
     public DbSet<Doubt> Doubts => Set<Doubt>();
     public DbSet<DoubtMessage> DoubtMessages => Set<DoubtMessage>();
     public DbSet<DoubtAttachment> DoubtAttachments => Set<DoubtAttachment>();

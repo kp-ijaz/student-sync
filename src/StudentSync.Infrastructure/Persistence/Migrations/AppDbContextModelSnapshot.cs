@@ -1321,10 +1321,127 @@ namespace StudentSync.Infrastructure.Persistence.Migrations
                     b.ToTable("Topics");
                 });
 
+            modelBuilder.Entity("StudentSync.Domain.Assessments.AdmissionPaper", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CurriculumId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DurationMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("GradeLevelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Instructions")
+                        .HasMaxLength(10000)
+                        .HasColumnType("character varying(10000)");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CurriculumId");
+
+                    b.HasIndex("GradeLevelId");
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("AdmissionPapers", t =>
+                        {
+                            t.HasCheckConstraint("CK_AdmissionPapers_Duration", "\"DurationMinutes\" BETWEEN 1 AND 600");
+                        });
+                });
+
+            modelBuilder.Entity("StudentSync.Domain.Assessments.AdmissionPaperQuestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Marks")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("PaperId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("QuestionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("QuestionId");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("PaperId", "QuestionId")
+                        .IsUnique();
+
+                    b.ToTable("AdmissionPaperQuestions");
+                });
+
             modelBuilder.Entity("StudentSync.Domain.Assessments.Exam", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AdmissionPaperId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("BatchId")
@@ -1386,7 +1503,7 @@ namespace StudentSync.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("SubjectId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("TeacherId")
+                    b.Property<Guid?>("TeacherId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("TenantId")
@@ -1404,6 +1521,8 @@ namespace StudentSync.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AdmissionPaperId");
 
                     b.HasIndex("BatchId");
 
@@ -1684,6 +1803,9 @@ namespace StudentSync.Infrastructure.Persistence.Migrations
                     b.Property<string>("AcceptedAnswers")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
+
+                    b.Property<bool>("AdmissionOnly")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid?>("ChapterId")
                         .HasColumnType("uuid");
@@ -8285,8 +8407,56 @@ namespace StudentSync.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("StudentSync.Domain.Assessments.AdmissionPaper", b =>
+                {
+                    b.HasOne("StudentSync.Domain.Academics.Curriculum", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("StudentSync.Domain.Academics.GradeLevel", null)
+                        .WithMany()
+                        .HasForeignKey("GradeLevelId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("StudentSync.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StudentSync.Domain.Assessments.AdmissionPaperQuestion", b =>
+                {
+                    b.HasOne("StudentSync.Domain.Assessments.AdmissionPaper", null)
+                        .WithMany("Questions")
+                        .HasForeignKey("PaperId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("StudentSync.Domain.Assessments.Question", "Question")
+                        .WithMany()
+                        .HasForeignKey("QuestionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("StudentSync.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Question");
+                });
+
             modelBuilder.Entity("StudentSync.Domain.Assessments.Exam", b =>
                 {
+                    b.HasOne("StudentSync.Domain.Assessments.AdmissionPaper", null)
+                        .WithMany()
+                        .HasForeignKey("AdmissionPaperId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("StudentSync.Domain.Academics.Batch", null)
                         .WithMany()
                         .HasForeignKey("BatchId")
@@ -8316,8 +8486,7 @@ namespace StudentSync.Infrastructure.Persistence.Migrations
                     b.HasOne("StudentSync.Domain.People.Teacher", null)
                         .WithMany()
                         .HasForeignKey("TeacherId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("StudentSync.Domain.Tenancy.Tenant", null)
                         .WithMany()
@@ -10150,6 +10319,11 @@ namespace StudentSync.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("StudentSync.Domain.Academics.TeachingArrangement", b =>
                 {
                     b.Navigation("Students");
+                });
+
+            modelBuilder.Entity("StudentSync.Domain.Assessments.AdmissionPaper", b =>
+                {
+                    b.Navigation("Questions");
                 });
 
             modelBuilder.Entity("StudentSync.Domain.Assessments.Exam", b =>

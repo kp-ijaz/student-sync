@@ -1,0 +1,40 @@
+@page "/parent/admission-test/{ChildId:guid}"
+@attribute [Authorize(Roles = "Parent")]
+@inherits AppPage
+
+@* A child's admission test as their parent reads it: the marks and every answer once it is handed in. The server
+   checks the child is this parent's each time (family allow-list). *@
+<PageHeader Title="@(_test is null ? "Admission test" : $"{_test.StudentName}: admission test")" Subtitle="@_test?.Title">
+    <Breadcrumb><a href="/parent">Home</a></Breadcrumb>
+</PageHeader>
+
+<DataView Loading="!_loaded && _error is null" Error="_error" OnRetry="LoadAsync">
+    @if (_test is null)
+    {
+        <StateView Icon="clipboard-check" Title="No admission test" Message="The centre has not sent an admission test."><a class="btn btn-primary" href="/parent">Go to home</a></StateView>
+    }
+    else if (_test.State == AdmissionTestState.Done)
+    {
+        <div class="adm-page"><AdmissionResultView Test="_test" Tz="@Tz" /></div>
+    }
+    else
+    {
+        <div class="card">
+            <div class="row"><Badge Style="AdmissionStyles.For(_test.State)" /><strong>@AdmissionStyles.When(_test, Tz)</strong></div>
+            <p class="muted" style="margin:8px 0 0">@_test.QuestionCount questions · @_test.DurationMinutes minutes. Your child takes it from their own account. The marks appear here as soon as it is handed in.</p>
+        </div>
+    }
+</DataView>
+
+@code {
+    [Parameter] public Guid ChildId { get; set; }
+    private AdmissionTestDto? _test;
+    private ApiException? _error;
+    private bool _loaded;
+
+    protected override async Task LoadAsync()
+    {
+        (var answer, _error) = await Fetch(() => Api.GetAsync<AdmissionTestAnswer>($"family/children/{ChildId}/admission-test"));
+        if (_error is null) { _test = answer!.Test; _loaded = true; }
+    }
+}

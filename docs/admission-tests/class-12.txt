@@ -1,0 +1,126 @@
+Accountancy – Class 12
+1. What is the minimum number of partners required to form a partnership firm?
+   A. One
+   B. Two
+   C. Five
+   D. Three
+
+2. Which account is credited when a partner brings cash as capital?
+   A. Cash Account
+   B. Capital Account
+   C. Revaluation Account
+   D. Drawings Account
+
+3. What is the ratio used to distribute accumulated profits among old partners when a new partner is admitted?
+   A. New ratio
+   B. Gaining ratio
+   C. Old ratio
+   D. Sacrificing ratio
+
+4. Which financial statement shows the financial position of a company on a particular date?
+   A. Balance Sheet
+   B. Statement of Profit and Loss
+   C. Cash Flow Statement
+   D. Trading Account
+
+5. Under the indirect method of cash flow statement, depreciation is generally:
+   A. Treated as investing inflow
+   B. Treated as financing activity
+   C. Deducted from net profit
+   D. Added to net profit
+
+Economics – Class 12
+
+1. What is the full form of GDP?
+   A. Gross Domestic Product
+   B. General Domestic Production
+   C. General Development Process
+   D. Gross Development Product
+
+2. Which institution is responsible for issuing currency notes in India, except the one-rupee note?
+   A. State Bank of India
+   B. Ministry of Commerce
+   C. NITI Aayog
+   D. Reserve Bank of India
+
+3. Which of the following is a component of aggregate demand in a two-sector economy?
+   A. Government expenditure only
+   B. Consumption and investment
+   C. Exports and imports
+   D. Tax and subsidies
+
+4. What happens to the demand for a normal good when consumer income increases, other things remaining constant?
+   A. Supply decreases
+   B. Demand remains unchanged
+   C. Demand increases
+   D. Demand decreases
+
+5. Which of the following is a quantitative instrument of monetary policy?
+   A. Margin requirement
+   B. Moral suasion
+   C. Direct action
+   D. Open Market Operations
+
+Computer Applications – Class 12
+
+1. Which data type is used to store a whole number in Python?
+   A. str
+   B. float
+   C. int
+   D. bool
+
+2. Which Python function is used to display output on the screen?
+   A. type()
+   B. print()
+   C. input()
+   D. int()
+
+3. Which of the following is a valid Python comparison operator for checking equality?
+   A. !=
+   B. =
+   C. ===
+   D. ==
+
+4. Which loop is commonly used when the number of iterations is known in advance?
+   A. break statement
+   B. if statement
+   C. while loop
+   D. for loop
+
+5. What does DBMS stand for?
+   A. Data Binary Management Software
+   B. Database Management System
+   C. Data Backup Management System
+   D. Digital Base Machine System
+
+Business Studies – Class 12
+
+1. Who is known as the father of Scientific Management?
+   A. Henry Fayol
+   B. Elton Mayo
+   C. Peter Drucker
+   D. F.W. Taylor
+
+2. Which function of management involves setting objectives and deciding in advance how to achieve them?
+   A. Controlling
+   B. Planning
+   C. Staffing
+   D. Organising
+
+3. Which principle of management states that an employee should receive orders from only one superior?
+   A. Unity of direction
+   B. Division of work
+   C. Scalar chain
+   D. Unity of command
+
+4. Which of the following is a component of the marketing mix?
+   A. People
+   B. Promotion
+   C. Production
+   D. Profit
+
+5. Which consumer right allows consumers to know the quality, quantity, price and ingredients of a product?
+   A. Right to choose
+   B. Right to be heard
+   C. Right to be informed
+   D. Right to seek redressal

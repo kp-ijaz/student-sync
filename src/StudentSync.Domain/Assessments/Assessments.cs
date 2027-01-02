@@ -8,7 +8,11 @@ public enum Difficulty { Easy, Medium, Hard }
 public enum ExamStatus { Draft, Published, Closed }
 public enum AttemptStatus { InProgress, Submitted, Graded }
 /// <summary>Diagnostic: an entry assessment whose per-subject/chapter result feeds the student's learning needs (addendum C).</summary>
-public enum ExamPurpose { Regular, Diagnostic }
+/// <summary>
+/// Admission: the test a newly admitted student takes once (owner request 2027-01-02). The admin sends it from a paper
+/// written for the student's class; it is marked at once and its result is open to the student, their parents and admins.
+/// </summary>
+public enum ExamPurpose { Regular, Diagnostic, Admission }
 /// <summary>PaperEntered: the student answered on paper (OMR-style sheet); staff entered the marked options against the key.</summary>
 public enum AttemptEntryMode { Digital, PaperEntered }
 
@@ -28,6 +32,8 @@ public class Question : TenantEntity
     public bool IsArchived { get; set; }
     /// <summary>Optional diagram/image shown with the stem (a private StoredFile with purpose QuestionImage).</summary>
     public Guid? ImageFileId { get; set; }
+    /// <summary>Written for an admission paper: kept out of the teachers' question bank, so the paper stays the admin's.</summary>
+    public bool AdmissionOnly { get; set; }
     public List<QuestionOption> Options { get; set; } = [];
 
     public void Validate()
@@ -63,7 +69,8 @@ public class Exam : TenantEntity
 {
     public string Title { get; set; } = "";
     public string? Instructions { get; set; }
-    public Guid TeacherId { get; set; }
+    /// <summary>The teacher who runs the exam. An admission test has none: it is the admin's.</summary>
+    public Guid? TeacherId { get; set; }
     public Guid SubjectId { get; set; }
     public Guid? SessionId { get; set; }
     public Guid? BatchId { get; set; }
@@ -78,6 +85,8 @@ public class Exam : TenantEntity
     /// <summary>Diagnostic metadata: the class and syllabus the questions were written for.</summary>
     public Guid? GradeLevelId { get; set; }
     public Guid? CurriculumId { get; set; }
+    /// <summary>The admission paper this test was sent from (its questions are copied at sending, so a later change to the paper does not reach it).</summary>
+    public Guid? AdmissionPaperId { get; set; }
     public List<ExamQuestion> Questions { get; set; } = [];
     public List<ExamRecipient> Recipients { get; set; } = [];
 
@@ -223,4 +232,29 @@ public static class DiagnosticBreakdown
         return new DiagnosticRow(subjectId, chapterId, list.Count, list.Count(i => i.Answered), list.Count(i => i.IsCorrect == true),
             list.Sum(i => i.Marks), list.Sum(i => i.Awarded ?? 0), list.Any(i => i.Awarded is null));
     }
+}
+
+/// <summary>
+/// The questions of an admission test for one class, kept by the admin and sent to each newly admitted student of that
+/// class (<see cref="ExamPurpose.Admission"/>). Sending copies the questions into an exam of the student's own, so the
+/// paper can go on changing. A paper that was sent is retired, never deleted: its tests point back to it.
+/// </summary>
+public class AdmissionPaper : TenantEntity
+{
+    public string Title { get; set; } = "";
+    public string? Instructions { get; set; }
+    public Guid GradeLevelId { get; set; }
+    public Guid? CurriculumId { get; set; }
+    public int DurationMinutes { get; set; } = 20;
+    public bool IsArchived { get; set; }
+    public List<AdmissionPaperQuestion> Questions { get; set; } = [];
+}
+
+public class AdmissionPaperQuestion : TenantEntity
+{
+    public Guid PaperId { get; set; }
+    public Guid QuestionId { get; set; }
+    public Question? Question { get; set; }
+    public int SortOrder { get; set; }
+    public decimal Marks { get; set; } = 1;
 }

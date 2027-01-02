@@ -1,0 +1,48 @@
+@inject ApiClient Api
+
+@* The child's admission test on the parent's home (owner request 2027-01-02): that one was sent and until when, and
+   once it is handed in the marks with a way to every answer. Read-only; nothing here starts the test (it is the
+   student's to take). Shows nothing when no test was sent, or when the marks are older than 30 days. *@
+@if (_test is { } t && (t.State != AdmissionTestState.Done || t.SubmittedAtUtc > DateTime.UtcNow.AddDays(-30)))
+{
+    <section class="card adm-call @(t.State == AdmissionTestState.Done ? "done" : "")" id="family-admission" aria-labelledby="fam-adm-h">
+        <IconTile Icon="clipboard-check" Tone="@(t.State == AdmissionTestState.Done ? "green" : "navy")" Size="md" />
+        <div class="grow">
+            @if (t.State == AdmissionTestState.Done)
+            {
+                <h2 id="fam-adm-h">Admission test: @t.Score?.ToString("0.##") of @t.TotalMarks.ToString("0.##")</h2>
+                <p class="adm-call-text">@t.Title · handed in @Time.Short(t.SubmittedAtUtc!.Value, Tz)</p>
+            }
+            else
+            {
+                <h2 id="fam-adm-h">Admission test @(t.State == AdmissionTestState.Missed ? "not taken" : "to take")</h2>
+                <p class="adm-call-text">@t.Title · @t.QuestionCount questions · @t.DurationMinutes minutes.
+                    @(t.State switch
+                    {
+                        AdmissionTestState.InProgress => $"{ChildName} is taking it now.",
+                        AdmissionTestState.Missed => $"The last day was {Time.Short(t.ClosesAtUtc, Tz)}. Please ask the centre.",
+                        _ => $"{ChildName} takes it from their own account by {Time.Short(t.ClosesAtUtc, Tz)}.",
+                    })</p>
+            }
+        </div>
+        @if (t.State == AdmissionTestState.Done) { <a class="btn btn-secondary" href="/parent/admission-test/@ChildId">See every answer</a> }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid ChildId { get; set; }
+    [Parameter, EditorRequired] public string ChildName { get; set; } = "";
+    [Parameter, EditorRequired] public string Tz { get; set; } = "UTC";
+    private AdmissionTestDto? _test;
+    private Guid _loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == ChildId) return;
+        _loadedFor = ChildId;
+        _test = null;
+        // The rest of the home page does not wait on this card: a failure leaves it out until the next visit.
+        try { _test = (await Api.GetAsync<AdmissionTestAnswer>($"family/children/{ChildId}/admission-test")).Test; }
+        catch (ApiException) { }
+    }
+}

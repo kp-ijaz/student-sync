@@ -96,6 +96,22 @@ First verify compatibility with the existing repository and the master specifica
 - **Class report extras (owner request 2026-12-29):** the teacher may name the syllabus chapter of a class and a
   **quick check** score (answers right out of questions asked; one-student classes only). Chapter-wise progress
   (`ChapterProgress`) is built from shared class reports only and says so; it is not a percentage of anything.
+- **Admission test (owner request 2027-01-02):** a short answer-sheet (OMR-style) test for a **newly admitted student
+  only** (admitted within 60 days, `AdmissionTestService.NewAdmissionDays`; once per student). The admin keeps one
+  paper per class at People ▸ Admission tests (`/admin/admission-tests`, `users.manage`, admin only): name, class,
+  instructions, time allowed (20 minutes unless changed) and choice questions that are typed, pasted or uploaded as a
+  text file (`QuestionText`; lists in `docs/admission-tests`). **The right answer is never guessed:** the admin ticks
+  it on every question before it can be saved. These questions stay with the paper (`Question.AdmissionOnly`), out of
+  the question bank; teachers see neither papers nor tests. Sending copies the questions into an exam
+  (`ExamPurpose.Admission`, no teacher, one try, results released), so a later change of the paper never changes a
+  test already sent; it can be taken back only before it is started. The student's home shows **"Attend your exam"**
+  and a popup once each time the app is opened (**Start** or **Later**; the card stays until the test is taken or the
+  last day passes, at most 30 days). Once started there is no way out: the test has its own screen without menu
+  (`ExamLayout`, `/admission-test`), every other page leads back to it (`MainLayout`), the server owns the clock and
+  hands it in when time is up. **Marks are ready the moment it is handed in** and the student, their linked parents
+  (`/parent/admission-test/{child}`) and the admin see the marks, the marks by subject and every answer with the right
+  one; parents and admins are notified. It is not in the ordinary exam lists. Covered by `AdmissionTestTests`,
+  `QuestionTextTests` and `admission-test.mjs`.
 - **Not built, by decision (2026-12-29):** an in-app whiteboard or video room (classes stay on Meet/Zoom links), a
   native mobile app (the PWA installs), WhatsApp reminders (needs a paid Meta business account).
 - **HR & accounts portal (owner decision 2026-12-22):** one sign-in type, created by the admin only (HR & accounts ▸ Team,

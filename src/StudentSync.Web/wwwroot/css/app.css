@@ -2830,3 +2830,101 @@ html:has(.site:not(.preview)), html:has(.site:not(.preview)) body { overflow-x: 
 .blog-serp-title { font-size: 18px; line-height: 24px; color: #1A0DAB; }
 .blog-serp-text { font-size: 13px; line-height: 20px; color: #4D5156; }
 .blog-checks-h { margin-top: var(--sp-4); }
+
+/* ---------- Admission test (owner request 2027-01-02) ----------
+   The test has a screen of its own (ExamLayout): the brand on top, nothing to wander off to. */
+.exam-shell { min-height: 100vh; display: flex; flex-direction: column; background: var(--ss-bg); }
+.exam-top { background: var(--ss-dark); padding: var(--sp-3) var(--sp-5); display: flex; align-items: center; min-height: 60px; }
+.exam-main { width: 100%; max-width: 860px; margin: 0 auto; padding: var(--sp-5) var(--sp-5) var(--sp-8); }
+@media (max-width: 767px) { .exam-top { padding: var(--sp-3) var(--sp-4); } .exam-main { padding: var(--sp-4) var(--sp-4) var(--sp-7); } }
+.adm-page, .adm-take { display: flex; flex-direction: column; gap: var(--sp-4); }
+.adm-title { font-size: 24px; line-height: 32px; }
+.adm-lead { color: var(--ss-text-2); margin: 0; }
+.adm-h { font-size: 17px; line-height: 24px; margin: var(--sp-2) 0 var(--sp-3); }
+.adm-h3 { font-size: 14px; line-height: 20px; margin: var(--sp-4) 0 var(--sp-2); }
+.adm-end { display: flex; justify-content: center; margin-top: var(--sp-2); }
+/* About the test: three facts, the centre's instructions, the rules. */
+.adm-facts { list-style: none; margin: var(--sp-3) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.adm-facts li { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-btn); background: var(--ss-main-50); color: var(--ss-ink); min-width: 0; }
+.adm-facts li svg { flex: none; width: 20px; height: 20px; color: var(--ss-main); }
+.adm-answer-head .badge svg, .adm-key .badge svg { width: 14px; height: 14px; }
+@media (max-width: 599px) { .adm-facts { grid-template-columns: minmax(0, 1fr); } }
+.adm-instructions { white-space: pre-line; margin: 0; overflow-wrap: anywhere; }
+.adm-rules { margin: 0; padding-inline-start: var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-1); color: var(--ss-text); }
+/* "Attend your exam" on the student home. */
+.adm-call { display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; border-color: var(--ss-main); background: var(--ss-main-50); margin-bottom: var(--sp-4); }
+.adm-call.done { border-color: var(--ss-hairline); background: var(--ss-white); }
+.adm-call h2 { font-size: 18px; line-height: 26px; }
+.adm-call-text { margin: 2px 0 0; color: var(--ss-text-2); }
+@media (max-width: 599px) { .adm-call .btn { width: 100%; justify-content: center; } }
+/* Taking it: the clock stays in sight, the question numbers show what is answered. */
+.adm-bar-top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) var(--sp-4); background: var(--ss-white); border: 1px solid var(--ss-hairline); border-radius: var(--r-card); box-shadow: var(--shadow-2); }
+.adm-time { display: flex; flex-direction: column; }
+.adm-clock { font: 700 26px/30px var(--font-head); color: var(--ss-ink); }
+.adm-time.low .adm-clock { color: var(--ss-error-deep); }
+.adm-progress { flex: 1 1 auto; min-width: 0; }
+@media (max-width: 479px) { .adm-bar-top { gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); } .adm-clock { font-size: 22px; } }
+.adm-palette { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.adm-palette a { display: grid; place-items: center; min-width: 40px; height: 40px; padding: 0 var(--sp-2); border-radius: var(--r-pill); border: 1.5px solid var(--ss-border); background: var(--ss-white); color: var(--ss-text); font-weight: 600; font-variant-numeric: tabular-nums; text-decoration: none; }
+.adm-palette a.done { background: var(--ss-main); border-color: var(--ss-main); color: var(--ss-white); }
+.adm-questions, .adm-answers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-4); }
+.adm-questions > li { scroll-margin-top: 96px; }
+.adm-question { margin: 0; min-width: 0; }
+.adm-q-head { display: flex; gap: var(--sp-3); align-items: flex-start; }
+.adm-q-num { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-pill); background: var(--ss-ink); color: var(--ss-white); font-weight: 700; font-variant-numeric: tabular-nums; }
+.adm-q-text { margin: 4px 0 0; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--ss-ink); white-space: pre-line; overflow-wrap: anywhere; }
+.adm-many { margin: var(--sp-2) 0 0; }
+.adm-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin-top: var(--sp-4); }
+@media (max-width: 599px) { .adm-options { grid-template-columns: minmax(0, 1fr); } }
+/* An answer sheet bubble: the letter in a ring, filled when chosen. The real input stays for keyboards and readers. */
+.adm-option { position: relative; display: flex; align-items: center; gap: var(--sp-3); min-height: 52px; padding: var(--sp-2) var(--sp-3); border: 1.5px solid var(--ss-border); border-radius: var(--r-btn); background: var(--ss-white); cursor: pointer; }
+.adm-option:hover { border-color: var(--ss-main); }
+.adm-option input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.adm-option:focus-within { outline: 2px solid var(--ss-main); outline-offset: 2px; }
+.adm-bubble { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-pill); border: 2px solid var(--ss-ink); color: var(--ss-ink); font-weight: 700; }
+.adm-option.picked { border-color: var(--ss-main); background: var(--ss-main-50); }
+.adm-option.picked .adm-bubble { background: var(--ss-ink); color: var(--ss-white); }
+.adm-option-text { min-width: 0; overflow-wrap: anywhere; }
+/* The result: marks, marks by subject, every answer. */
+.adm-score { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: var(--sp-5); align-items: center; }
+@media (max-width: 699px) { .adm-score { grid-template-columns: minmax(0, 1fr); } }
+.adm-score-num { font: 700 40px/48px var(--font-head); color: var(--ss-ink); }
+.adm-score-of { font-size: 18px; font-weight: 600; color: var(--ss-text-2); }
+.adm-subjects { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+.adm-subjects li { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; }
+.adm-subject-name { overflow-wrap: anywhere; }
+.adm-bar { height: 8px; border-radius: var(--r-pill); background: var(--ss-fill); overflow: hidden; }
+.adm-bar > span { display: block; height: 100%; border-radius: var(--r-pill); background: var(--ss-main); }
+@media (max-width: 479px) { .adm-subjects li { grid-template-columns: minmax(0, 1fr) auto; } .adm-bar { grid-column: 1 / -1; grid-row: 2; } }
+.adm-answer { border-inline-start: 4px solid var(--ss-error); }
+.adm-answer.right { border-inline-start-color: var(--ss-success); }
+.adm-answer-head { align-items: flex-start; flex-wrap: nowrap; }
+.adm-stem { font-weight: 600; color: var(--ss-ink); white-space: pre-line; overflow-wrap: anywhere; min-width: 0; }
+.adm-answer-head .badge { flex: none; }
+.adm-kv { margin: var(--sp-3) 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+.adm-kv dt { font-size: 12px; line-height: 16px; color: var(--ss-text-2); }
+.adm-kv dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 599px) { .adm-kv { grid-template-columns: minmax(0, 1fr); } }
+/* The admin's side: the list of papers, a paper's questions with their key, reading typed or uploaded questions. */
+.adm-papers { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--sp-3); }
+.adm-paper { display: flex; flex-direction: column; gap: var(--sp-1); color: inherit; text-decoration: none; }
+.adm-paper:hover { text-decoration: none; border-color: var(--ss-main); }
+.adm-paper-title { font: 700 16px/24px var(--font-head); color: var(--ss-ink); overflow-wrap: anywhere; }
+.adm-paper-facts { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin-top: var(--sp-2); color: var(--ss-text-2); }
+.adm-group { margin-top: var(--sp-4); }
+.adm-keyed { border-inline-start: 4px solid var(--ss-border); }
+.adm-keyed.todo { border-inline-start-color: var(--ss-warning); }
+.adm-todo { color: var(--ss-warn-text); margin-top: var(--sp-2); }
+.adm-key { list-style: none; margin: var(--sp-3) 0 var(--sp-2); padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+.adm-key li { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; padding: var(--sp-2); border-radius: var(--r-btn); min-width: 0; overflow-wrap: anywhere; }
+.adm-key li.right { background: var(--ss-green-50); }
+.adm-key .adm-bubble, .adm-edit-option .adm-bubble { width: 28px; height: 28px; font-size: 13px; }
+.adm-key li.right .adm-bubble { background: var(--ss-ink); color: var(--ss-white); }
+@media (max-width: 599px) { .adm-key { grid-template-columns: minmax(0, 1fr); } }
+.adm-sample { margin: 0 0 var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-btn); background: var(--ss-fill); font: 13px/20px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.adm-text { min-height: 220px; }
+.adm-read { display: flex; flex-direction: column; gap: var(--sp-5); max-height: 60vh; overflow-y: auto; padding: 2px; }
+.adm-read-section { display: flex; flex-direction: column; gap: var(--sp-3); }
+.adm-read .adm-options { margin-top: var(--sp-3); }
+.adm-edit-options { border: 0; padding: 0; margin: 0; }
+.adm-edit-option { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; }

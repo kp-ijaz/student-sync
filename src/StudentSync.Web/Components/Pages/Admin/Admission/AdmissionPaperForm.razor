@@ -1,0 +1,41 @@
+@* The details of an admission paper: its name, the class it is for, the time allowed and what the student reads first. *@
+<div class="stack">
+    <div class="field"><label for="ap-title">Name of the paper *</label><input id="ap-title" class="input" maxlength="200" @bind="Model.Title" placeholder="Initial assessment" /></div>
+    <div class="form-grid">
+        <div class="field"><label for="ap-grade">Class *</label>
+            <select id="ap-grade" class="select" @bind="Model.GradeLevelId"><option value="">Choose the class</option>@foreach (var g in Grades) { <option value="@g.Id">@g.Name</option> }</select>
+            <span class="help">Only newly admitted students of this class can be sent it.</span></div>
+        <div class="field"><label for="ap-cur">Syllabus</label>
+            <select id="ap-cur" class="select" @bind="Model.CurriculumId"><option value="">Any syllabus</option>@foreach (var c in Curricula.Where(c => c.Status == CatalogStatus.Active || c.Id.ToString() == Model.CurriculumId)) { <option value="@c.Id">@c.Name</option> }</select></div>
+        <div class="field"><label for="ap-min">Time allowed (minutes) *</label><input id="ap-min" class="input" type="number" inputmode="numeric" min="1" max="600" @bind="Model.Minutes" /></div>
+    </div>
+    <div class="field"><label for="ap-ins">Instructions for the student</label>
+        <textarea id="ap-ins" class="textarea" maxlength="10000" @bind="Model.Instructions" placeholder="For example: Read each question carefully. Choose one answer unless the question says otherwise."></textarea>
+        <span class="help">Shown before the test starts, above the rules every test has (the clock does not stop, one try, marks at once).</span></div>
+</div>
+
+@code {
+    public sealed class Values
+    {
+        public string Title { get; set; } = "";
+        public string GradeLevelId { get; set; } = "";
+        public string CurriculumId { get; set; } = "";
+        public int Minutes { get; set; } = 20;
+        public string? Instructions { get; set; }
+
+        public string? Problem() =>
+            string.IsNullOrWhiteSpace(Title) ? "Give the paper a name."
+            : !Guid.TryParse(GradeLevelId, out _) ? "Choose the class this paper is for."
+            : Minutes is < 1 or > 600 ? "The time allowed must be between 1 and 600 minutes." : null;
+
+        public SaveAdmissionPaperRequest ToRequest() =>
+            new(Title.Trim(), Guid.Parse(GradeLevelId), Guid.TryParse(CurriculumId, out var c) ? c : null, string.IsNullOrWhiteSpace(Instructions) ? null : Instructions.Trim(), Minutes);
+
+        public static Values From(AdmissionPaperDetailDto p) =>
+            new() { Title = p.Title, GradeLevelId = p.GradeLevelId.ToString(), CurriculumId = p.CurriculumId?.ToString() ?? "", Minutes = p.DurationMinutes, Instructions = p.Instructions };
+    }
+
+    [Parameter, EditorRequired] public Values Model { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<GradeLevelDto> Grades { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<CurriculumDto> Curricula { get; set; } = [];
+}

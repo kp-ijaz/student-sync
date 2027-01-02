@@ -1,0 +1,204 @@
+@page "/admission-test"
+@layout ExamLayout
+@attribute [Authorize(Roles = "Student")]
+@inherits AppPage
+@implements IDisposable
+@inject AdmissionTestSession Session
+
+@* The admission test (owner request 2027-01-02), on a screen of its own: instructions, then the questions against the
+   clock, then the marks. The server owns the clock and marks the test; the countdown here only shows it. While the
+   test is being taken the student cannot go anywhere else: there is no menu, every other page sends them back here
+   (MainLayout), and closing the page asks first (app.js, data-leave-warning). *@
+<AppTitle Value="Admission test" />
+<DataView Loading="!_loaded && _error is null" Error="_error" OnRetry="LoadAsync" LoadingLabel="Opening your test">
+    @if (_test is null)
+    {
+        <StateView Icon="clipboard-check" Title="No admission test" Message="Your centre has not sent you an admission test."><a class="btn btn-primary" href="/student">Go to home</a></StateView>
+    }
+    else if (_attempt is not null)
+    {
+        <div class="adm-take" data-leave-warning>
+            <div class="adm-bar-top" role="region" aria-label="Test progress">
+                <div class="adm-time @(SecondsLeft <= 60 ? "low" : "")">
+                    <span class="caption">Time left</span>
+                    <span class="num adm-clock" aria-live="off">@Remaining</span>
+                </div>
+                <div class="adm-progress">
+                    <strong>@Answered of @_attempt.Questions.Count</strong> <span class="caption">answered</span>
+                    <div class="caption" aria-live="polite">@_saveState</div>
+                </div>
+                <button class="btn btn-primary" @onclick="() => _confirm = true" disabled="@Busy"><Icon Name="check" /> Hand in</button>
+            </div>
+
+            <h1 class="adm-title">@_test.Title</h1>
+            <nav class="adm-palette" aria-label="Questions">
+                @for (var i = 0; i < _attempt.Questions.Count; i++)
+                {
+                    var n = i + 1;
+                    var done = IsAnswered(_attempt.Questions[i]);
+                    <a href="/admission-test#q@(n)" class="@(done ? "done" : "")" aria-label="Question @n, @(done ? "answered" : "not answered")">@n</a>
+                }
+            </nav>
+
+            <ol class="adm-questions">
+                @for (var i = 0; i < _attempt.Questions.Count; i++)
+                {
+                    var q = _attempt.Questions[i];
+                    var n = i + 1;
+                    var many = q.Type == QuestionType.MultipleChoice;
+                    <li id="q@(n)">
+                        <fieldset class="card adm-question">
+                            <legend class="sr-only">Question @n</legend>
+                            <div class="adm-q-head"><span class="adm-q-num">@n</span><p class="adm-q-text">@q.Stem</p></div>
+                            <QuestionImage FileId="q.ImageFileId" />
+                            @if (many) { <p class="caption adm-many">Choose every right answer.</p> }
+                            <div class="adm-options">
+                                @for (var j = 0; j < q.Options.Count; j++)
+                                {
+                                    var o = q.Options[j];
+                                    var picked = Picked(q, o.Id);
+                                    <label class="adm-option @(picked ? "picked" : "")">
+                                        @if (many) { <input type="checkbox" checked="@picked" @onchange="e => Toggle(q, o.Id, e.Value is true)" /> }
+                                        else { <input type="radio" name="q@(n)" checked="@picked" @onchange="() => Choose(q, [o.Id])" /> }
+                                        <span class="adm-bubble" aria-hidden="true">@((char)('A' + j))</span>
+                                        <span class="adm-option-text">@o.Text</span>
+                                    </label>
+                                }
+                            </div>
+                        </fieldset>
+                    </li>
+                }
+            </ol>
+            <div class="adm-end"><button class="btn btn-primary" @onclick="() => _confirm = true" disabled="@Busy"><Icon Name="check" /> Hand in the test</button></div>
+        </div>
+    }
+    else if (_test.State == AdmissionTestState.Done)
+    {
+        <div class="adm-page">
+            <h1 class="adm-title">@_test.Title</h1>
+            <p class="adm-lead">Your test is handed in and marked. Your parents and the centre can see these marks too.</p>
+            <AdmissionResultView Test="_test" Tz="@Tz" Own="true" />
+            <div class="adm-end"><a class="btn btn-primary" href="/student"><Icon Name="home" /> Go to home</a></div>
+        </div>
+    }
+    else if (_test.State == AdmissionTestState.Missed)
+    {
+        <StateView Icon="clock" Title="The last day has passed" Message="@($"This test could be taken until {Time.Short(_test.ClosesAtUtc, Tz)}. Ask your centre if you still need to take it.")"><a class="btn btn-primary" href="/student">Go to home</a></StateView>
+    }
+    else
+    {
+        <div class="adm-page">
+            <section class="card adm-intro" aria-labelledby="adm-intro-h">
+                <p class="caption">Admission test@(_test.GradeName is { } g ? $" · {g}" : "")</p>
+                <h1 id="adm-intro-h" class="adm-title">@_test.Title</h1>
+                <AdmissionTestIntro Test="_test" Tz="@Tz" />
+                <div class="form-actions">
+                    <a class="btn btn-secondary" href="/student">Later</a>
+                    <button class="btn btn-primary" @onclick="StartAsync" disabled="@Busy"><Icon Name="timer" /> Start the test</button>
+                </div>
+            </section>
+        </div>
+    }
+</DataView>
+
+<Modal @bind-Open="_confirm" Title="Hand in the test?">
+    @if (_attempt is not null)
+    {
+        var left = _attempt.Questions.Count - Answered;
+        <p style="margin-top:0">You have answered <strong>@Answered of @_attempt.Questions.Count</strong> questions.@(left > 0 ? $" {left} {(left == 1 ? "is" : "are")} not answered yet." : "")</p>
+        <p>After handing in you cannot change an answer. Your marks are shown at once.</p>
+    }
+    <div class="form-actions">
+        <button class="btn btn-secondary" @onclick="() => _confirm = false">Keep working</button>
+        <button class="btn btn-primary" @onclick="HandInAsync" disabled="@Busy">Hand in</button>
+    </div>
+</Modal>
+
+@code {
+    /// <summary>"?start=1": the student pressed Start in the popup on the home screen, so the test begins at once.</summary>
+    [SupplyParameterFromQuery] public int? Start { get; set; }
+
+    private AdmissionTestDto? _test;
+    private AttemptDto? _attempt;
+    private ApiException? _error;
+    private bool _loaded, _confirm, _handingIn;
+    private Dictionary<Guid, List<Guid>> _picked = [];
+    private Timer? _timer;
+    private string _saveState = "";
+
+    private double SecondsLeft => _attempt is null ? 0 : (_attempt.DeadlineUtc - DateTime.UtcNow).TotalSeconds;
+    private string Remaining => SecondsLeft <= 0 ? "0:00" : TimeSpan.FromSeconds(SecondsLeft).ToString(SecondsLeft >= 3600 ? @"h\:mm\:ss" : @"m\:ss");
+    private int Answered => _attempt?.Questions.Count(IsAnswered) ?? 0;
+    private bool IsAnswered(AttemptQuestionDto q) => _picked.GetValueOrDefault(q.ExamQuestionId) is { Count: > 0 };
+    private bool Picked(AttemptQuestionDto q, Guid option) => _picked.GetValueOrDefault(q.ExamQuestionId)?.Contains(option) == true;
+
+    protected override async Task LoadAsync()
+    {
+        _error = null;
+        try
+        {
+            _test = await Session.GetAsync(refresh: true);
+            _loaded = true;
+            if (_test is null) return;
+            // A test already started is resumed (the clock never stopped); one waiting starts only when asked to.
+            if (_test.State == AdmissionTestState.InProgress || (_test.State == AdmissionTestState.Waiting && Start == 1)) await OpenAttemptAsync();
+        }
+        catch (ApiException ex) when (ex.Status == 401) { Nav.NavigateTo("/login", forceLoad: true); }
+        catch (ApiException ex) { _error = ex; }
+    }
+
+    private Task StartAsync() => Run(OpenAttemptAsync);
+
+    /// <summary>Starts the test, or picks up the one in progress: the server answers with the same attempt and its deadline.</summary>
+    private async Task OpenAttemptAsync()
+    {
+        _attempt = await Api.PostAsync<AttemptDto>($"exams/{_test!.ExamId}/attempts", new { });
+        _picked = _attempt.Questions.ToDictionary(q => q.ExamQuestionId, q => q.SavedResponse?.OptionIds?.ToList() ?? []);
+        _test = await Session.GetAsync(refresh: true);
+        _timer?.Dispose();
+        _timer = new Timer(_ => InvokeAsync(TickAsync), null, 1000, 1000);
+    }
+
+    private async Task TickAsync()
+    {
+        StateHasChanged();
+        if (_attempt is not null && SecondsLeft <= 0 && !_handingIn) await HandInAsync();
+    }
+
+    private Task Toggle(AttemptQuestionDto q, Guid option, bool on)
+    {
+        var list = (_picked.GetValueOrDefault(q.ExamQuestionId) ?? []).ToList();
+        if (on) list.Add(option); else list.Remove(option);
+        return Choose(q, list.Distinct().ToList());
+    }
+
+    private async Task Choose(AttemptQuestionDto q, List<Guid> options)
+    {
+        _picked[q.ExamQuestionId] = options;
+        _saveState = "Saving…";
+        try
+        {
+            await Api.PutAsync($"attempts/{_attempt!.AttemptId}/answers", new SaveAnswerRequest(q.ExamQuestionId, new ExamResponse(options)));
+            _saveState = "Answers saved";
+        }
+        catch (ApiException ex) { _saveState = "Not saved: " + ex.Describe(); Toasts.Show(ex.Describe(), ToastKind.Error); }
+    }
+
+    private async Task HandInAsync()
+    {
+        if (_attempt is null || _handingIn) return;
+        _handingIn = true;
+        _confirm = false;
+        var attempt = _attempt;
+        if (await Run(() => Api.PostAsync($"attempts/{attempt.AttemptId}/submit")))
+        {
+            _timer?.Dispose();
+            _attempt = null;
+            (_test, _error) = await Fetch(() => Session.GetAsync(refresh: true));
+        }
+        _handingIn = false;
+        StateHasChanged();
+    }
+
+    public void Dispose() => _timer?.Dispose();
+}
