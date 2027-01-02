@@ -2928,3 +2928,7 @@ html:has(.site:not(.preview)), html:has(.site:not(.preview)) body { overflow-x: 
 .adm-read .adm-options { margin-top: var(--sp-3); }
 .adm-edit-options { border: 0; padding: 0; margin: 0; }
 .adm-edit-option { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; }
+/* Questions that arrived without a key: the count and the Save button stay in sight while the admin ticks. */
+.adm-tick { position: sticky; top: var(--sp-2); z-index: 15; display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; box-shadow: var(--shadow-1); }
+.adm-keyed .adm-options { margin-top: var(--sp-3); }
+@media (max-width: 599px) { .adm-tick .btn { width: 100%; justify-content: center; } }

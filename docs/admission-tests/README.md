@@ -3,6 +3,10 @@
 Question lists for the admission test (Admin ▸ People ▸ Admission tests), in the format the "Add questions" dialog reads:
 a heading per subject, numbered questions, one lettered option per line.
 
+The two lists here are carried inside the application and appear by themselves as the papers "Initial Assessment –
+Class 11" and "Initial Assessment – Class 12" the first time the admin opens Admission tests (once per institute; a
+deleted one does not come back). Changing a file here changes only papers that are added after that.
+
 - `class-11.txt`: 20 questions (Accountancy 5, Business Studies 4, Economics 4, Computer Science 7), from the centre's "Initial Assessment - Class 11" form.
 - `class-12.txt`: 20 questions (Accountancy, Economics, Computer Applications, Business Studies; 5 each).
 

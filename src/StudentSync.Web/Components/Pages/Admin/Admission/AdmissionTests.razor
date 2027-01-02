@@ -26,7 +26,7 @@
                         <a class="card tight adm-paper" href="/admin/admission-tests/@p.Id">
                             <div class="row-between">
                                 <strong class="adm-paper-title">@p.Title</strong>
-                                <span class="badge @(p.Ready ? "green" : "amber")">@(p.Ready ? "Ready to send" : "No questions yet")</span>
+                                <span class="badge @(p.Ready ? "green" : "amber")">@(p.Ready ? "Ready to send" : p.QuestionCount == 0 ? "No questions yet" : $"{p.Unmarked} answer{(p.Unmarked == 1 ? "" : "s")} to tick")</span>
                             </div>
                             <div class="caption">@p.GradeName@(p.CurriculumName is { } c ? $" · {c}" : "")</div>
                             <div class="small adm-paper-facts"><span><strong class="num">@p.QuestionCount</strong> question@(p.QuestionCount == 1 ? "" : "s")</span><span><strong class="num">@p.DurationMinutes</strong> minutes</span><span><strong class="num">@p.Taken</strong> of <strong class="num">@p.Sent</strong> sent taken</span></div>

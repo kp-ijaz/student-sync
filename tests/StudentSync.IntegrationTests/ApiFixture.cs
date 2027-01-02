@@ -78,6 +78,9 @@ public sealed class ApiFixture : IAsyncLifetime
         // Each test makes its own people, and together they pass the demo plan's 40 teachers: the cap is lifted here only.
         await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ExecuteUpdateAsync(
             scope.ServiceProvider.GetRequiredService<StudentSync.Infrastructure.Persistence.AppDbContext>().Plans, u => u.SetProperty(p => p.MaxTeachers, 100_000));
+        // The centre's own subject list comes into being with its first subject. Made here once, so that tests adding
+        // a subject at the same moment do not race to make the list (the loser was answered "duplicate").
+        await (await LoginAsync(Accounts.Admin)).Post<StudentSync.Contracts.IdResponse>("academics/centre-subjects", new StudentSync.Contracts.CentreSubjectRequest("Fixture subject"));
     }
 
     public async ValueTask DisposeAsync()

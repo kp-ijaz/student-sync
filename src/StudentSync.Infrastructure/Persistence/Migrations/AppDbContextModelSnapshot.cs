@@ -1327,6 +1327,10 @@ namespace StudentSync.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("BuiltInKey")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1376,6 +1380,10 @@ namespace StudentSync.Infrastructure.Persistence.Migrations
                     b.HasIndex("GradeLevelId");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "BuiltInKey")
+                        .IsUnique()
+                        .HasFilter("\"BuiltInKey\" IS NOT NULL");
 
                     b.ToTable("AdmissionPapers", t =>
                         {

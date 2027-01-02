@@ -228,6 +228,7 @@ public static class LearningEndpoints
         ad.MapPost("/papers/{id:guid}/questions", async (Guid id, AddAdmissionQuestionsRequest r, AdmissionTestService s, CancellationToken ct) => { await s.AddQuestionsAsync(id, r, ct); return Results.NoContent(); });
         ad.MapPut("/papers/{id:guid}/questions/{questionId:guid}", async (Guid id, Guid questionId, NewAdmissionQuestion r, AdmissionTestService s, CancellationToken ct) => { await s.UpdateQuestionAsync(id, questionId, r, ct); return Results.NoContent(); });
         ad.MapDelete("/papers/{id:guid}/questions/{questionId:guid}", async (Guid id, Guid questionId, AdmissionTestService s, CancellationToken ct) => { await s.RemoveQuestionAsync(id, questionId, ct); return Results.NoContent(); });
+        ad.MapPut("/papers/{id:guid}/answers", async (Guid id, MarkAdmissionAnswersRequest r, AdmissionTestService s, CancellationToken ct) => { await s.MarkAnswersAsync(id, r, ct); return Results.NoContent(); });
         ad.MapGet("/candidates", (Guid? gradeLevelId, AdmissionTestService s, CancellationToken ct) => s.CandidatesAsync(gradeLevelId, ct));
         ad.MapPost("/papers/{id:guid}/send", async (Guid id, SendAdmissionTestRequest r, AdmissionTestService s, CancellationToken ct) => new IdResponse(await s.SendAsync(id, r, ct)));
         ad.MapGet("/sent", (AdmissionTestService s, CancellationToken ct) => s.SentAsync(ct));

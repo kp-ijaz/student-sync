@@ -4,9 +4,12 @@ namespace StudentSync.Contracts;
 
 // ---- Admission tests (owner request 2027-01-02): a paper per class, sent once to each newly admitted student ----
 
-/// <summary>A paper in the admin's list. <paramref name="Ready"/>: it has questions, so it can be sent.</summary>
+/// <summary>
+/// A paper in the admin's list. <paramref name="Ready"/>: it has questions and each has its right answer, so it can be
+/// sent. <paramref name="Unmarked"/>: questions still waiting for the admin to tick the right answer.
+/// </summary>
 public sealed record AdmissionPaperDto(Guid Id, string Title, Guid GradeLevelId, string GradeName, Guid? CurriculumId, string? CurriculumName, int DurationMinutes,
-    int QuestionCount, decimal TotalMarks, int Sent, int Taken, bool Ready);
+    int QuestionCount, decimal TotalMarks, int Sent, int Taken, bool Ready, int Unmarked = 0);
 
 public sealed record AdmissionPaperDetailDto(Guid Id, string Title, string? Instructions, Guid GradeLevelId, string GradeName, Guid? CurriculumId, int DurationMinutes,
     IReadOnlyList<AdmissionQuestionDto> Questions, decimal TotalMarks, int Sent);
@@ -26,6 +29,10 @@ public sealed record ReadQuestionDto(string Stem, IReadOnlyList<string> Options,
 /// <summary>Questions to add to a paper, each with its subject and the options the admin marked right (at least one).</summary>
 public sealed record AddAdmissionQuestionsRequest(List<NewAdmissionQuestion> Questions);
 public sealed record NewAdmissionQuestion(Guid SubjectId, string Stem, List<string> Options, List<int> Correct, decimal Marks = 1);
+
+/// <summary>The right answers of questions that have none yet: positions of the right options, per question of the paper.</summary>
+public sealed record MarkAdmissionAnswersRequest(List<AdmissionAnswerMark> Answers);
+public sealed record AdmissionAnswerMark(Guid QuestionId, List<int> Correct);
 
 /// <summary><paramref name="LastDayUtc"/>: the moment the test can no longer be started (default: a week from sending).</summary>
 public sealed record SendAdmissionTestRequest(Guid StudentId, DateTime? LastDayUtc);

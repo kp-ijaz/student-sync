@@ -9,4 +9,9 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
   </ItemGroup>
 
+  <!-- The centre's admission question lists: kept once, in docs/admission-tests, and carried inside the application. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\docs\admission-tests\*.txt" LogicalName="AdmissionTests.%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

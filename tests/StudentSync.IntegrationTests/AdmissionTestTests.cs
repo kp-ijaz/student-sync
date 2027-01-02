@@ -217,4 +217,60 @@ public sealed class AdmissionTestTests(ApiFixture api)
         Assert.DoesNotContain(await w.Admin.Get<List<AdmissionPaperDto>>("admission-tests/papers"), p => p.Id == w.Paper);
         Assert.Equal(3, (await student.Get<AdmissionTestAnswer>("admission-test/mine")).Test!.QuestionCount);
     }
+
+    /// <summary>
+    /// The centre's own question lists (Class 11 and Class 12) are in the software as papers without anybody uploading
+    /// them: once, with no right answer filled in. The admin ticks the answers on the paper; until every question has
+    /// one the paper cannot be sent.
+    /// </summary>
+    [Fact]
+    public async Task The_centres_question_lists_arrive_as_papers_without_answers_and_wait_for_the_admin_to_tick_them()
+    {
+        var w = await SetUp();
+        var papers = await w.Admin.Get<List<AdmissionPaperDto>>("admission-tests/papers");
+        var eleven = Assert.Single(papers, p => p.Title == "Initial Assessment – Class 11");
+        var twelve = Assert.Single(papers, p => p.Title == "Initial Assessment – Class 12");
+        Assert.Equal(("Class 11", "Class 12"), (eleven.GradeName, twelve.GradeName));
+        Assert.All(new[] { eleven, twelve }, p => { Assert.Equal(20, p.QuestionCount); Assert.Equal(20, p.DurationMinutes); Assert.False(p.Ready); });
+        // Asking again adds nothing.
+        Assert.Equal(papers.Count, (await w.Admin.Get<List<AdmissionPaperDto>>("admission-tests/papers")).Count);
+
+        var paper = await w.Admin.Get<AdmissionPaperDetailDto>($"admission-tests/papers/{twelve.Id}");
+        // Each part is filed under the class's subject of that name (for Computer Applications: the computer subject the class has).
+        var parts = paper.Questions.Select(q => q.SubjectName).Distinct().ToList();
+        Assert.Equal(["Accountancy", "Economics", "Business Studies"], parts.Where((_, i) => i != 2));
+        Assert.Contains(parts[2], new[] { "Computer Applications", "Computer Science", "Informatics Practices" });
+        Assert.Equal("What is the minimum number of partners required to form a partnership firm?", paper.Questions[0].Stem);
+        // Nothing is guessed: whatever this test has not ticked yet has no right answer.
+        var open = paper.Questions.Where(q => !q.Options.Any(o => o.IsCorrect)).ToList();
+        Assert.Equal(twelve.Unmarked, open.Count);
+        Assert.True(open.Count >= 18);
+
+        // A paper with an answer missing cannot be sent.
+        var (_, student) = await Student(w, "Starter", null);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await w.Admin.PostRaw($"admission-tests/papers/{twelve.Id}/send", new SendAdmissionTestRequest(student, null))).StatusCode);
+
+        // Ticking: not nothing, not every option, not a question of another paper, and only the admin.
+        var first = open[0];
+        Assert.Equal(HttpStatusCode.BadRequest, (await w.Admin.PutRaw($"admission-tests/papers/{twelve.Id}/answers", new MarkAdmissionAnswersRequest([new(first.Id, [])]))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await w.Admin.PutRaw($"admission-tests/papers/{twelve.Id}/answers", new MarkAdmissionAnswersRequest([new(first.Id, [0, 1, 2, 3])]))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await w.Admin.PutRaw($"admission-tests/papers/{twelve.Id}/answers", new MarkAdmissionAnswersRequest([new(first.Id, [7])]))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await w.Admin.PutRaw($"admission-tests/papers/{eleven.Id}/answers", new MarkAdmissionAnswersRequest([new(first.Id, [1])]))).StatusCode);
+        var teacher = await api.LoginAsync(Accounts.Amira);
+        Assert.Equal(HttpStatusCode.Forbidden, (await teacher.PutRaw($"admission-tests/papers/{twelve.Id}/answers", new MarkAdmissionAnswersRequest([new(first.Id, [1])]))).StatusCode);
+
+        await w.Admin.Put($"admission-tests/papers/{twelve.Id}/answers", new MarkAdmissionAnswersRequest([new(first.Id, [1])]));
+        Assert.Equal(open.Count - 1, (await w.Admin.Get<List<AdmissionPaperDto>>("admission-tests/papers")).Single(p => p.Id == twelve.Id).Unmarked);
+        // An answer already saved is changed with the question's own form, not ticked over.
+        Assert.Equal(HttpStatusCode.Conflict, (await w.Admin.PutRaw($"admission-tests/papers/{twelve.Id}/answers", new MarkAdmissionAnswersRequest([new(first.Id, [2])]))).StatusCode);
+
+        // With every answer ticked the paper is ready and goes out; the student's marks follow the admin's key.
+        await w.Admin.Put($"admission-tests/papers/{twelve.Id}/answers", new MarkAdmissionAnswersRequest(open.Skip(1).Select(q => new AdmissionAnswerMark(q.Id, [1])).ToList()));
+        Assert.True((await w.Admin.Get<List<AdmissionPaperDto>>("admission-tests/papers")).Single(p => p.Id == twelve.Id).Ready);
+        await w.Admin.Post<IdResponse>($"admission-tests/papers/{twelve.Id}/send", new SendAdmissionTestRequest(student, null));
+
+        // Deleting a paper that came with the software retires it: it is not added again.
+        Assert.Equal(HttpStatusCode.NoContent, (await w.Admin.DeleteRaw($"admission-tests/papers/{eleven.Id}")).StatusCode);
+        Assert.DoesNotContain(await w.Admin.Get<List<AdmissionPaperDto>>("admission-tests/papers"), p => p.Title == "Initial Assessment – Class 11");
+    }
 }

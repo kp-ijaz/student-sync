@@ -12,7 +12,7 @@
         {
             <button class="btn btn-secondary" id="adm-edit" @onclick="OpenDetails"><Icon Name="pencil" /> Details</button>
             <button class="btn btn-secondary" id="adm-add" @onclick="OpenAdd"><Icon Name="plus" /> Add questions</button>
-            <button class="btn btn-primary" id="adm-send" @onclick="OpenSendAsync" disabled="@(_paper.Questions.Count == 0)"><Icon Name="send" /> Send to a student</button>
+            <button class="btn btn-primary" id="adm-send" @onclick="OpenSendAsync" disabled="@(_paper.Questions.Count == 0 || Unmarked > 0)"><Icon Name="send" /> Send to a student</button>
         }
     </Actions>
 </PageHeader>
@@ -27,6 +27,14 @@
         @if (p.Sent > 0)
         {
             <div class="info-panel">Sent to @p.Sent student@(p.Sent == 1 ? "" : "s") so far. Changes here reach the students you send it to from now on: a test already sent keeps the questions it had.</div>
+        }
+        @if (Unmarked > 0)
+        {
+            <div class="warn-panel adm-tick" id="adm-tick" role="status">
+                <div class="grow"><strong>@Unmarked question@(Unmarked == 1 ? " has" : "s have") no right answer yet.</strong>
+                    Tick the right answer of each one below (more than one where several are right), then save. The paper can be sent once every question has its answer.</div>
+                <button class="btn btn-primary" id="adm-save-answers" @onclick="SaveAnswersAsync" disabled="@(Busy || Ticked == 0)"><Icon Name="check" /> Save @(Ticked == 0 ? "answers" : $"{Ticked} answer{(Ticked == 1 ? "" : "s")}")</button>
+            </div>
         }
         @if (p.Questions.Count == 0)
         {
@@ -43,7 +51,8 @@
                         @foreach (var q in group)
                         {
                             n++;
-                            <li class="card tight adm-keyed">
+                            var open = !q.Options.Any(o => o.IsCorrect);
+                            <li class="card tight adm-keyed @(open ? "todo" : "")">
                                 <div class="row-between adm-answer-head">
                                     <strong class="adm-stem">@n. @q.Stem</strong>
                                     <span class="btn-group">
@@ -51,13 +60,33 @@
                                         <button class="icon-btn icon-btn-sm" aria-label="Remove question @n" @onclick="() => _remove = q"><Icon Name="trash" /></button>
                                     </span>
                                 </div>
-                                <ul class="adm-key">
-                                    @for (var i = 0; i < q.Options.Count; i++)
-                                    {
-                                        var o = q.Options[i];
-                                        <li class="@(o.IsCorrect ? "right" : "")"><span class="adm-bubble" aria-hidden="true">@((char)('A' + i))</span><span>@o.Text</span>@if (o.IsCorrect) { <span class="badge green"><Icon Name="check" /> Right answer</span> }</li>
-                                    }
-                                </ul>
+                                @if (open)
+                                {
+                                    var marks = MarksOf(q.Id);
+                                    <div class="adm-options" role="group" aria-label="Right answer of question @n">
+                                        @for (var i = 0; i < q.Options.Count; i++)
+                                        {
+                                            var index = i;
+                                            var on = marks.Contains(index);
+                                            <label class="adm-option @(on ? "picked" : "")">
+                                                <input type="checkbox" checked="@on" @onchange="e => { if (e.Value is true) marks.Add(index); else marks.Remove(index); }" />
+                                                <span class="adm-bubble" aria-hidden="true">@((char)('A' + index))</span>
+                                                <span class="adm-option-text">@q.Options[index].Text</span>
+                                            </label>
+                                        }
+                                    </div>
+                                    <div class="caption adm-todo">@(marks.Count == 0 ? "Tick the right answer." : "Ticked: press Save answers at the top.")</div>
+                                }
+                                else
+                                {
+                                    <ul class="adm-key">
+                                        @for (var i = 0; i < q.Options.Count; i++)
+                                        {
+                                            var o = q.Options[i];
+                                            <li class="@(o.IsCorrect ? "right" : "")"><span class="adm-bubble" aria-hidden="true">@((char)('A' + i))</span><span>@o.Text</span>@if (o.IsCorrect) { <span class="badge green"><Icon Name="check" /> Right answer</span> }</li>
+                                        }
+                                    </ul>
+                                }
                                 <div class="caption">@q.Marks.ToString("0.##") mark@(q.Marks == 1 ? "" : "s")</div>
                             </li>
                         }
@@ -249,6 +278,21 @@ D. Liability</pre>
     private List<AdmissionCandidateDto> _candidates = [];
     private string _studentId = "";
     private DateOnly _lastDay;
+    /// <summary>Right answers ticked on the page for questions that have none yet, until they are saved.</summary>
+    private readonly Dictionary<Guid, HashSet<int>> _marks = [];
+    private HashSet<int> MarksOf(Guid questionId) => _marks.TryGetValue(questionId, out var m) ? m : _marks[questionId] = [];
+    private int Unmarked => _paper?.Questions.Count(q => !q.Options.Any(o => o.IsCorrect)) ?? 0;
+    private int Ticked => _paper?.Questions.Count(q => !q.Options.Any(o => o.IsCorrect) && _marks.GetValueOrDefault(q.Id) is { Count: > 0 }) ?? 0;
+
+    private async Task SaveAnswersAsync()
+    {
+        var open = _paper!.Questions.Where(q => !q.Options.Any(o => o.IsCorrect)).ToList();
+        if (open.FirstOrDefault(q => _marks.GetValueOrDefault(q.Id)?.Count == q.Options.Count) is { } all) { Toasts.Show($"“{all.Stem}”: every option is ticked. Leave at least one wrong.", ToastKind.Error); return; }
+        var answers = open.Where(q => _marks.GetValueOrDefault(q.Id) is { Count: > 0 }).Select(q => new AdmissionAnswerMark(q.Id, _marks[q.Id].Order().ToList())).ToList();
+        if (answers.Count == 0) return;
+        if (await Run(() => Api.PutAsync($"admission-tests/papers/{Id}/answers", new MarkAdmissionAnswersRequest(answers)), $"{answers.Count} answer{(answers.Count == 1 ? "" : "s")} saved.")) { _marks.Clear(); await ReloadAsync(); }
+    }
+
     private DateOnly Today => DateOnly.FromDateTime(Time.ToLocal(DateTime.UtcNow, Tz));
 
     protected override async Task LoadAsync()

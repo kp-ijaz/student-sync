@@ -110,8 +110,12 @@ First verify compatibility with the existing repository and the master specifica
   (`ExamLayout`, `/admission-test`), every other page leads back to it (`MainLayout`), the server owns the clock and
   hands it in when time is up. **Marks are ready the moment it is handed in** and the student, their linked parents
   (`/parent/admission-test/{child}`) and the admin see the marks, the marks by subject and every answer with the right
-  one; parents and admins are notified. It is not in the ordinary exam lists. Covered by `AdmissionTestTests`,
-  `QuestionTextTests` and `admission-test.mjs`.
+  one; parents and admins are notified. It is not in the ordinary exam lists. **The centre's own lists arrive as
+  papers by themselves** (owner request 2027-01-02, "add the questions I gave you"): "Initial Assessment – Class 11"
+  and "– Class 12" (`StarterAdmissionPapers`, read from `docs/admission-tests`, once per institute, retired instead of
+  deleted so they are not added again) come **without answers**; the admin ticks them on the paper
+  (`PUT admission-tests/papers/{id}/answers`), and a paper with an answer missing cannot be sent. Covered by
+  `AdmissionTestTests`, `QuestionTextTests` and `admission-test.mjs`.
 - **Not built, by decision (2026-12-29):** an in-app whiteboard or video room (classes stay on Meet/Zoom links), a
   native mobile app (the PWA installs), WhatsApp reminders (needs a paid Meta business account).
 - **HR & accounts portal (owner decision 2026-12-22):** one sign-in type, created by the admin only (HR & accounts ▸ Team,

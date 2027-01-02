@@ -71,6 +71,29 @@ try {
   await a.goto(`${BASE_URL}/admin/admission-tests`, { waitUntil: "networkidle0" });
   await a.waitForSelector("#adm-new");
   check("admin: the menu has Admission tests", await a.evaluate(() => [...document.querySelectorAll("a")].some((x) => x.getAttribute("href") === "/admin/admission-tests" && x.innerText.includes("Admission tests"))));
+  // The centre's own lists are there without uploading: answers to tick on the paper, no sending before that.
+  const builtIn = await a.$$eval(".adm-paper", (c) => c.filter((x) => x.innerText.includes("Initial Assessment – Class 1")).map((x) => ({ href: x.getAttribute("href"), text: x.innerText.replace(/\s+/g, " ") })));
+  check("admin: the Class 11 and Class 12 question lists are there as papers with 20 questions each", builtIn.length === 2 && builtIn.every((b) => b.text.includes("20 questions")), builtIn.map((b) => b.text.slice(0, 60)).join(" | "));
+  const waiting = builtIn.find((b) => /answers? to tick/.test(b.text));
+  if (waiting) {
+    await a.goto(`${BASE_URL}${waiting.href}`, { waitUntil: "networkidle0" });
+    await a.waitForSelector("#adm-tick");
+    const before = await a.$$eval(".adm-keyed.todo", (q) => q.length);
+    check("admin: a paper with answers missing cannot be sent", await a.$eval("#adm-send", (b) => b.disabled) && (await a.$eval("#adm-save-answers", (b) => b.disabled)));
+    await shot(a, "admission-test-admin-tick-desktop");
+    await a.evaluate(() => document.querySelector(".adm-keyed.todo input[type=checkbox]").click());
+    await a.waitForFunction(() => !document.querySelector("#adm-save-answers").disabled, { timeout: 10000 });
+    await a.click("#adm-save-answers");
+    await a.waitForFunction((n) => document.querySelectorAll(".adm-keyed.todo").length === n - 1, { timeout: 15000 }, before);
+    check("admin: a ticked answer is saved and one fewer is left", (await a.$$eval(".adm-keyed.todo", (q) => q.length)) === before - 1, `${before} → ${before - 1}`);
+    await a.setViewport(viewports.mobile);
+    await sleep(400);
+    check("admin ticking: nothing wider than the phone", await noOverflow(a));
+    await shot(a, "admission-test-admin-tick-mobile");
+    await a.setViewport(viewports.desktop);
+    await a.goto(`${BASE_URL}/admin/admission-tests`, { waitUntil: "networkidle0" });
+    await a.waitForSelector("#adm-new");
+  }
   await a.click("#adm-new");
   await a.waitForSelector("#ap-title");
   await a.type("#ap-title", paperTitle);

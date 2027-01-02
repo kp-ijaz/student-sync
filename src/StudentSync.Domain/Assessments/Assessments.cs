@@ -246,6 +246,8 @@ public class AdmissionPaper : TenantEntity
     public Guid GradeLevelId { get; set; }
     public Guid? CurriculumId { get; set; }
     public int DurationMinutes { get; set; } = 20;
+    /// <summary>Set on a paper that arrived with the software (the centre's own question lists); it is added once and retired, never deleted.</summary>
+    public string? BuiltInKey { get; set; }
     public bool IsArchived { get; set; }
     public List<AdmissionPaperQuestion> Questions { get; set; } = [];
 }

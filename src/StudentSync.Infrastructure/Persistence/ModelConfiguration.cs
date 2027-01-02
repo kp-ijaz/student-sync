@@ -776,6 +776,8 @@ internal static class ModelConfiguration
         {
             e.Property(x => x.Title).HasMaxLength(200);
             e.Property(x => x.Instructions).HasMaxLength(10_000);
+            e.Property(x => x.BuiltInKey).HasMaxLength(40);
+            e.HasIndex(x => new { x.TenantId, x.BuiltInKey }).IsUnique().HasFilter("\"BuiltInKey\" IS NOT NULL");
             e.HasMany(x => x.Questions).WithOne().HasForeignKey(x => x.PaperId).OnDelete(C);
             e.ToTable(t => t.HasCheckConstraint("CK_AdmissionPapers_Duration", "\"DurationMinutes\" BETWEEN 1 AND 600"));
         });

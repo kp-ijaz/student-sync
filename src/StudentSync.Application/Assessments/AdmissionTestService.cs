@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using StudentSync.Application.Common;
 using StudentSync.Contracts;
+using StudentSync.Domain.Academics;
 using StudentSync.Domain.Assessments;
 using StudentSync.Domain.Common;
 using StudentSync.Domain.Communication;
@@ -39,6 +40,7 @@ public sealed class AdmissionTestService(IAppDbContext db, ICurrentUser user, Ac
     public async Task<IReadOnlyList<AdmissionPaperDto>> PapersAsync(CancellationToken ct)
     {
         EnsureAdmin();
+        await EnsureStarterAsync(ct);
         return await db.AdmissionPapers.Where(p => !p.IsArchived)
             .OrderBy(p => db.GradeLevels.Where(g => g.Id == p.GradeLevelId).Select(g => g.SortOrder).FirstOrDefault()).ThenBy(p => p.Title)
             .Select(p => new AdmissionPaperDto(p.Id, p.Title, p.GradeLevelId,
@@ -47,8 +49,68 @@ public sealed class AdmissionTestService(IAppDbContext db, ICurrentUser user, Ac
                 p.Questions.Count, p.Questions.Sum(q => (decimal?)q.Marks) ?? 0,
                 db.Exams.Count(e => e.AdmissionPaperId == p.Id),
                 db.Exams.Count(e => e.AdmissionPaperId == p.Id && db.ExamAttempts.Any(a => a.ExamId == e.Id && a.Status != AttemptStatus.InProgress)),
-                p.Questions.Count > 0))
+                p.Questions.Count > 0 && !p.Questions.Any(q => !q.Question!.Options.Any(o => o.IsCorrect)),
+                p.Questions.Count(q => !q.Question!.Options.Any(o => o.IsCorrect))))
             .ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// Adds the centre's own question lists as papers, once per institute (a retired one is not added again). A list
+    /// waits while its class is not in the catalogue. The questions arrive without a right answer: the admin ticks them.
+    /// Safe to call any number of times, also at the same moment.
+    /// </summary>
+    private async Task EnsureStarterAsync(CancellationToken ct)
+    {
+        var have = await db.AdmissionPapers.Where(p => p.BuiltInKey != null).Select(p => p.BuiltInKey!).ToListAsync(ct);
+        var missing = StarterAdmissionPapers.All.Where(s => !have.Contains(s.Key)).ToList();
+        if (missing.Count == 0) return;
+        var grades = await db.GradeLevels.OrderBy(g => g.SortOrder).Select(g => new { g.Id, g.Name }).ToListAsync(ct);
+        var subjects = await db.Subjects.Where(s => s.Status == CatalogStatus.Active)
+            .OrderBy(s => s.Course!.Name).ThenBy(s => s.Name).Select(s => new { s.Id, s.Name, s.Course!.GradeLevelId }).ToListAsync(ct);
+        if (subjects.Count == 0) return;
+        var added = new List<AdmissionPaper>();
+        foreach (var starter in missing)
+        {
+            var grade = grades.FirstOrDefault(g => StarterAdmissionPapers.IsClass(g.Name, starter.Class));
+            if (grade is null) continue;
+            var paper = new AdmissionPaper { Title = starter.Title, Instructions = StarterAdmissionPapers.Instructions, GradeLevelId = grade.Id, DurationMinutes = DefaultMinutes, BuiltInKey = starter.Key };
+            var order = 0;
+            foreach (var section in starter.Sections())
+            {
+                // The subject of this class with that name (or a name centres use for it); failing that the same name in
+                // another class, then any subject of the class. The admin can change it on the question.
+                var names = StarterAdmissionPapers.NamesFor(StarterAdmissionPapers.SubjectOf(section.Heading));
+                var ofClass = subjects.Where(s => s.GradeLevelId == grade.Id).ToList();
+                var subject = names.Select(n => ofClass.FirstOrDefault(s => s.Name.Equals(n, StringComparison.OrdinalIgnoreCase))).FirstOrDefault(s => s is not null)
+                    ?? names.Select(n => subjects.FirstOrDefault(s => s.Name.Equals(n, StringComparison.OrdinalIgnoreCase))).FirstOrDefault(s => s is not null)
+                    ?? ofClass.FirstOrDefault() ?? subjects[0];
+                foreach (var q in section.Questions)
+                {
+                    var question = new Question
+                    {
+                        SubjectId = subject.Id, AdmissionOnly = true, Stem = q.Stem, DefaultMarks = 1, Type = TypeFor(q.Options, 1),
+                        Options = q.Options.Select((o, i) => new QuestionOption { Text = o, SortOrder = i }).ToList(),
+                    };
+                    db.Questions.Add(question);
+                    paper.Questions.Add(new AdmissionPaperQuestion { QuestionId = question.Id, Question = question, SortOrder = order++, Marks = 1 });
+                }
+            }
+            db.AdmissionPapers.Add(paper);
+            added.Add(paper);
+        }
+        if (added.Count == 0) return;
+        audit.Record("admission_paper.starters_added", "AdmissionPaper", null, string.Join(", ", added.Select(p => p.Title)));
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException)
+        {
+            // Someone else added them at the same moment (unique key): drop ours.
+            foreach (var p in added)
+            {
+                db.Questions.RemoveRange(p.Questions.Select(q => q.Question!));
+                db.AdmissionPapers.Remove(p);
+            }
+            await db.SaveChangesAsync(ct);
+        }
     }
 
     private async Task<AdmissionPaper> PaperAsync(Guid id, CancellationToken ct)
@@ -90,7 +152,8 @@ public sealed class AdmissionTestService(IAppDbContext db, ICurrentUser user, Ac
     public async Task DeletePaperAsync(Guid id, CancellationToken ct)
     {
         var p = await PaperAsync(id, ct);
-        if (await db.Exams.AnyAsync(e => e.AdmissionPaperId == id, ct)) p.IsArchived = true;
+        // A paper that came with the software is retired too, so it is not added again.
+        if (p.BuiltInKey is not null || await db.Exams.AnyAsync(e => e.AdmissionPaperId == id, ct)) p.IsArchived = true;
         else
         {
             var questionIds = p.Questions.Select(q => q.QuestionId).ToList();
@@ -183,11 +246,43 @@ public sealed class AdmissionTestService(IAppDbContext db, ICurrentUser user, Ac
         if (r.Marks is <= 0 or > 100) throw RequestValidationException.For("questions", $"{name}: marks must be between 0 and 100.");
         question.Stem = Text.Required(r.Stem, "questions", 2000);
         question.DefaultMarks = r.Marks;
-        question.Type = correct.Count > 1 ? QuestionType.MultipleChoice
-            : options.Count == 2 && options.Any(o => o.Equals("True", StringComparison.OrdinalIgnoreCase)) && options.Any(o => o.Equals("False", StringComparison.OrdinalIgnoreCase)) ? QuestionType.TrueFalse
-            : QuestionType.SingleChoice;
+        question.Type = TypeFor(options, correct.Count);
         question.Options = options.Select((o, i) => new QuestionOption { Text = o, IsCorrect = correct.Contains(i), SortOrder = i }).ToList();
         question.Validate();
+    }
+
+    private static QuestionType TypeFor(IReadOnlyCollection<string> options, int right) =>
+        right > 1 ? QuestionType.MultipleChoice
+        : options.Count == 2 && options.Any(o => o.Equals("True", StringComparison.OrdinalIgnoreCase)) && options.Any(o => o.Equals("False", StringComparison.OrdinalIgnoreCase)) ? QuestionType.TrueFalse
+        : QuestionType.SingleChoice;
+
+    /// <summary>
+    /// Ticks the right answers of questions that have none yet (a list that arrived without a key), several at once.
+    /// A question that already has its answer is changed with <see cref="UpdateQuestionAsync"/>, not here.
+    /// </summary>
+    public async Task MarkAnswersAsync(Guid paperId, MarkAdmissionAnswersRequest r, CancellationToken ct)
+    {
+        var p = await PaperAsync(paperId, ct);
+        if (r.Answers is not { Count: > 0 }) throw RequestValidationException.For("answers", "Tick the right answer of at least one question.");
+        var ids = p.Questions.ToDictionary(q => q.Id, q => q.QuestionId);
+        var wanted = r.Answers.Select(a => a.QuestionId).Distinct().ToList();
+        if (wanted.Count != r.Answers.Count || wanted.Any(id => !ids.ContainsKey(id))) throw new NotFoundException("Question");
+        var questionIds = wanted.Select(id => ids[id]).ToList();
+        var questions = await db.Questions.Include(q => q.Options).Where(q => questionIds.Contains(q.Id)).ToDictionaryAsync(q => q.Id, ct);
+        foreach (var a in r.Answers)
+        {
+            var question = questions[ids[a.QuestionId]];
+            if (question.Options.Any(o => o.IsCorrect)) throw new ConflictException("That question already has its right answer. Use the pencil to change it.", "already_marked");
+            var options = question.Options.OrderBy(o => o.SortOrder).ToList();
+            var right = (a.Correct ?? []).Distinct().ToList();
+            if (right.Count == 0 || right.Any(i => i < 0 || i >= options.Count)) throw RequestValidationException.For("answers", "Tick one of the question's own options.");
+            if (right.Count == options.Count) throw RequestValidationException.For("answers", "Every option is ticked. Leave at least one wrong.");
+            for (var i = 0; i < options.Count; i++) options[i].IsCorrect = right.Contains(i);
+            question.Type = TypeFor(options.Select(o => o.Text).ToList(), right.Count);
+            question.Validate();
+        }
+        audit.Record("admission_paper.answers_marked", "AdmissionPaper", p.Id, $"{p.Title}: {r.Answers.Count}");
+        await db.SaveChangesAsync(ct);
     }
 
     // ---------------- Sending ----------------
@@ -215,6 +310,8 @@ public sealed class AdmissionTestService(IAppDbContext db, ICurrentUser user, Ac
     {
         var p = await PaperAsync(paperId, ct);
         if (p.Questions.Count == 0) throw new DomainException("Add the questions before sending this paper.", "no_questions");
+        var unmarked = await db.AdmissionPaperQuestions.CountAsync(q => q.PaperId == p.Id && !q.Question!.Options.Any(o => o.IsCorrect), ct);
+        if (unmarked > 0) throw new DomainException($"{unmarked} question{(unmarked == 1 ? " has" : "s have")} no right answer yet. Tick the right answer of every question before sending.", "answers_missing");
         var student = await db.Students.Where(s => s.Id == r.StudentId && s.Status != PersonStatus.Archived)
             .Select(s => new { s.Id, s.GradeLevelId, s.CreatedAtUtc, s.User!.FullName }).FirstOrDefaultAsync(ct) ?? throw new NotFoundException("Student");
         var now = clock.UtcNow;
