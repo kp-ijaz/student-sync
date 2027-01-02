@@ -123,7 +123,7 @@ public sealed class ProgressReportService(IAppDbContext db, ITenantContext tenan
 
     private IQueryable<ProgressReportDto> Project(IQueryable<ProgressReport> q) =>
         q.Select(r => new ProgressReportDto(r.Id, r.StudentId, db.Users.Where(u => u.Id == r.StudentId).Select(u => u.FullName).FirstOrDefault() ?? "Student",
-            db.Users.Where(u => u.Id == r.TeacherId).Select(u => u.FullName).FirstOrDefault() ?? "Teacher", r.Month,
+            (db.Teachers.Any(t => t.Id == r.TeacherId && t.Status == Domain.People.PersonStatus.Archived) ? DeletedPeople.TeacherName : db.Users.Where(u => u.Id == r.TeacherId).Select(u => u.FullName).FirstOrDefault() ?? "Teacher"), r.Month,
             r.ClassesAttended, r.ClassesMissed, r.HoursAttended, r.HoursLeft, r.AssignmentsGraded, r.AverageMarkPercent, r.Remark, r.Status.ToString(), r.SentAtUtc));
 
     public async Task SendAsync(Guid id, SendProgressReportRequest r, CancellationToken ct)

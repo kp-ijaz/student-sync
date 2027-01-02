@@ -196,7 +196,7 @@ public sealed class ExamService(IAppDbContext db, ICurrentUser user, AccessPolic
             : r.BatchId is { } b3 ? await db.BatchEnrolments.Where(x => x.BatchId == b3 && x.Status == EnrolmentStatus.Active).Select(x => x.StudentId).ToListAsync(ct)
             : [];
         if (await db.Students.CountAsync(s => students.Contains(s.Id), ct) != students.Count) throw RequestValidationException.For("studentIds", "One or more students were not found.");
-        if (!access.IsAdmin && await access.StudentsTaughtBy(e.TeacherId).CountAsync(x => students.Contains(x), ct) != students.Count)
+        if (!access.IsAdmin && await access.StudentsInClassWith(e.TeacherId).CountAsync(x => students.Contains(x), ct) != students.Count)
             throw RequestValidationException.For("studentIds", "You can only set exams for students you teach.");
         db.ExamRecipients.RemoveRange(e.Recipients);
         e.Recipients.Clear();
@@ -244,7 +244,7 @@ public sealed class ExamService(IAppDbContext db, ICurrentUser user, AccessPolic
         if (!access.IsAdmin)
         {
             var students = e.Recipients.Select(r => r.StudentId).ToList();
-            if (await access.StudentsTaughtBy(e.TeacherId).CountAsync(x => students.Contains(x), ct) != students.Count)
+            if (await access.StudentsInClassWith(e.TeacherId).CountAsync(x => students.Contains(x), ct) != students.Count)
                 throw RequestValidationException.For("studentIds", "You can only set exams for students you teach.");
             EnsureOpenNoLongerThanTeachersMay(e.OpensAtUtc, e.ClosesAtUtc);
         }

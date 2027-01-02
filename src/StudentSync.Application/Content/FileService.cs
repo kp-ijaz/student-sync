@@ -227,15 +227,28 @@ public sealed class FileService(IAppDbContext db, ICurrentUser user, ITenantCont
         await db.SaveChangesAsync(ct);
         // A video is fetched piece by piece while it plays, so its link lasts as long as a lesson clip might.
         var lifetime = TimeSpan.FromMinutes(file.Purpose is FilePurpose.Recording or FilePurpose.PrerecordedVideo || file.ContentType.StartsWith("video/", StringComparison.Ordinal) ? 30 : 5);
-        var token = tokens.Create(file.Id, user.UserId, file.TenantId, lifetime);
+        var token = tokens.Create(file.Id, user.UserId, file.TenantId, lifetime, clock.UtcNow);
         return new FileLinkDto($"/api/v1/files/download?token={Uri.EscapeDataString(token)}", clock.UtcNow.Add(lifetime));
     }
 
     private async Task<bool> CanAccessAsync(StoredFile file, CancellationToken ct)
     {
-        if (file.UploadedByUserId == user.UserId) return true;
         var id = file.Id;
         var sessions = await access.VisibleSessionsAsync(ct);
+        if (file.UploadedByUserId == user.UserId)
+        {
+            // A file sent for a class belongs to the class once it is attached there: a teacher who no longer has the
+            // class does not keep its recording or note video. Until it is attached, and for every other kind, a
+            // person opens what they sent.
+            Guid? ofClass = file.Purpose switch
+            {
+                FilePurpose.Recording => await db.Recordings.Where(x => x.FileId == id).Select(x => (Guid?)x.SessionId).FirstOrDefaultAsync(ct),
+                FilePurpose.PrerecordedVideo => await db.PrerecordedVideos.Where(x => x.FileId == id && x.DeletedAtUtc == null).Select(x => (Guid?)x.SessionId).FirstOrDefaultAsync(ct),
+                FilePurpose.NoteAttachment => await db.NoteAttachments.Where(a => a.FileId == id).Join(db.Notes, a => a.NoteId, n => n.Id, (a, n) => (Guid?)n.SessionId).FirstOrDefaultAsync(ct),
+                _ => null,
+            };
+            return ofClass is not { } classId || await sessions.AnyAsync(s => s.Id == classId, ct);
+        }
         var staff = access.IsAdmin || access.IsTeacher;
 
         switch (file.Purpose)

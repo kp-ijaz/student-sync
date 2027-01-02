@@ -233,7 +233,13 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
         if (!Domain.Scheduling.ZonedTime.TryFind(r.TimeZoneId, out _)) throw RequestValidationException.For("timeZoneId", "Choose a valid time zone.");
         // A name is how others know who wrote a message or whose report this is: the centre sets a student's and a
         // parent's name, they do not (a student could otherwise write as somebody else).
-        if (user.Role is not (UserRole.Student or UserRole.Parent)) user.FullName = name;
+        if (user.Role is not (UserRole.Student or UserRole.Parent) && user.FullName != name)
+        {
+            // Staff set their own name, and it is on record when they change it (families read it on messages and reports).
+            db.AuditLogs.Add(new AuditLog { TenantId = user.TenantId, UserId = user.Id, Action = "profile.renamed", EntityType = "User", EntityId = user.Id.ToString(),
+                Summary = $"{user.FullName} -> {name}", IpAddress = current.IpAddress, CreatedAtUtc = clock.UtcNow });
+            user.FullName = name;
+        }
         user.TimeZoneId = r.TimeZoneId;
         user.PreferredLanguage = r.PreferredLanguage is "ar" or "ml" ? r.PreferredLanguage : "en";
         await db.SaveChangesAsync(ct);

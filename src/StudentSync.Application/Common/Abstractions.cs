@@ -175,8 +175,9 @@ public interface IFileStorage
 /// <summary>Issues and validates short-lived, user-bound download tokens for private files.</summary>
 public interface IFileAccessTokens
 {
-    string Create(Guid fileId, Guid userId, Guid tenantId, TimeSpan lifetime);
-    bool TryValidate(string token, out Guid fileId, out Guid userId, out Guid tenantId);
+    string Create(Guid fileId, Guid userId, Guid tenantId, TimeSpan lifetime, DateTime issuedAtUtc);
+    /// <summary><paramref name="issuedAtUtc"/> is when the link was made, so a link made before a person's sign-ins were ended stops with them.</summary>
+    bool TryValidate(string token, out Guid fileId, out Guid userId, out Guid tenantId, out DateTime issuedAtUtc);
 }
 
 public interface IBackgroundJobs

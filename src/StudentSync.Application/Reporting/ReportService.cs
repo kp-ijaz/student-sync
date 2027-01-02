@@ -12,7 +12,7 @@ using StudentSync.Domain.Scheduling;
 using StudentSync.Domain.People;
 namespace StudentSync.Application.Reporting;
 
-public sealed class ReportService(IAppDbContext db, ICurrentUser user, AccessPolicy access, IClock clock, DashboardService dashboards, Fees.FeeService fees, Fees.SalaryService salaries, CentreService centre)
+public sealed class ReportService(IAppDbContext db, ICurrentUser user, AccessPolicy access, IClock clock, AuditService audit, DashboardService dashboards, Fees.FeeService fees, Fees.SalaryService salaries, CentreService centre)
 {
     /// <summary>How many active students are in each class, syllabus and academic year (admins only — owner request 2026-11-17).</summary>
     public async Task<StudentsBreakdownDto> StudentsBreakdownAsync(Guid? academicYearId, CancellationToken ct)
@@ -145,12 +145,16 @@ public sealed class ReportService(IAppDbContext db, ICurrentUser user, AccessPol
         var fromUtc = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         var toUtc = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         var rows = await db.Attendance.Where(a => a.Session!.StartUtc >= fromUtc && a.Session.StartUtc < toUtc)
+            // Deleted students and cancelled classes are on no working list, and not in this file either.
+            .Where(a => a.Student!.Status != Domain.People.PersonStatus.Archived && a.Session!.Status != Domain.Scheduling.SessionStatus.Cancelled)
             .Where(a => q.SessionType == null || a.Session!.SessionType == q.SessionType)
             .Where(a => q.TeacherId == null || a.Session!.TeacherId == q.TeacherId)
             .Where(a => q.BatchId == null || a.Session!.BatchId == q.BatchId)
             .OrderBy(a => a.Session!.StartUtc).Take(50_000)
             .Select(a => new { a.Session!.StartUtc, a.Session.Title, a.Session.SessionType, Student = a.Student!.User!.FullName, a.Student.StudentCode, a.Status })
             .ToListAsync(ct);
+        audit.Record("reports.attendance_exported", "Attendance", null, $"{rows.Count} rows · {from:yyyy-MM-dd} to {to:yyyy-MM-dd}");
+        await db.SaveChangesAsync(ct);
         var sb = new StringBuilder("SessionStartUtc,Session,Type,Student,StudentCode,Status\n");
         foreach (var r in rows)
             sb.Append(CultureInfo.InvariantCulture, $"{r.StartUtc:yyyy-MM-dd HH:mm},{Csv(r.Title)},{r.SessionType},{Csv(r.Student)},{Csv(r.StudentCode)},{r.Status}\n");

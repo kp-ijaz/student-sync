@@ -128,6 +128,9 @@ if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
     app.UseHsts();
 }
+// The API's public address (files, pictures and videos are served from there), named in the policy for a local
+// copy that runs without https.
+var apiOrigin = Uri.TryCreate(app.Configuration["Api:PublicBaseUrl"], UriKind.Absolute, out var apiPublic) ? " " + apiPublic.GetLeftPart(UriPartial.Authority) : "";
 app.Use(async (ctx, next) =>
 {
     var h = ctx.Response.Headers;
@@ -139,7 +142,16 @@ app.Use(async (ctx, next) =>
     // the one inline block, the import map, carries this request's nonce. Anything injected into a page does not run.
     var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));
     ctx.Items[CspNonce.Key] = nonce;
-    h.ContentSecurityPolicy = $"script-src 'self' https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/ 'nonce-{nonce}'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+    // Everything else is named too, so that anything not listed is refused: styles and fonts from this site, the
+    // brand's web fonts and the maths library; frames only the video player of a brain question; connections only to
+    // this site (and the font and maths hosts, which the page also reads for offline use). Pictures and videos may come from any https address (the API's host, a picture a teacher linked).
+    const string maths = "https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/";
+    var live = (ctx.Request.IsHttps ? "wss://" : "ws://") + ctx.Request.Host;
+    h.ContentSecurityPolicy = $"default-src 'self'; script-src 'self' {maths} 'nonce-{nonce}'; "
+        + $"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com {maths}; font-src 'self' data: https://fonts.gstatic.com {maths}; "
+        + $"img-src 'self' data: blob: https:{apiOrigin}; media-src 'self' blob: https:{apiOrigin}; "
+        + $"frame-src 'self' https://www.youtube-nocookie.com{apiOrigin}; connect-src 'self' {live} https://fonts.googleapis.com https://fonts.gstatic.com {maths}; worker-src 'self'; manifest-src 'self'; "
+        + "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
     await next();
 });
 app.UseRateLimiter();

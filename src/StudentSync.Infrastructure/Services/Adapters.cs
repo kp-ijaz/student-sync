@@ -70,16 +70,19 @@ public sealed class FileAccessTokens(IDataProtectionProvider provider) : IFileAc
 {
     private readonly ITimeLimitedDataProtector _protector = provider.CreateProtector("StudentSync.FileAccess.v1").ToTimeLimitedDataProtector();
 
-    public string Create(Guid fileId, Guid userId, Guid tenantId, TimeSpan lifetime)
-        => _protector.Protect($"{fileId:N}|{userId:N}|{tenantId:N}", lifetime);
+    public string Create(Guid fileId, Guid userId, Guid tenantId, TimeSpan lifetime, DateTime issuedAtUtc)
+        => _protector.Protect($"{fileId:N}|{userId:N}|{tenantId:N}|{issuedAtUtc.Ticks}", lifetime);
 
-    public bool TryValidate(string token, out Guid fileId, out Guid userId, out Guid tenantId)
+    public bool TryValidate(string token, out Guid fileId, out Guid userId, out Guid tenantId, out DateTime issuedAtUtc)
     {
         fileId = userId = tenantId = Guid.Empty;
+        issuedAtUtc = default;
         try
         {
             var parts = _protector.Unprotect(token).Split('|');
-            return parts.Length == 3 && Guid.TryParse(parts[0], out fileId) && Guid.TryParse(parts[1], out userId) && Guid.TryParse(parts[2], out tenantId);
+            if (parts.Length != 4 || !long.TryParse(parts[3], out var ticks)) return false;
+            issuedAtUtc = new DateTime(ticks, DateTimeKind.Utc);
+            return Guid.TryParse(parts[0], out fileId) && Guid.TryParse(parts[1], out userId) && Guid.TryParse(parts[2], out tenantId);
         }
         catch (System.Security.Cryptography.CryptographicException) { return false; }
     }

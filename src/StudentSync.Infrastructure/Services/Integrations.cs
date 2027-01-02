@@ -72,11 +72,27 @@ public static class SmtpMail
         {
             // An institute's own server is a name somebody typed: it may not point inside the hosting network
             // (this server, the database, other services), or the test would tell what answers in there.
-            if (s.PublicOnly && !await IsOnThePublicInternetAsync(s.Host, ct))
-                return new DeliveryResult(false, null, $"{s.Host} is not a mail server on the public internet");
             using var client = new SmtpClient { Timeout = 20_000 };
             // StartTLS when asked; otherwise Auto (implicit TLS on 465, STARTTLS when the server offers it).
-            await client.ConnectAsync(s.Host, s.Port, s.UseStartTls ? SecureSocketOptions.StartTls : SecureSocketOptions.Auto, ct);
+            var security = s.UseStartTls ? SecureSocketOptions.StartTls : SecureSocketOptions.Auto;
+            if (s.PublicOnly)
+            {
+                // The name is looked up once, and the connection goes to the very addresses that were checked: a name
+                // that answers "public" now and "inside" a moment later cannot slip past.
+                var addresses = await System.Net.Dns.GetHostAddressesAsync(s.Host, ct);
+                if (addresses.Length == 0 || !addresses.All(IsPublic))
+                    return new DeliveryResult(false, null, $"{s.Host} is not a mail server on the public internet");
+                var socket = new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp);
+                try
+                {
+                    using var connecting = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    connecting.CancelAfter(TimeSpan.FromSeconds(20));
+                    await socket.ConnectAsync(addresses, s.Port, connecting.Token);
+                    await client.ConnectAsync(socket, s.Host, s.Port, security, ct);
+                }
+                catch { socket.Dispose(); throw; }
+            }
+            else await client.ConnectAsync(s.Host, s.Port, security, ct);
             if (!string.IsNullOrEmpty(s.Username)) await client.AuthenticateAsync(s.Username, s.Password ?? "", ct);
             var response = await client.SendAsync(message, ct);
             await client.DisconnectAsync(true, ct);

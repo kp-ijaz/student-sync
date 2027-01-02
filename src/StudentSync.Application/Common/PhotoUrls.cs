@@ -21,7 +21,7 @@ public sealed class PhotoUrls(IAppDbContext db, ICurrentUser user, IFileAccessTo
     {
         if (fileId is not { } id || tenantId is not { } tid) return null;
         if (viewerId == user.UserId && _cache.TryGetValue(id, out var cached)) return cached;
-        var token = tokens.Create(id, viewerId, tid, Lifetime);
+        var token = tokens.Create(id, viewerId, tid, Lifetime, DateTime.UtcNow);
         var url = $"/api/v1/files/download?token={Uri.EscapeDataString(token)}&v={id:N}";
         if (viewerId == user.UserId) _cache[id] = url;
         return url;

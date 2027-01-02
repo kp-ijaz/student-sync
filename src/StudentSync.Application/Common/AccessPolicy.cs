@@ -116,10 +116,20 @@ public sealed class AccessPolicy(IAppDbContext db, ICurrentUser user, IClock clo
         return TaughtSince(teacherId, since);
     }
 
-    private IQueryable<Guid> TaughtSince(Guid teacherId, DateTime since) =>
+    /// <summary>
+    /// The students a teacher has a class, a batch or an arrangement with: the ones they may book a class with or set
+    /// an exam for. An exam alone is not enough here, or one exam would be the right to set the next one, without end.
+    /// </summary>
+    public IQueryable<Guid> StudentsInClassWith(Guid teacherId)
+    {
+        var taught = TaughtSince(teacherId, clock.UtcNow.AddDays(-TeachingWindowDays), exams: false);
+        return db.Students.Where(s => s.Status != Domain.People.PersonStatus.Archived && taught.Contains(s.Id)).Select(s => s.Id);
+    }
+
+    private IQueryable<Guid> TaughtSince(Guid teacherId, DateTime since, bool exams = true) =>
         db.SessionParticipants.Where(p => p.Session!.TeacherId == teacherId && p.Status == ParticipantStatus.Active
                                           && p.Session.Status != SessionStatus.Cancelled && p.Session.EndUtc >= since).Select(p => p.StudentId)
-            .Union(db.ExamRecipients.Where(r => db.Exams.Any(e => e.Id == r.ExamId && e.TeacherId == teacherId && e.Status != Domain.Assessments.ExamStatus.Draft
+            .Union(db.ExamRecipients.Where(r => exams && db.Exams.Any(e => e.Id == r.ExamId && e.TeacherId == teacherId && e.Status != Domain.Assessments.ExamStatus.Draft
                                                                    && e.ClosesAtUtc >= since)).Select(r => r.StudentId))
             .Union(db.BatchEnrolments.Where(e => e.Batch!.TeacherId == teacherId && e.Batch.Status == Domain.Academics.CatalogStatus.Active
                                                  && e.Status == Domain.Academics.EnrolmentStatus.Active).Select(e => e.StudentId))
@@ -156,7 +166,7 @@ public sealed class AccessPolicy(IAppDbContext db, ICurrentUser user, IClock clo
     public async Task EnsureMayBookAsync(IReadOnlyCollection<Guid> studentIds, string field, CancellationToken ct)
     {
         if (!IsTeacher || studentIds.Count == 0) return;
-        var own = await StudentsTaughtBy(user.UserId).Where(id => studentIds.Contains(id)).CountAsync(ct);
+        var own = await StudentsInClassWith(user.UserId).Where(id => studentIds.Contains(id)).CountAsync(ct);
         if (own != studentIds.Distinct().Count())
             throw RequestValidationException.For(field, "You can book classes with your own students only. Ask the admin to book the first class with a new student.");
     }

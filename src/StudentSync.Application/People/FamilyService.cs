@@ -61,7 +61,7 @@ public sealed class FamilyService(IAppDbContext db, ICurrentUser user, AccessPol
             month.Where(m => m.Key == AttendanceStatus.Absent).Sum(m => m.Count), recent);
 
         var reports = await db.ProgressReports.Where(r => r.StudentId == sid && r.Status == ProgressReportStatus.Sent).OrderByDescending(r => r.Month).Take(12)
-            .Select(r => new ProgressReportDto(r.Id, r.StudentId, child.Name, db.Users.Where(u => u.Id == r.TeacherId).Select(u => u.FullName).FirstOrDefault() ?? "Teacher",
+            .Select(r => new ProgressReportDto(r.Id, r.StudentId, child.Name, (db.Teachers.Any(t => t.Id == r.TeacherId && t.Status == Domain.People.PersonStatus.Archived) ? DeletedPeople.TeacherName : db.Users.Where(u => u.Id == r.TeacherId).Select(u => u.FullName).FirstOrDefault() ?? "Teacher"),
                 r.Month, r.ClassesAttended, r.ClassesMissed, r.HoursAttended, r.HoursLeft, r.AssignmentsGraded, r.AverageMarkPercent, r.Remark, r.Status.ToString(), r.SentAtUtc))
             .ToListAsync(ct);
         var results = await db.ExamAttempts.Where(a => a.StudentId == sid && a.Exam!.ResultsReleased && a.Status == AttemptStatus.Graded).OrderByDescending(a => a.SubmittedAtUtc).Take(6)

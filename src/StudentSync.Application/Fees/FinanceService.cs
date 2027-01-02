@@ -113,6 +113,8 @@ public sealed class FinanceService(IAppDbContext db, ICurrentUser user, AccessPo
     {
         access.Require(Permissions.FinanceManage);
         var (all, _) = await MatchingAsync(q, ct);
+        audit.Record("finance.entries_exported", "Finance", null, $"{all.Count} entries");
+        await db.SaveChangesAsync(ct);
         var sb = new System.Text.StringBuilder();
         sb.AppendLine(CsvText.Row("Date", "Type", "Who / what", "Detail", "Category", "Method", "Reference", "Amount"));
         foreach (var e in all)

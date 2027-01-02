@@ -173,8 +173,9 @@ public sealed class AcademicsService(IAppDbContext db, ICurrentUser user, Access
     public async Task<IReadOnlyList<CurriculumDto>> CurriculaAsync(CancellationToken ct)
     {
         View();
+        var counts = user.Has(Permissions.AcademicsManage); // how many students follow a syllabus is the office's figure
         return await db.Curricula.OrderBy(c => c.Name)
-            .Select(c => new CurriculumDto(c.Id, c.Code, c.Name, c.Status, db.Students.Count(s => s.CurriculumId == c.Id && s.Status != Domain.People.PersonStatus.Archived)))
+            .Select(c => new CurriculumDto(c.Id, c.Code, c.Name, c.Status, counts ? db.Students.Count(s => s.CurriculumId == c.Id && s.Status != Domain.People.PersonStatus.Archived) : 0))
             .ToListAsync(ct);
     }
 

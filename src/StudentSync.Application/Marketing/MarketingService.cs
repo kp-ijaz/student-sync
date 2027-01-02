@@ -534,6 +534,9 @@ public sealed class MarketingService(IAppDbContext db, ICurrentUser user, Access
         Require();
         var today = await centre.TodayAsync(ct);
         var rows = await Project(Filter(db.Leads.AsQueryable(), q, today).OrderByDescending(l => l.EnquiredOn).Take(5000), today).ToListAsync(ct);
+        // A file of families' names and phone numbers leaves the app: who took it, and how much, is on record.
+        audit.Record("marketing.leads_exported", "Lead", null, $"{rows.Count} enquiries");
+        await db.SaveChangesAsync(ct);
         var sb = new System.Text.StringBuilder();
         sb.AppendLine(CsvText.Row("Enquired", "Student", "Parent / guardian", "Phone", "Class", "Syllabus", "School", "Asked about", "Source", "Campaign", "Status", "Assigned to", "Next follow-up", "Calls", "Lost reason"));
         foreach (var l in rows)
@@ -622,6 +625,8 @@ public sealed class MarketingService(IAppDbContext db, ICurrentUser user, Access
             await tx.CommitAsync(ct);
             return new RemovePersonResponse(false, $"{name} has calls or commissions on record, so the account was switched off instead: they can no longer sign in and their name stays on those records. Their open leads are now unassigned.");
         }
+        // Switched off first: that ends the sign-ins the account still has, at once.
+        if (member.IsActive) await accounts.SetActiveAsync(id, false, ct);
         await db.Users.Where(u => u.Id == id).ExecuteDeleteAsync(ct);
         audit.Record("marketing.team_deleted", "User", id, name);
         await db.SaveChangesAsync(ct);

@@ -24,6 +24,8 @@ public sealed class GameService(IAppDbContext db, PlayService play, IClock clock
 
     private static int Level(int level) => level is >= 1 and <= 3 ? level : throw RequestValidationException.For("level", "Choose Easy, Medium or Hard.");
     private static string Seed(GameKind game, int level, DateOnly day) => $"{game}:{level}:{day:yyyyMMdd}";
+    /// <summary>A hidden word is one word: each student gets their own, or the first to see it could tell the rest.</summary>
+    private static string Seed(GameKind game, int level, DateOnly day, Guid student) => $"{Seed(game, level, day)}:{student:N}";
 
     private async Task<(Guid Me, DateOnly Day)> EnterAsync(CancellationToken ct)
     {
@@ -128,14 +130,14 @@ public sealed class GameService(IAppDbContext db, PlayService play, IClock clock
     {
         var (me, day) = await EnterAsync(ct);
         var round = await RoundAsync(me, GameKind.WordGuess, Level(level), day, ct);
-        return GuessView(round, WordGuess.Pick(Seed(GameKind.WordGuess, level, day), level));
+        return GuessView(round, WordGuess.Pick(Seed(GameKind.WordGuess, level, day, me), level));
     }
 
     public async Task<WordGuessDto> GuessAsync(GuessRequest r, CancellationToken ct)
     {
         var (me, day) = await EnterAsync(ct);
         var round = await RoundAsync(me, GameKind.WordGuess, Level(r.Level), day, ct);
-        var answer = WordGuess.Pick(Seed(GameKind.WordGuess, r.Level, day), r.Level);
+        var answer = WordGuess.Pick(Seed(GameKind.WordGuess, r.Level, day, me), r.Level);
         if (round.Finished) return GuessView(round, answer);
         var guess = WordGuess.Clean(r.Word, answer.Length) ?? throw RequestValidationException.For("word", $"Type a word of {answer.Length} letters.");
         var guesses = Strings(round);

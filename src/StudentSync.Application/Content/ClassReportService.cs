@@ -28,7 +28,7 @@ public sealed class ClassReportService(IAppDbContext db, ICurrentUser user, Acce
         var only = await OnlyStudentAsync(s.Id, ct);
         var report = await q.Select(r => new ClassReportDto(r.Id, r.SessionId, r.Covered, r.Homework, r.NextSteps,
             only != null && r.UnderstandingStudentId == only ? r.Understanding : null, r.Status, r.PublishedAtUtc,
-            r.UpdatedAtUtc ?? r.CreatedAtUtc, db.Users.Where(u => u.Id == r.AuthorUserId).Select(u => u.FullName).FirstOrDefault() ?? "", RowVersions.Encode(r.RowVersion),
+            r.UpdatedAtUtc ?? r.CreatedAtUtc, (db.Teachers.Any(t => t.Id == r.AuthorUserId && t.Status == Domain.People.PersonStatus.Archived) ? DeletedPeople.TeacherName : db.Users.Where(u => u.Id == r.AuthorUserId).Select(u => u.FullName).FirstOrDefault() ?? ""), RowVersions.Encode(r.RowVersion),
             r.ChapterId, db.Chapters.Where(c => c.Id == r.ChapterId).Select(c => c.Title).FirstOrDefault(),
             only != null && r.UnderstandingStudentId == only ? r.QuickCheckScore : null, only != null && r.UnderstandingStudentId == only ? r.QuickCheckOutOf : null)).FirstOrDefaultAsync(ct);
         var canWrite = manage && user.Has(Permissions.ContentManage) && CanBeReported(s);

@@ -260,6 +260,18 @@ First verify compatibility with the existing repository and the master specifica
   student sees only their own place in an arrangement; holidays are for people with a class calendar. A device is
   taken over only by the same browser (same keys). Online payment links are made only in currencies counted in
   hundredths. Covered by `SecondCheckTests` and `ThirdCheckRulesTests`.
+  **Remaining notes of the third check (2027-01-02, "fix the remaining open issues too"):** the browser policy names
+  every kind of content (`default-src 'self'`; styles and fonts from the site, the brand's web fonts and the maths
+  library; frames only the puzzle video player; pictures and videos from any https address), so **a new outside
+  host for styles, fonts, frames or script-made requests must be added to the policy in `StudentSync.Web/Program.cs`**.
+  A file link carries the moment it was made and stops when the person's sign-ins are ended. A file sent for a class
+  (recording, class video, note file) belongs to the class once attached: its uploader opens it only while the class
+  is theirs. Booking a class and setting an exam need a class, batch or arrangement with the student
+  (`AccessPolicy.StudentsInClassWith`); an exam alone does not renew itself. A deleted teacher is "Former teacher" on
+  family views and notes; deleted students and cancelled classes are left out of the attendance file. Exports
+  (leads, finance entries, attendance) and a staff member renaming themselves are audited. Each student has their
+  own hidden word in guess-the-word. The institute's mail server is looked up once and the connection goes to the
+  addresses that were checked. Deleting a marketing account ends its sign-ins first.
 - **Student status "On hold" (owner decision 2026-11-24):** a paused student keeps their sign-in and stays on the fee
   lists, but cannot be booked into new classes until set Active again.
 - **Deleted students and teachers (owner decision 2026-11-24):** deleting someone with records sets them to "Deleted"

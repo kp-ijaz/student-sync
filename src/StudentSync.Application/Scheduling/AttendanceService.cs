@@ -69,7 +69,11 @@ public sealed class AttendanceService(IAppDbContext db, ICurrentUser user, Acces
             rec.MarkedAtUtc = clock.UtcNow;
             rec.MarkedByUserId = user.UserId;
         }
-        if (s.Status == SessionStatus.Scheduled && s.EndUtc <= clock.UtcNow) s.SetStatus(SessionStatus.Completed);
+        if (s.Status == SessionStatus.Scheduled && s.EndUtc <= clock.UtcNow)
+        {
+            s.SetStatus(SessionStatus.Completed);
+            audit.Record("session.status", "LearningSession", s.Id, $"{SessionStatus.Scheduled} → {SessionStatus.Completed} (attendance marked)");
+        }
         audit.Record("attendance.marked", "LearningSession", s.Id, $"{r.Entries.Count} student(s)");
 
         // Guardians are told about absences only.

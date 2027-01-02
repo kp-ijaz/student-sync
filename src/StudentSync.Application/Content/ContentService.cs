@@ -25,7 +25,7 @@ public sealed class ContentService(
 
     private IQueryable<NoteDto> ProjectNotes(IQueryable<SessionNote> q) => q.Select(n => new NoteDto(
         n.Id, n.SessionId, n.Title, n.BodyMarkdown, n.Visibility, n.Status, n.Source, n.PublishedAtUtc, n.UpdatedAtUtc ?? n.CreatedAtUtc,
-        db.Users.Where(u => u.Id == n.AuthorUserId).Select(u => u.FullName).FirstOrDefault() ?? "", n.AvailableOffline, RowVersions.Encode(n.RowVersion)));
+        (db.Teachers.Any(t => t.Id == n.AuthorUserId && t.Status == Domain.People.PersonStatus.Archived) ? DeletedPeople.TeacherName : db.Users.Where(u => u.Id == n.AuthorUserId).Select(u => u.FullName).FirstOrDefault() ?? ""), n.AvailableOffline, RowVersions.Encode(n.RowVersion)));
 
     /// <summary>Adds each note's pictures, videos and PDFs (one query for the whole list).</summary>
     private async Task<List<NoteDto>> WithAttachmentsAsync(List<NoteDto> notes, CancellationToken ct)

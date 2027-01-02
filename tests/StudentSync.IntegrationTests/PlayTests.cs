@@ -169,7 +169,7 @@ public sealed class PlayTests(ApiFixture api)
         Assert.Equal(1, (await student.Post<GameResultDto>("play/word-search", new WordSearchSubmit(1, lines))).StarsEarned);
 
         // Guess the word: the word is never sent while the round is open.
-        var answer = WordGuess.Pick($"WordGuess:3:{day:yyyyMMdd}", 3);
+        var answer = WordGuess.Pick($"WordGuess:3:{day:yyyyMMdd}:{student.UserId:N}", 3); // each student has their own hidden word
         var miss = answer == "SCHOOL" ? "LESSON" : "SCHOOL";
         var open = await student.PostRaw("play/word-guess", new GuessRequest(3, miss));
         var openBody = await open.Content.ReadAsStringAsync();
@@ -184,7 +184,7 @@ public sealed class PlayTests(ApiFixture api)
         Assert.Equal(3, right.StarsEarned);
 
         // Six wrong guesses end the round with no stars and show the word.
-        var easy = WordGuess.Pick($"WordGuess:1:{day:yyyyMMdd}", 1);
+        var easy = WordGuess.Pick($"WordGuess:1:{day:yyyyMMdd}:{student.UserId:N}", 1); // each student has their own hidden word
         var wrongWord = easy == "BOOK" ? "DESK" : "BOOK";
         WordGuessDto lost = null!;
         for (var i = 0; i < PlayRules.MaxGuesses; i++) lost = await student.Post<WordGuessDto>("play/word-guess", new GuessRequest(1, wrongWord));
