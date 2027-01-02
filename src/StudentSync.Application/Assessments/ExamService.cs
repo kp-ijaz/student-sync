@@ -231,10 +231,18 @@ public sealed class ExamService(IAppDbContext db, ICurrentUser user, AccessPolic
     public async Task ReleaseResultsAsync(Guid id, CancellationToken ct)
     {
         var e = await GetManageableExamAsync(id, ct);
+        // Released results show the right answers. Nobody may still be sitting the exam then, and nobody starts it
+        // afterwards: releasing closes it, also before its closing time. An attempt whose time ran out is handed in first.
+        var now = clock.UtcNow;
+        var sitting = await db.ExamAttempts.Include(a => a.Answers).Where(a => a.ExamId == id && a.Status == AttemptStatus.InProgress).ToListAsync(ct);
+        if (sitting.Any(a => !a.IsExpired(now)))
+            throw new DomainException("Someone is still taking this exam. Release the results when they have finished.", "attempt_in_progress");
+        foreach (var late in sitting) await FinaliseAsync(late, now, ct);
+        if (sitting.Count > 0) await db.SaveChangesAsync(ct);
         if (await db.ExamAttempts.AnyAsync(a => a.ExamId == id && a.Status == AttemptStatus.Submitted, ct))
             throw new DomainException("Grade all written answers before releasing results.", "manual_grading_pending");
         e.ResultsReleased = true;
-        if (e.ClosesAtUtc <= clock.UtcNow) e.Status = ExamStatus.Closed;
+        e.Status = ExamStatus.Closed;
         audit.Record("exam.results_released", "Exam", e.Id, e.Title);
         var students = await db.ExamAttempts.Where(a => a.ExamId == id).Select(a => a.StudentId).Distinct().ToListAsync(ct);
         await notify.NotifyAsync(await notify.WithGuardiansAsync(students, ct), NotificationType.ExamResultsReleased, $"Results available: {e.Title}", "View your result and feedback.", "/exams", $"exam-results:{e.Id}", ct);
@@ -360,7 +368,8 @@ public sealed class ExamService(IAppDbContext db, ICurrentUser user, AccessPolic
         var isOwner = a.StudentId == user.UserId;
         var isGuardian = access.IsParent && (await access.ChildIdsAsync(ct)).Contains(a.StudentId);
         if (!isStaff && !isOwner && !isGuardian) throw new NotFoundException("Attempt");
-        var showDetail = isStaff || a.Exam!.ResultsReleased;
+        // The student sees the answers once results are released, and never for an attempt that is still open.
+        var showDetail = isStaff || (a.Exam!.ResultsReleased && a.Status != AttemptStatus.InProgress);
         var questions = await db.ExamQuestions.Where(q => q.ExamId == a.ExamId).Include(q => q.Question!).ThenInclude(q => q.Options).ToDictionaryAsync(q => q.Id, ct);
         var answers = !showDetail ? [] : a.Answers.Where(x => questions.ContainsKey(x.ExamQuestionId)).Select(x =>
         {

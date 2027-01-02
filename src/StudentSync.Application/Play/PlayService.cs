@@ -267,7 +267,7 @@ public sealed class PlayService(IAppDbContext db, ICurrentUser user, AccessPolic
         if (correct.All(c => c))
         {
             a.Solved = true;
-            a.StarsEarned = PlayRules.PuzzleStars(p.Stars, a.HintUsed, false);
+            a.StarsEarned = PlayRules.PuzzleStars(p.Stars, a.HintUsed, false, wrongTries: a.Tries - 1);
             a.SolvedAtUtc = clock.UtcNow;
             a.SolvedOn = await centre.TodayAsync(ct);
         }

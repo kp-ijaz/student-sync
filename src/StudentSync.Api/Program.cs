@@ -77,6 +77,15 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
             if (!string.IsNullOrEmpty(token) && ctx.HttpContext.Request.Path.StartsWithSegments("/hubs")) ctx.Token = token;
             return Task.CompletedTask;
         },
+        // A token is good for a quarter of an hour; an account that was switched off, deleted or given a new password
+        // by the admin in the meantime is refused straight away (see AccountAccess).
+        OnTokenValidated = async ctx =>
+        {
+            var access = ctx.HttpContext.RequestServices.GetRequiredService<StudentSync.Infrastructure.Identity.AccountAccess>();
+            if (!Guid.TryParse(ctx.Principal?.FindFirst("sub")?.Value, out var userId)
+                || !await access.AllowsAsync(userId, ctx.SecurityToken.ValidFrom, ctx.HttpContext.RequestAborted))
+                ctx.Fail("This sign-in is no longer valid.");
+        },
     };
 });
 builder.Services.AddAuthorization(o => o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
@@ -173,8 +182,12 @@ app.UseMiddleware<ParentGate>();
 app.UseAuthorization();
 app.UseRateLimiter();
 
-app.MapOpenApi().AllowAnonymous();
-app.UseSwaggerUI(o => { o.SwaggerEndpoint("/openapi/v1.json", "BellMates API v1"); o.DocumentTitle = "BellMates API"; });
+// The API's description is for developers: never served by the live site (the proxy hides these addresses too).
+if (!app.Environment.IsProduction())
+{
+    app.MapOpenApi().AllowAnonymous();
+    app.UseSwaggerUI(o => { o.SwaggerEndpoint("/openapi/v1.json", "BellMates API v1"); o.DocumentTitle = "BellMates API"; });
+}
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") }).AllowAnonymous();
 app.MapHub<NotificationHub>("/hubs/notifications");

@@ -85,7 +85,8 @@
     private bool _revealOpen;
 
     private bool Done => _p is { Solved: true } or { Revealed: true };
-    private static int Worth(PuzzleViewDto p) => Math.Max(1, p.Stars - (p.Hint is not null ? 1 : 0));
+    // What solving it now would earn (the server decides; this is the same rule, shown before the try).
+    private static int Worth(PuzzleViewDto p) => StudentSync.Domain.Play.PlayRules.PuzzleStars(p.Stars, p.Hint is not null, false, p.Tries);
 
     protected override async Task LoadAsync()
     {

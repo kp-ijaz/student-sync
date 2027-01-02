@@ -16,6 +16,11 @@ public sealed class PlayRulesTests
         Assert.Equal(2, PlayRules.PuzzleStars(3, true, false));
         Assert.Equal(1, PlayRules.PuzzleStars(1, true, false));
         Assert.Equal(0, PlayRules.PuzzleStars(3, false, true));
+        // A slip is free; each further wrong try costs a star, never below one; trying everything earns nothing.
+        Assert.Equal(3, PlayRules.PuzzleStars(3, false, false, wrongTries: 1));
+        Assert.Equal(2, PlayRules.PuzzleStars(3, false, false, wrongTries: 2));
+        Assert.Equal(1, PlayRules.PuzzleStars(3, true, false, wrongTries: 4));
+        Assert.Equal(0, PlayRules.PuzzleStars(3, false, false, wrongTries: PlayRules.WrongTriesForNoStars));
     }
 
     [Fact]

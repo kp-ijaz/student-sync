@@ -29,6 +29,8 @@ public class AppUser : IdentityUser<Guid>
     public string PreferredLanguage { get; set; } = "en";
     public bool IsActive { get; set; } = true;
     public bool MustChangePassword { get; set; }
+    /// <summary>When the one-time password this account still has was issued; null once the person chose their own.</summary>
+    public DateTime? TemporaryPasswordSetAtUtc { get; set; }
     /// <summary>True for fictional development/demo accounts created by the demo seeder.</summary>
     public bool IsDemo { get; set; }
     public DateTime CreatedAtUtc { get; set; }

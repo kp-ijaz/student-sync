@@ -139,8 +139,17 @@ public static class PlayRules
         _ => Math.Clamp(level, 1, 3),
     };
 
-    /// <summary>Stars for a puzzle: its value, one less when the hint was used (never below one), none when the answer was shown.</summary>
-    public static int PuzzleStars(int value, bool hintUsed, bool revealed) => revealed ? 0 : Math.Max(1, Math.Clamp(value, 1, 3) - (hintUsed ? 1 : 0));
+    /// <summary>Wrong tries from which a puzzle earns nothing: trying every choice in turn is not solving it.</summary>
+    public const int WrongTriesForNoStars = 5;
+
+    /// <summary>
+    /// Stars for a puzzle: its value, one less when the hint was used and one less for each wrong try after the first
+    /// (a slip is free), never below one. None when the answer was shown, or after
+    /// <see cref="WrongTriesForNoStars"/> wrong tries.
+    /// </summary>
+    public static int PuzzleStars(int value, bool hintUsed, bool revealed, int wrongTries = 0) =>
+        revealed || wrongTries >= WrongTriesForNoStars ? 0
+        : Math.Max(1, Math.Clamp(value, 1, 3) - (hintUsed ? 1 : 0) - Math.Max(0, wrongTries - 1));
 
     /// <summary>The class band for a class name such as "Class 7" or "Grade 10"; empty when no number is in the name.</summary>
     public static PuzzleLevel? Band(string? className)

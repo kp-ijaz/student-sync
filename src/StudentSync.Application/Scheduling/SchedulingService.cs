@@ -46,6 +46,8 @@ public sealed class SchedulingService(
         if (!user.Has(Permissions.SessionsManageAll) && !(user.Has(Permissions.SessionsManageOwn) && user.Role == UserRole.Teacher))
             throw new ForbiddenException();
         if (!await db.Students.AnyAsync(s => s.Id == studentId && s.Status != PersonStatus.Archived, ct)) throw new NotFoundException("Student");
+        // A teacher asks about their own students only (as everywhere else); another student's id is "not found".
+        if (!user.Has(Permissions.SessionsManageAll)) await access.EnsureCanViewStudentAsync(studentId, ct);
         return (await hours.CheckAsync([studentId], [], [], ct)).Single();
     }
 
@@ -632,7 +634,9 @@ public sealed class SchedulingService(
         return new SessionDetailDto(s.Id, s.Title, s.SessionType, s.Status, s.StartUtc, s.EndUtc, s.TimeZoneId, s.TeacherId, detail.TeacherName,
             s.BatchId, detail.BatchName, s.ArrangementId, detail.ArrangementTitle, s.SeriesId, s.CourseId, detail.CourseName,
             s.SubjectId, detail.SubjectName, s.ChapterId, detail.ChapterTitle, s.DeliveryMode, s.MeetingProvider,
-            s.Status == SessionStatus.Cancelled ? null : s.MeetingUrl, s.Location, s.Objectives, s.CancellationReason,
+            // The class's own link: always for whoever runs the class, for its people only while it can still be joined.
+            s.Status == SessionStatus.Cancelled || !(canManage || CanStillBeJoined(s.Status, s.EndUtc, clock.UtcNow)) ? null : s.MeetingUrl,
+            s.Location, s.Objectives, s.CancellationReason,
             canManage, canManage && user.Has(Permissions.AttendanceMark) && s.Status != SessionStatus.Cancelled,
             count, participantDtos, RowVersions.Encode(s.RowVersion), photos.For(detail.TeacherPhotoFileId), s.CancelledBecause,
             CanStillBeJoined(s.Status, s.EndUtc, clock.UtcNow) ? s.MeetingUrl ?? detail.TeacherMeetingUrl : null);

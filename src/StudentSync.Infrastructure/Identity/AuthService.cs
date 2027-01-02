@@ -37,6 +37,9 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
 {
     private readonly JwtOptions _jwt = options.Value;
 
+    /// <summary>How long a one-time password (new account, or reset by the admin) can be used for the first sign-in.</summary>
+    public static readonly TimeSpan TemporaryPasswordLifetime = TimeSpan.FromDays(30);
+
     public async Task<AuthResponse> LoginAsync(LoginRequest r, string? ip, CancellationToken ct)
     {
         var email = (r.Email ?? "").Trim();
@@ -77,6 +80,10 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
         }
         attempts.Succeeded(normalized, ip);
         if (!user.IsActive) throw new AuthException(invalid, "invalid_credentials");
+        // A one-time password is for the first sign-in, not for ever: after a month it has to be issued again.
+        // (Said only to somebody who typed it correctly.)
+        if (user.MustChangePassword && user.TemporaryPasswordSetAtUtc is { } issued && clock.UtcNow - issued > TemporaryPasswordLifetime)
+            throw new AuthException("This one-time password is no longer valid. Ask the centre for a new one.", "temporary_password_expired");
         await EnsureTenantActiveAsync(user, ct);
 
         // Two devices signing in at the same moment must both succeed, so the sign-in bookkeeping (last login, failed-attempt
@@ -134,10 +141,14 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
     public async Task ChangePasswordAsync(ChangePasswordRequest r, CancellationToken ct)
     {
         var user = await users.FindByIdAsync(current.UserId.ToString()) ?? throw new AuthException("Not signed in.", "unauthenticated");
+        // The password the centre issued (or the one in use) is known to somebody else or may be: a new one must be new.
+        if (!string.IsNullOrEmpty(r.NewPassword) && r.NewPassword == r.CurrentPassword)
+            throw RequestValidationException.For("newPassword", "Choose a password that is different from the current one.");
         var result = await users.ChangePasswordAsync(user, r.CurrentPassword ?? "", r.NewPassword ?? "");
         if (!result.Succeeded)
             throw new RequestValidationException(new Dictionary<string, string[]> { ["newPassword"] = result.Errors.Select(e => e.Description).ToArray() });
         user.MustChangePassword = false;
+        user.TemporaryPasswordSetAtUtc = null;
         await users.UpdateAsync(user);
         // Sign out every other session.
         await db.RefreshTokens.Where(t => t.UserId == user.Id && t.RevokedAtUtc == null)
@@ -253,7 +264,7 @@ public sealed class AuthService(AppDbContext db, UserManager<AppUser> users, IOp
     public static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 }
 
-public sealed class UserAccountService(UserManager<AppUser> users, AppDbContext db, IClock clock, SignInAttempts attempts) : IUserAccountService
+public sealed class UserAccountService(UserManager<AppUser> users, AppDbContext db, IClock clock, SignInAttempts attempts, AccountAccess access) : IUserAccountService
 {
     public async Task<CreatedAccount> CreateAsync(Guid? tenantId, string email, string fullName, UserRole role, string timeZoneId, string? password, bool isDemo, CancellationToken ct)
     {
@@ -277,6 +288,7 @@ public sealed class UserAccountService(UserManager<AppUser> users, AppDbContext 
             TimeZoneId = timeZoneId,
             IsActive = true,
             MustChangePassword = temporary,
+            TemporaryPasswordSetAtUtc = temporary ? clock.UtcNow : null,
             IsDemo = isDemo,
             CreatedAtUtc = clock.UtcNow,
             LockoutEnabled = true,
@@ -291,6 +303,7 @@ public sealed class UserAccountService(UserManager<AppUser> users, AppDbContext 
     {
         var user = await db.Users.FirstAsync(u => u.Id == userId, ct);
         user.IsActive = active;
+        if (!active) access.EndSessions(userId); // the sign-ins already out there stop at once, not when they run out
         if (!active)
             await db.RefreshTokens.Where(t => t.UserId == userId && t.RevokedAtUtc == null)
                 .ExecuteUpdateAsync(u => u.SetProperty(t => t.RevokedAtUtc, clock.UtcNow).SetProperty(t => t.RevokedReason, "deactivated"), ct);
@@ -301,6 +314,7 @@ public sealed class UserAccountService(UserManager<AppUser> users, AppDbContext 
         var user = await db.Users.FirstAsync(u => u.Id == userId, ct);
         var result = await users.DeleteAsync(user);
         if (!result.Succeeded) throw new InvalidOperationException("The account could not be removed.");
+        access.EndSessions(userId);
     }
 
     public async Task<string> ResetPasswordAsync(Guid userId, CancellationToken ct)
@@ -313,10 +327,12 @@ public sealed class UserAccountService(UserManager<AppUser> users, AppDbContext 
         var result = await users.AddPasswordAsync(user, password);
         if (!result.Succeeded) throw new InvalidOperationException("The password could not be reset.");
         user.MustChangePassword = true;
+        user.TemporaryPasswordSetAtUtc = clock.UtcNow;
         await users.ResetAccessFailedCountAsync(user);
         await users.SetLockoutEndDateAsync(user, null);
         await users.UpdateAsync(user);
         if (user.NormalizedEmail is { } email) attempts.Forgive(email);
+        access.EndSessions(userId); // whoever was signed in with the old password is out now
         await db.RefreshTokens.Where(t => t.UserId == userId && t.RevokedAtUtc == null)
             .ExecuteUpdateAsync(u => u.SetProperty(t => t.RevokedAtUtc, clock.UtcNow).SetProperty(t => t.RevokedReason, "password_reset"), ct);
         return password;

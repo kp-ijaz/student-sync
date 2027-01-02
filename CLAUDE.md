@@ -209,6 +209,13 @@ First verify compatibility with the existing repository and the master specifica
   closes; **only an admin creates or changes an arrangement**. An automatic commission is created only once the admin
   has linked the lead to the admitted student (marking a lead Admitted is not enough); a lead's change of owner is
   audited.
+  **Third batch (same day, "fix the lower issues too"):** access ends at once: switching an account off, deleting it
+  or giving it a new password refuses every sign-in made before (`AccountAccess`, checked on each request), and a
+  file link stops with the account. A one-time password lasts 30 days (`TemporaryPasswordLifetime`) and the new
+  password must differ from it. A teacher looks up hours of their own students only. The class link is not sent for
+  a finished or cancelled class. Releasing exam results closes the exam and waits for anyone still writing. Each
+  wrong try at a brain question costs a star after the first; five wrong tries earn none. The API's description
+  (`/openapi`, `/swagger`) is not served in Production. Covered by `AccessEndsTests` and `PlayRulesTests`.
 - **Student status "On hold" (owner decision 2026-11-24):** a paused student keeps their sign-in and stays on the fee
   lists, but cannot be booked into new classes until set Active again.
 - **Deleted students and teachers (owner decision 2026-11-24):** deleting someone with records sets them to "Deleted"

@@ -56,6 +56,8 @@ public static class DependencyInjection
             if (o.SigningKey.Length < 32) throw new InvalidOperationException("Jwt:SigningKey must be configured with at least 32 characters.");
         });
         services.AddSingleton<SignInAttempts>();
+        services.AddMemoryCache();
+        services.AddSingleton<AccountAccess>();
         services.AddScoped<AuthService>();
         services.AddScoped<IUserAccountService, UserAccountService>();
 

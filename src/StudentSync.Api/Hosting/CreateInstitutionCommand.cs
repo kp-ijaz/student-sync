@@ -67,6 +67,7 @@ public static class CreateInstitutionCommand
                 // Hashed directly because the policy check above may have been waived for this must-change password.
                 admin.PasswordHash = users.PasswordHasher.HashPassword(admin, supplied);
                 admin.MustChangePassword = true;
+                admin.TemporaryPasswordSetAtUtc = DateTime.UtcNow;
                 var updated = await users.UpdateAsync(admin);
                 if (updated.Succeeded)
                     passwordNote = "Temporary password: the one supplied in Bootstrap:AdminPassword" + (weaknesses.Count > 0 ? " (weaker than the password policy; change it straight away)" : "");

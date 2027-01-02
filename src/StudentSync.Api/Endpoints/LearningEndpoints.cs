@@ -149,9 +149,11 @@ public static class LearningEndpoints
         }).DisableAntiforgery();
         f.MapGet("/{id:guid}/link", (Guid id, FileService s, CancellationToken ct) => s.CreateLinkAsync(id, ct));
         // Anonymous by design: authorisation is carried by the short-lived, user-bound token issued by /link.
-        f.MapGet("/download", async (string token, IFileAccessTokens tokens, AppDbContext db, IFileStorage storage, CancellationToken ct) =>
+        f.MapGet("/download", async (string token, IFileAccessTokens tokens, AppDbContext db, IFileStorage storage, StudentSync.Infrastructure.Identity.AccountAccess accounts, CancellationToken ct) =>
         {
-            if (!tokens.TryValidate(token, out var fileId, out _, out var tenantId)) return Results.Problem("This link has expired.", statusCode: 403);
+            if (!tokens.TryValidate(token, out var fileId, out var userId, out var tenantId)) return Results.Problem("This link has expired.", statusCode: 403);
+            // A link belongs to the person it was made for: it stops working when their account is switched off or deleted.
+            if (!await accounts.AllowsAsync(userId, DateTime.MaxValue, ct)) return Results.Problem("This link has expired.", statusCode: 403);
             var file = await db.Files.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == fileId && x.TenantId == tenantId && x.DeletedAtUtc == null, ct);
             if (file is null) return Results.NotFound();
             var stream = await storage.OpenReadAsync(file.StorageKey, ct);
